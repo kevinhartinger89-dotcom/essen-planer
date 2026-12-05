@@ -1,7 +1,7 @@
 import { CATALOG, RECIPES, STORES, COACH_TIPS, KID_TIPS } from './data.js';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
-import { PROVIDERS, inventoryPrompt, recipePrompt, analyzePhotos, testConnection, resolveModel } from './ai.js';
+import { PROVIDERS, inventoryPrompt, recipePrompt, analyzePhotos, testConnection, resolveModel, webResearch, extractJson, offersPrompt, watchPrompt } from './ai.js';
 import * as C from './cloud.js';
 const { cloud, cloudEnabled } = C;
 
@@ -131,6 +131,8 @@ VIEWS.start = () => {
 
   ${!S.pantry.length ? `<div class="card mt center"><div style="font-size:44px">📸</div><b>Was habt ihr gerade im Haus?</b><p class="s" style="color:var(--label2);margin:6px 0 12px">Fotografiere Kühlschrank und Vorratsschrank. Danach bekommst du hier passende Rezepte.</p><button class="btn" data-tab="fotos">Fotos hochladen</button><button class="btn secondary" data-act="voice" style="margin-top:8px">🎙️ Lieber ansagen</button></div>` : ''}
 
+  ${(() => { const d = (S.watch || []).filter(watchDeal); return d.length ? `<button class="card mt" data-push="merkliste" style="display:flex;gap:12px;align-items:center;width:100%;text-align:left"><div style="font-size:30px">⭐</div><div style="flex:1"><b>Merkliste: ${d.length === 1 ? 'ein Angebot' : `${d.length} Angebote`}</b><div class="footnote" style="margin:2px 0 0">${d.slice(0, 2).map((w) => `${esc(w.name)}: ${eur(w.result.price)} bei ${esc(w.result.store)}${w.result.until ? ` bis ${fmtDay(w.result.until)}` : ''}`).join('<br>')}</div></div></button>` : ''; })()}
+
   ${todays.length ? `<div class="section-h"><h2>Heute auf dem Plan</h2><button class="link" data-tab="plan">Woche</button></div>
   <div class="group">${todays.map((e) => planRow(e)).join('')}</div>` : ''}
 
@@ -147,12 +149,18 @@ VIEWS.start = () => {
   <p class="footnote center mt">Bilder dienen als Inspiration. Nachweise unter Einstellungen.</p>`;
 };
 
+function entryNote(e) {
+  if (e.leftover) return ' · 🔁 Reste von gestern, aufwärmen';
+  if (e.double) return ' · doppelte Menge, Rest für morgen';
+  return '';
+}
+
 function planRow(e) {
   const r = L.recipeById(e.recipeId);
   if (!r) return '';
   return `<button class="row slot ${e.cooked ? 'cooked' : ''}" data-plan-entry="${e.id}">
     <div class="em" style="background:linear-gradient(135deg,${grad(r.id).join(',')})">${r.emoji}<img data-rimg="${r.id}" alt="" style="position:absolute;opacity:0"></div>
-    <div class="main"><div class="t">${esc(r.name)}</div><div class="s">${e.slot} · ${r.kcal} kcal${e.cooked ? ' · gekocht ✓' : ''}</div></div>
+    <div class="main"><div class="t">${esc(r.name)}</div><div class="s">${e.slot} · ${r.kcal} kcal${entryNote(e)}${e.cooked ? (e.leftover ? ' · gegessen ✓' : ' · gekocht ✓') : ''}</div></div>
   </button>`;
 }
 
@@ -166,6 +174,8 @@ VIEWS.plan = () => {
   return `
   <div class="navbar"><span></span><button class="action" data-act="autofill">Automatisch füllen</button></div>
   <h1 class="largetitle">Wochenplan</h1>
+  <button class="chip ${S.settings.clever === false ? '' : 'on'}" data-act="toggle-clever" style="margin-bottom:10px">🧠 Clever kochen ${S.settings.clever === false ? 'aus' : 'an'}</button>
+  ${S.settings.clever === false ? '' : '<p class="footnote" style="margin:-4px 0 10px">Mittags schnell (⚡ bis 20 Min.). Jeden zweiten Abend doppelt kochen, am nächsten Mittag aufwärmen. Jeden Tag ist etwas für das Kind dabei (⭐).</p>'}
   <div class="navbar" style="margin-bottom:10px"><button class="btn small secondary" data-act="week-prev">‹ Vorher</button><b>KW ${kw}</b><button class="btn small secondary" data-act="week-next">Nächste ›</button></div>
   ${soon.length ? `<button class="btn" data-act="soon-to-shop" style="margin-bottom:10px">🛒 Einkauf ${n === 1 ? 'heute' : `nächste ${n} Tage`}: ${soon.length} Zutaten</button>` : ''}
   ${missing.length > soon.length ? `<button class="btn secondary" data-act="plan-to-shop" style="margin-bottom:12px">Ganze Woche: ${missing.length} Zutaten auf die Liste</button>` : ''}
@@ -176,7 +186,7 @@ VIEWS.plan = () => {
         const e = S.plan.find((x) => x.date === d && x.slot === slot);
         if (!e) return `<button class="slot" data-pick="${d}|${slot}" style="width:100%"><div class="em">＋</div><div class="empty">${slot}: Gericht wählen</div></button>`;
         const r = L.recipeById(e.recipeId);
-        return `<button class="slot ${e.cooked ? 'cooked' : ''}" data-plan-entry="${e.id}" style="width:100%;text-align:left"><div class="em" style="background:linear-gradient(135deg,${grad(r.id).join(',')});position:relative">${r.emoji}<img data-rimg="${r.id}" alt="" style="position:absolute;inset:0;opacity:0"></div><div class="main" style="flex:1;min-width:0"><div class="t" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.name)}</div><div class="s" style="color:var(--label2);font-size:13px">${slot} · ${r.kcal} kcal ${r.kid ? '· ⭐' : ''}${e.cooked ? ' · gekocht ✓' : ''}</div></div></button>`;
+        return `<button class="slot ${e.cooked ? 'cooked' : ''}" data-plan-entry="${e.id}" style="width:100%;text-align:left"><div class="em" style="background:linear-gradient(135deg,${grad(r.id).join(',')});position:relative">${r.emoji}<img data-rimg="${r.id}" alt="" style="position:absolute;inset:0;opacity:0"></div><div class="main" style="flex:1;min-width:0"><div class="t" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.name)}</div><div class="s" style="color:var(--label2);font-size:13px">${slot} · ${e.leftover ? '🔁 Reste von gestern' : `${r.kcal} kcal${r.time <= 20 ? ' · ⚡' : ''}${e.double ? ' · 2× für morgen' : ''}`} ${r.kid ? '· ⭐' : ''}${e.cooked ? ' · ✓' : ''}</div></div></button>`;
       }).join('')}
     </div>`).join('')}</div>
   <p class="footnote mt">Tipp: „Gekocht“ antippen, dann zieht die App die Zutaten vom Vorrat ab und setzt Leeres auf die Einkaufsliste.</p>`;
@@ -251,40 +261,64 @@ VIEWS.vorrat = () => {
 
 // ---------------- Einkauf ----------------
 VIEWS.einkauf = () => {
-  const plan = L.cheapestPlan(S.shopping, { favorite: S.settings.favorite, overrides: S.settings.priceOverrides, enabled: S.settings.stores });
+  const plan = shopPlan(S.shopping);
   const open = S.shopping.filter((i) => !i.checked);
   const done = S.shopping.filter((i) => i.checked);
   const seg = `<div class="seg" data-seg>
     <span class="thumb" style="left:${ui.shopView === 'laden' ? '2px' : '50%'};width:calc(50% - 2px)"></span>
     <button data-shopview="laden">Nach Laden</button><button data-shopview="liste">Liste</button></div>`;
-  const row = (it, price) => `<div class="row ${it.checked ? 'done' : ''}"><button class="check ${it.checked ? 'on' : ''}" data-check="${it.id}" aria-label="abhaken"></button>
+  const row = (it, price, offer) => `<div class="row ${it.checked ? 'done' : ''}"><button class="check ${it.checked ? 'on' : ''}" data-check="${it.id}" aria-label="abhaken"></button>
     <button class="main" data-edit-shop="${it.id}" style="text-align:left"><div class="t">${esc(it.name)}</div><div class="s">${L.productOf(it.name) ? `${L.packsFor(it.name, it.qty)}× ${L.fmtQty(L.productOf(it.name).pack, L.productOf(it.name).unit)} · für ${L.fmtQty(it.qty, it.unit)}` : L.fmtQty(it.qty, it.unit)}</div></button>
-    ${price != null ? `<span class="val">${eur(price)}</span>` : ''}</div>`;
+    ${price != null ? `<span class="val" style="text-align:right">${eur(price)}${offer ? `<br><span class="badge green" style="font-size:11px">🏷️ ${offerWhen(offer)}</span>` : ''}</span>` : ''}</div>`;
   const singles = Object.entries(plan.single).sort((a, b) => a[1] - b[1]);
   return `
-  <div class="navbar"><span></span><button class="action" data-act="add-shop" style="font-size:28px;line-height:1">＋</button></div>
+  <div class="navbar"><button class="action" data-push="merkliste">⭐ Merkliste</button><button class="action" data-act="add-shop" style="font-size:28px;line-height:1">＋</button></div>
   <h1 class="largetitle">Einkaufsliste</h1>
-  ${open.length ? `<div class="card saving"><div style="flex:1"><div class="footnote" style="margin:0">Geschätzt gesamt <span class="badge est">Schätzpreise</span></div><div class="big" style="color:var(--label)">${eur(plan.total)}</div></div>
+  ${open.length ? `<div class="card saving"><div style="flex:1"><div class="footnote" style="margin:0">Gesamt ${plan.offerCount ? `<span class="badge green">🏷️ ${plan.offerCount} Angebote</span>` : ''} <span class="badge est">sonst Schätzpreise</span></div><div class="big" style="color:var(--label)">${eur(plan.total)}</div></div>
     ${plan.saving > 0.05 ? `<div style="text-align:right"><div class="footnote" style="margin:0">gespart ggü. teuerster Wahl</div><div class="big">${eur(plan.saving)}</div></div>` : ''}</div>` : ''}
+  ${open.length ? offersCard() : ''}
   <div class="mt">${seg}</div>
   ${!S.shopping.length ? '<div class="empty-state"><div class="e">🛒</div>Alles erledigt.<br>Fehlendes aus Rezepten und leere Vorräte landen automatisch hier.</div>' : ''}
   ${ui.shopView === 'laden' ? `
-    ${Object.entries(plan.byStore).filter(([, v]) => v.items.length).map(([s, v]) => `
-      <div class="store-h"><span class="store-logo" style="background:${STORES[s].color};color:${STORES[s].text}">${STORES[s].name.toUpperCase()}</span><span class="footnote" style="margin:0">${v.items.length} Artikel</span><span class="sum">${eur(v.total)}</span></div>
-      <div class="group">${v.items.map((it) => row(it, it.price)).join('')}</div>`).join('')}
+    ${plan.order.map((s, i) => [s, plan.byStore[s], i]).map(([s, v, i]) => `
+      <div class="store-h"><span class="store-logo" style="background:${STORES[s].color};color:${STORES[s].text}">${STORES[s].name.toUpperCase()}</span><span class="footnote" style="margin:0">${i === 0 && plan.order.length > 1 ? '1. Stopp · ' : i > 0 ? `${i + 1}. Stopp · ` : ''}${v.items.length} Artikel${v.offers ? ` · ${v.offers} im Angebot` : ''}</span><span class="sum">${eur(v.total)}</span></div>
+      <div class="group">${v.items.map((it) => row(it, it.price, it.offer)).join('')}</div>`).join('')}
     ${plan.unknown.length ? `<div class="caption">Ohne Preis (irgendwo)</div><div class="group">${plan.unknown.map((it) => row(it, null)).join('')}</div>` : ''}
     ${open.length && singles.length > 1 ? `<div class="caption">Alles in einem Laden</div><div class="group plain">${singles.map(([s, v], i) => `<div class="row"><div class="main">${STORES[s].name}${i === 0 ? ' <span class="badge green">günstigster</span>' : ''}</div><span class="val">${eur(v)}</span></div>`).join('')}</div>
-    <p class="footnote">Preise sind Schätzungen aus typischen Prospekt- und Regalpreisen (Stand Dez. 2026), keine Live-Preise. Anpassen unter Einstellungen > Preise.</p>` : ''}
+    <p class="footnote">🏷️ = Angebot, das Claude im Netz gefunden hat, mit Quelle (tippen zeigt sie). Alle anderen Preise sind Schätzungen aus typischen Prospekt- und Regalpreisen, keine Live-Preise. Eigene Preise unter Einstellungen > Preise.</p>` : ''}
   ` : `${open.length ? `<div class="group">${open.map((it) => row(it, null)).join('')}</div>` : ''}`}
   ${done.length ? `<div class="caption">Erledigt</div><div class="group">${done.map((it) => row(it, null)).join('')}</div>
     <div class="btns two"><button class="btn" data-act="shop-to-pantry">In Vorrat übernehmen</button><button class="btn secondary" data-act="clear-done">Löschen</button></div>` : ''}`;
 };
 
+/** Preisplan der Einkaufsliste inkl. gefundener Angebote. */
+function shopPlan(list) {
+  return L.cheapestPlan(list, { favorite: S.settings.favorite, overrides: S.settings.priceOverrides, enabled: S.settings.stores, offers: S.offers, day: today() });
+}
+const fmtDay = (d) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' }) : '');
+function offerWhen(o) {
+  if (o.from && o.from > today()) return `ab ${fmtDay(o.from)}${o.until ? ` bis ${fmtDay(o.until)}` : ''}`;
+  return o.until ? `bis ${fmtDay(o.until)}` : 'Angebot';
+}
+const searchReady = () => S.settings.ai.provider === 'claude' && !!S.settings.ai.key;
+
+function offersCard() {
+  const o = S.offers || {};
+  const valid = (o.items || []).filter((x) => !x.until || x.until >= today());
+  const age = o.checked ? Math.round((Date.now() - o.checked) / 36e5) : null;
+  return `<div class="card mt" style="display:flex;gap:12px;align-items:center">
+    <div style="font-size:30px">🏷️</div>
+    <div style="flex:1;min-width:0"><b>Aktuelle Angebote</b><div class="footnote" style="margin:2px 0 0">${o.checked ? `${valid.length} gültige Angebote · geprüft ${age < 1 ? 'gerade eben' : age < 24 ? `vor ${age} Std.` : `am ${new Date(o.checked).toLocaleDateString('de-DE')}`}${o.plz ? ` für ${esc(o.plz)}` : ''}` : 'Claude sucht die Prospekt-Angebote von Edeka, Penny und Netto für eure Liste.'}</div>
+    ${valid.length ? '<button class="link" data-act="show-offers" style="padding:4px 0 0">Alle Angebote mit Quelle ansehen</button>' : ''}</div>
+    <button class="btn small" data-act="check-offers" ${ui.searching ? 'disabled' : ''}>${ui.searching === 'offers' ? '<span class="spinner"></span>' : o.checked ? 'Neu prüfen' : 'Prüfen'}</button>
+  </div>`;
+}
+
 // ---------------- Unterseiten ----------------
 const PAGES = {};
 PAGES.rezepte = () => {
   const f = ui.recipeFilter;
-  const filters = [['alle', 'Alle'], ['passt', '✓ Passt jetzt'], ['veggie', '🥦 Vegetarisch'], ['vegan', '🌱 Vegan'], ['protein', '💪 Viel Eiweiß'], ['salat', '🥗 Salate'], ['onepot', '🍲 One-Pot'], ['kind', '⭐ Kind isst mit'], ['leicht', '🔥 Unter 400 kcal'], ['Suppe', '🥣 Suppen'], ['Frühstück', '🥐 Frühstück']];
+  const filters = [['alle', 'Alle'], ['passt', '✓ Passt jetzt'], ['veggie', '🥦 Vegetarisch'], ['vegan', '🌱 Vegan'], ['protein', '💪 Viel Eiweiß'], ['salat', '🥗 Salate'], ['schnell', '⚡ Schnell'], ['vorkochen', '🔁 Vorkochen'], ['fastfood', '🍔 Fast Food'], ['onepot', '🍲 One-Pot'], ['kind', '⭐ Kind isst mit'], ['leicht', '🔥 Unter 400 kcal'], ['Suppe', '🥣 Suppen'], ['Frühstück', '🥐 Frühstück']];
   let list = L.rankRecipes(S.pantry, S.family.servings, { recent: recentIds() });
   if (f === 'passt') list = list.filter((x) => x.score >= 0.6);
   if (f === 'kind') list = list.filter((x) => x.recipe.kid);
@@ -293,6 +327,9 @@ PAGES.rezepte = () => {
   if (f === 'vegan') list = list.filter((x) => L.recipeTags(x.recipe).vegan);
   if (f === 'protein') list = list.filter((x) => L.recipeTags(x.recipe).highProtein).sort((a, b) => L.recipeTags(b.recipe).protein - L.recipeTags(a.recipe).protein);
   if (f === 'onepot') list = list.filter((x) => x.recipe.onepot);
+  if (f === 'schnell') list = list.filter((x) => x.recipe.time <= 20);
+  if (f === 'vorkochen') list = list.filter((x) => x.recipe.reheat);
+  if (f === 'fastfood') list = list.filter((x) => x.recipe.fastfood);
   if (f === 'salat') list = list.filter((x) => x.recipe.salad);
   if (f === 'Suppe' || f === 'Frühstück') list = list.filter((x) => x.recipe.meal === f);
   return `<div class="navbar"><button class="back" data-back>Zurück</button><button class="action" data-act="ai-recipes">Mit KI ✨</button></div>
@@ -300,6 +337,23 @@ PAGES.rezepte = () => {
   <div class="chips">${filters.map(([k, l]) => `<button class="chip ${f === k ? 'on' : ''}" data-filter-set="${k}">${l}</button>`).join('')}</div>
   <div class="rgrid stagger mt">${list.map((x) => recipeCard(x)).join('') || '<div class="empty-state"><div class="e">🍽</div>Nichts gefunden.</div>'}</div>
   <p class="footnote mt">Kein Schweinefleisch, nichts mit Knochen. Fleisch nur mager (Hähnchenbrust, Pute). kcal und Eiweiß sind Schätzwerte pro Erwachsenen-Portion. „Viel Eiweiß“ heißt ab etwa 30 g pro Portion.</p>`;
+};
+
+const WEEK = 7 * 864e5;
+const watchDeal = (w) => w.result && w.result.price != null && ((w.result.onSale && (!w.result.until || w.result.until >= today())) || (w.target && w.result.price <= w.target));
+
+PAGES.merkliste = () => {
+  const list = [...(S.watch || [])].sort((a, b) => (watchDeal(b) ? 1 : 0) - (watchDeal(a) ? 1 : 0) || a.name.localeCompare(b.name));
+  const next = list.length ? Math.min(...list.map((w) => (w.checked || 0) + WEEK)) : 0;
+  return `<div class="navbar"><button class="back" data-back>Zurück</button><button class="action" data-act="watch-add" style="font-size:28px;line-height:1">＋</button></div>
+  <h1 class="largetitle">Merkliste ⭐</h1>
+  <p class="subtitle">Eure Hall of Fame: Lieblingsprodukte, egal ob Kaffee oder Kopfhörer. Claude sucht den besten Preis bei offiziellen Händlern.</p>
+  ${!list.length ? `<div class="empty-state"><div class="e">⭐</div>Noch nichts auf der Merkliste.<br>Zum Beispiel „Jacobs Krönung 500 g“ oder „AirPods Pro 2“.<div class="btns"><button class="btn" data-act="watch-add">Produkt hinzufügen</button></div></div>` : `
+  <div class="group mt">${list.map((w) => { const r = w.result; return `<button class="row chev" data-watch="${w.id}"><div class="ic" style="background:${watchDeal(w) ? 'rgba(52,199,89,.18)' : 'var(--fill)'}">${watchDeal(w) ? '🏷️' : '⭐'}</div>
+    <div class="main"><div class="t">${esc(w.name)}</div><div class="s">${!w.checked ? 'Wird geprüft, sobald du auf „Alle prüfen“ tippst' : r?.price != null ? `${eur(r.price)} bei ${esc(r.store || '?')}${r.onSale ? ` · 🏷️ Angebot${r.until ? ` bis ${fmtDay(r.until)}` : ''}` : ''}${w.target ? ` · Wunsch ${eur(w.target)}` : ''}` : 'Kein verlässlicher Preis gefunden'}</div></div>
+    ${ui.watchBusy === w.id ? '<span class="spinner" style="border-color:var(--fill);border-top-color:var(--tint)"></span>' : watchDeal(w) ? '<span class="badge green">Zuschlagen</span>' : ''}</button>`; }).join('')}</div>
+  <div class="btns"><button class="btn" data-act="watch-all" ${ui.watchBusy ? 'disabled' : ''}>${ui.watchBusy ? '<span class="spinner"></span> Claude sucht …' : '🔎 Alle jetzt prüfen'}</button></div>`}
+  <p class="footnote">Einmal pro Woche prüft die App die Preise automatisch, sobald jemand von euch sie öffnet${next ? ` (nächste Prüfung ab ${new Date(next).toLocaleDateString('de-DE')})` : ''}. Ohne geöffnete App kann sie nicht suchen, weil sie keinen eigenen Server hat. Kosten pro Produkt grob 5 bis 30 Cent über euren Claude-Schlüssel (Schätzung). Preise immer über den Link beim Händler prüfen.</p>`;
 };
 
 PAGES.rezept = ({ id }) => {
@@ -310,7 +364,7 @@ PAGES.rezept = ({ id }) => {
   ${imgBox(r, 'rimg detail-hero', r.kid ? '<span class="badge kid">⭐ Kind isst mit</span>' : '')}
   <h1 class="dtitle">${esc(r.name)}</h1>
   <div class="meta" style="font-size:15px"><span>🔥 ${r.kcal} kcal/Portion</span><span>💪 ${L.recipeTags(r).protein} g Eiweiß</span><span>⏱ ${r.time} Min</span><span>${Math.round(m.score * 100)}% im Vorrat</span></div>
-  <div class="chips" style="margin-top:8px">${(() => { const t = L.recipeTags(r); return [t.vegan ? '🌱 Vegan' : t.veggie ? '🥦 Vegetarisch' : '', t.highProtein ? '💪 Viel Eiweiß' : '', t.onepot ? '🍲 One-Pot' : '', t.salad ? '🥗 Salat' : ''].filter(Boolean).map((x) => `<span class="chip on" style="pointer-events:none">${x}</span>`).join(''); })()}</div>
+  <div class="chips" style="margin-top:8px">${(() => { const t = L.recipeTags(r); return [t.vegan ? '🌱 Vegan' : t.veggie ? '🥦 Vegetarisch' : '', t.highProtein ? '💪 Viel Eiweiß' : '', t.onepot ? '🍲 One-Pot' : '', t.quick ? '⚡ Schnell' : '', t.reheat ? '🔁 Gut zum Aufwärmen' : '', t.fastfood ? '🍔 Fast Food' : '', t.salad ? '🥗 Salat' : ''].filter(Boolean).map((x) => `<span class="chip on" style="pointer-events:none">${x}</span>`).join(''); })()}</div>
   <div class="caption">Zutaten</div>
   <div class="group">
     <div class="row"><div class="main">Portionen</div><div class="stepper"><button data-serv="${id}|-0.5">−</button><span>${String(sv).replace('.', ',')}</span><button data-serv="${id}|0.5">+</button></div></div>
@@ -395,6 +449,13 @@ PAGES.settings = () => {
     <button class="row" data-act="test-ai"><div class="main" style="color:var(--blue)">Verbindung testen</div></button>
   </div>
   <p class="footnote">${ai.provider === 'claude' ? 'Opus 5.5 erkennt am genauesten und kostet pro Foto grob 1–2 Cent (Schätzung). ' + P.cheapHint + '. ' : ai.provider === 'gemini' ? 'Gemini hat ein Gratis-Kontingent mit Limits; Google darf Gratis-Daten zur Verbesserung nutzen. ' : 'OpenAI kostet pro Foto wenige Cent. '}Schlüssel holen: <a href="${P.keyUrl}" target="_blank" rel="noopener">${P.keyUrl.replace('https://', '')}</a>. ${cloudEnabled ? 'Der Schlüssel gilt für die ganze Familie und ist nur für angemeldete Familienmitglieder lesbar.' : 'Der Schlüssel bleibt nur auf diesem Gerät und wird nicht exportiert.'} Ohne Schlüssel funktioniert alles per Kopieren in einen beliebigen KI-Chat.</p>
+
+  <div class="caption">Preissuche</div>
+  <div class="group">
+    <div class="row"><div class="main">Postleitzahl</div><input data-setting="plz" inputmode="numeric" maxlength="5" value="${esc(s.plz || '')}" placeholder="für regionale Angebote"></div>
+    <div class="row"><div class="main">Modell für die Suche</div><select data-setting="searchModel">${PROVIDERS.claude.models.map(([id, label]) => `<option value="${id}" ${(s.searchModel || 'claude-sonnet-5-5') === id ? 'selected' : ''}>${label}</option>`).join('')}</select></div>
+  </div>
+  <p class="footnote">Angebote und Merkliste sucht Claude mit Websuche über euren Claude-Schlüssel. Sonnet 5.5 reicht dafür und kostet etwa die Hälfte von Opus. Grob 5 bis 30 Cent pro Suche (Schätzung).</p>
 
   <div class="caption">Läden</div>
   <div class="group">
@@ -534,6 +595,7 @@ function bind(root) {
   root.querySelectorAll('[data-serv]').forEach((b) => (b.onclick = () => { const [id, d] = b.dataset.serv.split('|'); ui.servings ||= {}; ui.servings[id] = Math.max(0.5, (ui.servings[id] ?? S.family.servings) + Number(d)); render(); }));
   root.querySelectorAll('[data-pick]').forEach((b) => (b.onclick = () => pickRecipe(...b.dataset.pick.split('|'))));
   root.querySelectorAll('[data-plan-entry]').forEach((b) => (b.onclick = () => planEntrySheet(b.dataset.planEntry)));
+  root.querySelectorAll('[data-watch]').forEach((b) => (b.onclick = () => watchSheet(b.dataset.watch)));
   root.querySelectorAll('[data-photo]').forEach((b) => (b.onclick = () => { const id = b.dataset.photo; ui.selected.has(id) ? ui.selected.delete(id) : ui.selected.add(id); render(); }));
   root.querySelectorAll('[data-upload]').forEach((i) => (i.onchange = () => addPhotos([...i.files])));
   root.querySelectorAll('[data-recipe-photo]').forEach((i) => (i.onchange = () => setRecipePhoto(i.dataset.recipePhoto, i.files[0])));
@@ -556,25 +618,15 @@ const ACT = {
   'week-next': () => { ui.weekOffset++; render(); },
   autofill: () => {
     const days = L.weekDates(ui.weekOffset).filter((d) => d >= today());
-    let pantry = S.pantry.map((i) => ({ ...i }));
-    const used = S.plan.filter((e) => days.includes(e.date)).map((e) => e.recipeId);
-    const added = [];
-    const isSoup = (id) => L.recipeById(id)?.meal === 'Suppe';
-    const maxSoups = Math.max(1, Math.floor(days.length / 2)); // Abwechslung: nicht nur Suppen
-    for (const d of days) for (const slot of ['Mittag', 'Abend']) {
-      if (S.plan.some((e) => e.date === d && e.slot === slot)) continue;
-      const soupsFull = used.filter(isSoup).length >= maxSoups;
-      const ranked = L.rankRecipes(pantry, S.family.servings, { meal: 'Hauptgericht', recent: [...recentIds(), ...used] }).filter((x) => !(soupsFull && x.recipe.meal === 'Suppe'));
-      // Abends eher leichter, mittags Kind-taugliches bevorzugen
-      const pick = ranked.find((x) => !used.includes(x.recipe.id) && (slot === 'Abend' ? x.recipe.kcal <= 520 : x.recipe.kid)) || ranked.find((x) => !used.includes(x.recipe.id)) || ranked[0];
-      used.push(pick.recipe.id);
-      pantry = L.consumeRecipe(pantry, pick.recipe, S.family.servings).pantry;
-      added.push({ id: L.uid(), date: d, slot, recipeId: pick.recipe.id, servings: S.family.servings, cooked: false });
-    }
+    const clever = S.settings.clever !== false;
+    const added = L.autoPlan({ days, taken: S.plan, pantry: S.pantry, servings: S.family.servings, recent: recentIds(), clever, start: isoWeek(new Date(days[0] + 'T12:00')) })
+      .map((e) => ({ id: L.uid(), cooked: false, ...e }));
     if (!added.length) return toast('Die Woche ist schon voll geplant');
     commit((s) => { s.plan.push(...added); });
-    toast(`${added.length} Gerichte geplant`);
+    const rest = added.filter((e) => e.leftover).length;
+    toast(`${added.length} Gerichte geplant${rest ? `, ${rest}× Reste mittags` : ''}`);
   },
+  'toggle-clever': () => { commit((s) => { s.settings.clever = s.settings.clever === false; }); toast(S.settings.clever === false ? 'Clever kochen aus' : 'Clever kochen an'); },
   'plan-to-shop': () => {
     const days = L.weekDates(ui.weekOffset);
     const miss = L.missingForPlan(S.plan.filter((e) => days.includes(e.date)), S.pantry);
@@ -582,9 +634,8 @@ const ACT = {
     toast(`${miss.length} Zutaten auf der Einkaufsliste`);
   },
   'soon-to-shop': () => {
-    const miss = L.missingForPlan(S.plan.filter((e) => nextDays().includes(e.date)), S.pantry);
-    commit((s) => { s.shopping = L.mergeShopping(s.shopping, miss, 'plan'); });
-    toast(`${miss.length} Zutaten auf der Einkaufsliste`);
+    const entries = S.plan.filter((e) => nextDays().includes(e.date));
+    shopSuggestSheet(L.missingForPlan(entries, S.pantry), `Für die nächsten ${S.settings.shopDays} Tage`, entries.length);
   },
   'select-all': () => { const list = photoList.filter((p) => p.kind === 'vorrat'); ui.selected = ui.selected.size === list.length ? new Set() : new Set(list.map((p) => p.id)); render(); },
   'delete-photos': async () => {
@@ -611,6 +662,39 @@ const ACT = {
     } finally { ui.analyzing = false; render(); }
   },
   voice: () => voiceSheet(),
+  'show-offers': () => offersSheet(),
+  'watch-add': () => watchEditSheet(),
+  'watch-all': () => {
+    if (!searchReady()) return errorSheet('Preissuche braucht Claude', 'Trag in den Einstellungen unter „KI“ deinen Claude-Schlüssel ein.');
+    runWatch(S.watch.map((w) => w.id), true);
+  },
+  'check-offers': async () => {
+    if (!searchReady()) return errorSheet('Preissuche braucht Claude', 'Trag in den Einstellungen unter „KI“ deinen Claude-Schlüssel ein. Die Suche kostet pro Durchgang grob 5 bis 30 Cent (Schätzung).');
+    if (!S.settings.plz) return plzSheet(() => ACT['check-offers']());
+    const items = S.shopping.filter((i) => !i.checked);
+    if (!items.length) return toast('Die Einkaufsliste ist leer.');
+    if (ui.searching) return;
+    ui.searching = 'offers'; render();
+    toast('Claude sucht Angebote … das dauert 1–2 Minuten');
+    try {
+      const prompt = offersPrompt({ items: items.map((i) => { const p = L.productOf(i.name); return { name: i.name, pack: p ? L.fmtQty(p.pack, p.unit) : '' }; }), stores: S.settings.stores, plz: S.settings.plz, today: today() });
+      const text = await webResearch({ ...S.settings.ai, searchModel: S.settings.searchModel }, prompt, { maxSearches: 10 });
+      const j = extractJson(text, 'angebote');
+      if (!j) throw new Error('Die Antwort war nicht lesbar. Bitte noch einmal versuchen.');
+      const names = items.map((i) => i.name);
+      const day = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) ? d : null);
+      const found = (j.angebote || []).map((o) => {
+        const raw = String(o.artikel || '').trim();
+        const name = names.find((n) => n.toLowerCase() === raw.toLowerCase()) || (names.includes(L.findProduct(raw)?.name) ? L.findProduct(raw).name : raw);
+        return { id: L.uid(), name, store: String(o.laden || '').toLowerCase().trim(), product: String(o.produkt || raw).slice(0, 120), price: Number(String(o.preis).replace(',', '.')), amount: String(o.menge || '').slice(0, 40), from: day(o.gueltig_von), until: day(o.gueltig_bis), url: String(o.quelle || '') };
+      }).filter((o) => o.price > 0 && o.price < 1000 && L.STORE_KEYS.includes(o.store) && /^https?:\/\//.test(o.url));
+      commit((s) => { s.offers = { checked: Date.now(), plz: s.settings.plz, hint: String(j.hinweis || '').slice(0, 400), items: found }; });
+      ui.searching = false;
+      offersSheet();
+    } catch (e) {
+      errorSheet('Angebotssuche hat nicht geklappt', e.message);
+    } finally { ui.searching = false; render(); }
+  },
   'paste-list': () => manualAnalyzeSheet(true),
   'add-pantry': () => addItemSheet('pantry'),
   'add-shop': () => addItemSheet('shop'),
@@ -800,6 +884,116 @@ function manualAnalyzeSheet(pasteOnly = false) {
   });
 }
 
+function watchEditSheet(id) {
+  const w = id ? S.watch.find((x) => x.id === id) : null;
+  sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>${w ? 'Bearbeiten' : 'Zur Merkliste'}</h3><button data-save style="color:var(--blue);font-weight:600">${w ? 'Sichern' : 'Hinzufügen'}</button></div>
+    <div class="group">
+      <div class="row"><input data-name placeholder="Produkt, möglichst genau (z. B. Jacobs Krönung 500 g)" value="${esc(w?.name || '')}" style="text-align:left"></div>
+      <div class="row"><div class="main">Wunschpreis (optional)</div><input data-target inputmode="decimal" placeholder="€" value="${w?.target ? String(w.target).replace('.', ',') : ''}" style="max-width:90px"></div>
+    </div>
+    <p class="footnote">Je genauer der Name (Marke, Größe, Modell), desto besser der Preisvergleich. Beim Wunschpreis zeigt die App „Zuschlagen“, sobald er erreicht ist.</p>`, (sh) => {
+    sh.querySelector('[data-save]').onclick = () => {
+      const name = sh.querySelector('[data-name]').value.trim();
+      if (!name) return toast('Bitte ein Produkt eingeben');
+      const target = Number(sh.querySelector('[data-target]').value.replace(',', '.')) || null;
+      closeSheet();
+      let newId = null;
+      commit((s) => {
+        if (w) { const x = s.watch.find((y) => y.id === id); if (x.name !== name) { x.checked = 0; x.result = null; } x.name = name; x.target = target; }
+        else { newId = L.uid(); s.watch.push({ id: newId, name: name.slice(0, 120), target, added: Date.now(), checked: 0, result: null }); }
+      });
+      if (newId && searchReady()) runWatch([newId], true);
+      else toast(w ? 'Gespeichert' : 'Auf der Merkliste');
+    };
+  });
+}
+
+function watchSheet(id) {
+  const w = S.watch.find((x) => x.id === id);
+  if (!w) return;
+  const r = w.result;
+  const link = (url, label) => (/^https?:\/\//.test(url || '') ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${label}</a>` : '');
+  sheet(`<div class="hdr"><span style="width:60px"></span><h3>${esc(w.name)}</h3><button data-close style="color:var(--blue);font-weight:600">Fertig</button></div>
+    ${r?.price != null ? `<div class="card center"><div class="footnote" style="margin:0">Bester Preis${r.onSale ? ' · 🏷️ im Angebot' : ''}</div><div style="font:700 34px/1.2 var(--font,inherit)">${eur(r.price)}</div>
+      <div>${esc(r.store || '')}${r.until ? ` · gültig bis ${fmtDay(r.until)}` : ''}</div>
+      ${r.normal ? `<div class="footnote" style="margin:4px 0 0">sonst ${eur(r.normal)}</div>` : ''}
+      ${r.product ? `<div class="footnote" style="margin:4px 0 0">${esc(r.product)}${r.shipping ? ` · ${esc(r.shipping)}` : ''}</div>` : ''}
+      <div style="margin-top:10px">${link(r.url, 'Zum Händler ↗')}</div></div>
+      ${(r.others || []).length ? `<div class="caption">Weitere Händler</div><div class="group">${r.others.map((o) => `<div class="row"><div class="main">${esc(o.store)}</div><span class="val">${o.price != null ? eur(o.price) : ''}</span>${link(o.url, '↗')}</div>`).join('')}</div>` : ''}`
+      : `<div class="empty-state" style="padding:16px"><div class="e">🔍</div>${w.checked ? 'Kein verlässlicher Preis gefunden.' : 'Noch nicht geprüft.'}</div>`}
+    ${r?.hint ? `<p class="footnote">Hinweis von Claude: ${esc(r.hint)}</p>` : ''}
+    <p class="footnote">${w.checked ? `Geprüft am ${new Date(w.checked).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}.` : ''}${w.target ? ` Wunschpreis: ${eur(w.target)}.` : ''} Preise können sich schnell ändern, bitte beim Händler prüfen.</p>
+    <div class="btns"><button class="btn" data-check>🔎 Jetzt prüfen</button><button class="btn secondary" data-edit>Bearbeiten</button><button class="btn danger" data-del>Von der Merkliste nehmen</button></div>`, (sh) => {
+    sh.querySelector('[data-check]').onclick = () => { closeSheet(); if (!searchReady()) return errorSheet('Preissuche braucht Claude', 'Trag in den Einstellungen unter „KI“ deinen Claude-Schlüssel ein.'); runWatch([id], true); };
+    sh.querySelector('[data-edit]').onclick = () => { closeSheet(true); watchEditSheet(id); };
+    sh.querySelector('[data-del]').onclick = () => { closeSheet(); commit((s) => { s.watch = s.watch.filter((x) => x.id !== id); }); };
+  });
+}
+
+/** Produkte der Merkliste nacheinander prüfen. manual = vom Nutzer angestoßen (Fehler anzeigen). */
+async function runWatch(ids, manual = false) {
+  if (ui.watchBusy || !ids.length) return;
+  commit((s) => { s.watchRun = Date.now(); });
+  let deals = 0, done = 0, lastErr = null;
+  for (const id of ids) {
+    const w = S.watch.find((x) => x.id === id);
+    if (!w) continue;
+    ui.watchBusy = id; softRender();
+    try {
+      const text = await webResearch({ ...S.settings.ai, searchModel: S.settings.searchModel }, watchPrompt({ name: w.name, target: w.target, plz: S.settings.plz, today: today() }), { maxSearches: 6 });
+      const j = extractJson(text, 'bester_preis');
+      if (!j) throw new Error('Die Antwort war nicht lesbar.');
+      const num = (x) => { const n = Number(String(x ?? '').replace(',', '.')); return Number.isFinite(n) && n > 0 ? n : null; };
+      const url = (u) => (/^https?:\/\//.test(String(u || '')) ? String(u) : '');
+      const result = {
+        price: num(j.bester_preis), store: String(j.haendler || '').slice(0, 60), product: String(j.produkt || '').slice(0, 140), url: url(j.url),
+        onSale: !!j.im_angebot, normal: num(j.normalpreis), until: /^\d{4}-\d{2}-\d{2}$/.test(String(j.gueltig_bis || '')) ? j.gueltig_bis : null,
+        shipping: String(j.versand || '').slice(0, 80), hint: String(j.hinweis || '').slice(0, 300),
+        others: (Array.isArray(j.weitere) ? j.weitere : []).slice(0, 4).map((o) => ({ store: String(o.haendler || '').slice(0, 60), price: num(o.preis), url: url(o.url) })),
+      };
+      commit((s) => { const x = s.watch.find((y) => y.id === id); if (x) { x.result = result; x.checked = Date.now(); } });
+      done++;
+      if (watchDeal(S.watch.find((x) => x.id === id))) deals++;
+    } catch (e) { lastErr = e.message; }
+  }
+  ui.watchBusy = null; softRender();
+  if (lastErr && manual) errorSheet('Preissuche hat nicht ganz geklappt', `${done} von ${ids.length} Produkten geprüft. ${lastErr}`);
+  else if (done) toast(deals ? `⭐ Merkliste: ${deals} ${deals === 1 ? 'Produkt' : 'Produkte'} im Angebot!` : `Merkliste geprüft: ${done} ${done === 1 ? 'Produkt' : 'Produkte'}, gerade kein Angebot`);
+}
+
+/** Wöchentliche Prüfung, sobald jemand die App öffnet. Sperre über watchRun, damit nicht zwei Handys gleichzeitig suchen. */
+function autoWatch() {
+  if (!searchReady() || ui.watchBusy || ui.auth) return;
+  if (Date.now() - (S.watchRun || 0) < 6 * 36e5) return;
+  const due = (S.watch || []).filter((w) => Date.now() - (w.checked || 0) > WEEK).map((w) => w.id);
+  if (due.length) runWatch(due, false);
+}
+
+function plzSheet(then) {
+  sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>Eure Postleitzahl</h3><span style="width:70px"></span></div>
+    <div class="group"><div class="row"><input data-plz inputmode="numeric" maxlength="5" placeholder="z. B. 70173" value="${esc(S.settings.plz || '')}" style="text-align:left"></div></div>
+    <p class="footnote">Prospekt-Angebote gelten oft nur regional. Die Postleitzahl geht nur mit der Suchanfrage an Claude.</p>
+    <div class="btns"><button class="btn" data-ok>Weiter</button></div>`, (sh) => {
+    sh.querySelector('[data-ok]').onclick = () => {
+      const v = sh.querySelector('[data-plz]').value.trim();
+      if (!/^\d{5}$/.test(v)) return toast('Bitte 5 Ziffern eingeben');
+      closeSheet(true); commit((s) => { s.settings.plz = v; }); then?.();
+    };
+  });
+}
+
+function offersSheet() {
+  const o = S.offers || {};
+  const list = (o.items || []).filter((x) => !x.until || x.until >= today());
+  const by = L.STORE_KEYS.map((s) => [s, list.filter((x) => x.store === s)]).filter(([, l]) => l.length);
+  sheet(`<div class="hdr"><span style="width:60px"></span><h3>${list.length} Angebote gefunden</h3><button data-close style="color:var(--blue);font-weight:600">Fertig</button></div>
+    ${by.map(([s, l]) => `<div class="store-h"><span class="store-logo" style="background:${STORES[s].color};color:${STORES[s].text}">${STORES[s].name.toUpperCase()}</span></div>
+      <div class="group">${l.map((x) => `<a class="row" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:none"><div class="main"><div class="t">${esc(x.product)}</div><div class="s">für „${esc(x.name)}“${x.amount ? ` · ${esc(x.amount)}` : ''} · ${offerWhen(x)} · Quelle ↗</div></div><span class="val">${eur(x.price)}</span></a>`).join('')}</div>`).join('')}
+    ${!list.length ? '<div class="empty-state"><div class="e">🔍</div>Für eure Liste gerade keine Angebote gefunden.</div>' : ''}
+    ${o.hint ? `<p class="footnote">Hinweis von Claude: ${esc(o.hint)}</p>` : ''}
+    <p class="footnote">Gefunden von Claude im Netz am ${o.checked ? new Date(o.checked).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '–'}${o.plz ? ` für PLZ ${esc(o.plz)}` : ''}. Angebote können regional abweichen oder ausverkauft sein. Tippe auf ein Angebot, um die Quelle zu prüfen.</p>`);
+}
+
 /** Nach einer Analyse: Ist schon ein Vorrat da, zeigt der Vorher-Nachher-Vergleich, was sich geändert hat. */
 function reviewInventory(items) {
   return S.pantry.length ? diffSheet(items) : resultSheet(items);
@@ -969,14 +1163,21 @@ function priceSheet() {
   });
 }
 
+function nextDay(d) { const x = new Date(d + 'T12:00'); x.setDate(x.getDate() + 1); return L.isoDate(x); }
+/** Platz im Plan frei machen; bei „doppelt gekocht“ auch die Reste am nächsten Mittag. */
+function dropSlot(s, date, slot) {
+  const old = s.plan.find((e) => e.date === date && e.slot === slot);
+  s.plan = s.plan.filter((e) => !(e.date === date && e.slot === slot) && !(old?.double && e.leftover && e.recipeId === old.recipeId && e.date === nextDay(date)));
+}
+
 function pickRecipe(date, slot) {
   const ranked = L.rankRecipes(S.pantry, S.family.servings, { recent: recentIds() });
   sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>${slot}, ${dayName(date)}</h3><span style="width:70px"></span></div>
     <div class="group">${ranked.map((x) => `<button class="row" data-choose="${x.recipe.id}"><div class="ic" style="background:linear-gradient(135deg,${grad(x.recipe.id).join(',')})">${x.recipe.emoji}</div><div class="main"><div class="t">${esc(x.recipe.name)}</div><div class="s">${Math.round(x.score * 100)}% im Vorrat · ${x.recipe.kcal} kcal${x.recipe.kid ? ' · ⭐ Kind' : ''}</div></div></button>`).join('')}</div>`, (sh) => {
     sh.querySelectorAll('[data-choose]').forEach((b) => (b.onclick = () => {
       closeSheet();
-      commit((s) => { s.plan = s.plan.filter((e) => !(e.date === date && e.slot === slot)); s.plan.push({ id: L.uid(), date, slot, recipeId: b.dataset.choose, servings: s.family.servings, cooked: false }); });
-      toast('Eingeplant');
+      commit((s) => { dropSlot(s, date, slot); s.plan.push({ id: L.uid(), date, slot, recipeId: b.dataset.choose, servings: s.family.servings, cooked: false }); });
+      afterPlanned(b.dataset.choose, S.family.servings);
     }));
   });
 }
@@ -988,16 +1189,46 @@ function planRecipeSheet(recipeId) {
     <p class="footnote">Ausgegraut = schon belegt (wird ersetzt).</p>`, (sh) => {
     sh.querySelectorAll('[data-when]').forEach((b) => (b.onclick = () => {
       const [date, slot] = b.dataset.when.split('|');
-      const r = L.recipeById(recipeId);
-      const m = L.recipeMatch(r, S.pantry, S.family.servings);
-      closeSheet();
+      const sv = ui.servings?.[recipeId] ?? S.family.servings;
+      closeSheet(true);
       commit((s) => {
-        s.plan = s.plan.filter((e) => !(e.date === date && e.slot === slot));
-        s.plan.push({ id: L.uid(), date, slot, recipeId, servings: ui.servings?.[recipeId] ?? s.family.servings, cooked: false });
-        if (m.missing.length) s.shopping = L.mergeShopping(s.shopping, m.missing.map((x) => ({ name: x.name, qty: x.need - x.have })), 'plan');
+        dropSlot(s, date, slot);
+        s.plan.push({ id: L.uid(), date, slot, recipeId, servings: sv, cooked: false });
       });
-      toast(m.missing.length ? `Eingeplant · ${m.missing.length} Zutaten auf der Liste` : 'Eingeplant · alles da ✓');
+      afterPlanned(recipeId, sv);
     }));
+  });
+}
+
+/** Nach dem Einplanen: Vorrat prüfen und Einkaufsvorschlag zeigen. */
+function afterPlanned(recipeId, servings) {
+  const r = L.recipeById(recipeId);
+  const m = L.recipeMatch(r, S.pantry, servings);
+  // Was schon auf der Einkaufsliste steht, nicht noch einmal vorschlagen
+  const miss = m.missing.map((x) => ({ name: x.name, qty: x.need - x.have })).filter((x) => !S.shopping.some((i) => !i.checked && i.name === x.name && i.qty >= x.qty - 1e-9));
+  if (!miss.length) return toast(m.missing.length ? 'Eingeplant · Fehlendes steht schon auf der Liste' : 'Eingeplant · alles im Vorrat ✓');
+  setTimeout(() => shopSuggestSheet(miss, r.name, 1, m.items.filter((x) => x.ok).length), 320);
+}
+
+/** Einkaufsvorschlag: fehlende Zutaten mit dem günstigsten Laden, wichtigster Laden zuerst. */
+function shopSuggestSheet(items, title, dishes = 0, haveCount = 0) {
+  if (!items.length) return toast(dishes ? 'Alles im Vorrat ✓' : 'Nichts geplant');
+  const list = items.map((x) => ({ ...x, id: L.uid(), unit: L.unitOf(x.name), checked: false }));
+  const plan = shopPlan(list);
+  const first = plan.order[0];
+  sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Später</button><h3>Einkaufsvorschlag</h3><span style="width:60px"></span></div>
+    <p class="footnote" style="margin:0 0 6px">${esc(title)}: ${haveCount ? `${haveCount} Zutaten habt ihr schon, ` : ''}${list.length} fehlen.${first ? ` Am günstigsten zuerst zu <b>${STORES[first].name}</b>.` : ''}</p>
+    ${plan.order.map((s, i) => `<div class="store-h"><span class="store-logo" style="background:${STORES[s].color};color:${STORES[s].text}">${STORES[s].name.toUpperCase()}</span><span class="footnote" style="margin:0">${i + 1}. Stopp${plan.byStore[s].offers ? ` · ${plan.byStore[s].offers} im Angebot` : ''}</span><span class="sum">${eur(plan.byStore[s].total)}</span></div>
+      <div class="group">${plan.byStore[s].items.map((it) => `<div class="row"><div class="ic" style="background:var(--fill)">${L.productOf(it.name)?.emoji || '🥫'}</div><div class="main"><div class="t">${esc(it.name)}</div><div class="s">${L.productOf(it.name) ? `${it.packs}× ${L.fmtQty(L.productOf(it.name).pack, L.productOf(it.name).unit)}` : L.fmtQty(it.qty, it.unit)}${it.offer ? ` · 🏷️ ${offerWhen(it.offer)}` : ''}</div></div><span class="val">${eur(it.price)}</span></div>`).join('')}</div>`).join('')}
+    ${plan.unknown.length ? `<div class="caption">Ohne Preis</div><div class="group">${plan.unknown.map((it) => `<div class="row"><div class="main">${esc(it.name)}</div><span class="val">${L.fmtQty(it.qty, it.unit)}</span></div>`).join('')}</div>` : ''}
+    ${plan.order.length > 1 ? `<p class="footnote">Alles in einem Laden: ${Object.entries(plan.single).sort((a, b) => a[1] - b[1]).map(([s, v]) => `${STORES[s].name} ${eur(v)}`).join(' · ')}</p>` : ''}
+    <div class="btns"><button class="btn" data-add>🛒 ${list.length} auf die Einkaufsliste</button></div>
+    <p class="footnote">${plan.offerCount ? '🏷️ = gefundenes Angebot. ' : ''}Sonst Schätzpreise.${searchReady() ? ' Aktuelle Angebote prüfst du in der Einkaufsliste.' : ''}</p>`, (sh) => {
+    sh.querySelector('[data-add]').onclick = () => {
+      closeSheet();
+      commit((st) => { st.shopping = L.mergeShopping(st.shopping, list.map(({ name, qty, unit }) => ({ name, qty, unit })), 'plan'); });
+      toast(`${list.length} Zutaten auf der Einkaufsliste`);
+    };
   });
 }
 
@@ -1006,7 +1237,9 @@ function planEntrySheet(entryId) {
   const r = L.recipeById(e.recipeId);
   sheet(`<h3>${esc(r.name)}</h3>
     <div class="btns">
-      ${e.cooked ? '' : '<button class="btn blue" data-a="cook">🍳 Gekocht – Vorrat abziehen</button>'}
+      ${e.leftover ? '<p class="footnote">Reste vom Vorabend: Die Zutaten wurden schon beim Kochen abgezogen.</p>' : ''}
+      ${e.double ? '<p class="footnote">Doppelte Menge kochen: Die Hälfte gibt es morgen Mittag aufgewärmt.</p>' : ''}
+      ${e.cooked ? '' : e.leftover ? '<button class="btn blue" data-a="eaten">✓ Gegessen</button>' : '<button class="btn blue" data-a="cook">🍳 Gekocht – Vorrat abziehen</button>'}
       <button class="btn secondary" data-a="open">Rezept ansehen</button>
       <button class="btn secondary" data-a="swap">Anderes Gericht</button>
       <button class="btn danger" data-a="del">Aus Plan entfernen</button>
@@ -1015,9 +1248,10 @@ function planEntrySheet(entryId) {
       closeSheet();
       const a = b.dataset.a;
       if (a === 'cook') cook(r.id, e.servings, entryId);
+      if (a === 'eaten') commit((s) => { s.plan.find((x) => x.id === entryId).cooked = true; });
       if (a === 'open') push('rezept', r.id);
       if (a === 'swap') setTimeout(() => pickRecipe(e.date, e.slot), 300);
-      if (a === 'del') commit((s) => { s.plan = s.plan.filter((x) => x.id !== entryId); });
+      if (a === 'del') commit((s) => { s.plan = s.plan.filter((x) => x.id !== entryId && !(e.double && x.leftover && x.recipeId === e.recipeId && x.date === nextDay(e.date))); });
     }));
   });
 }
@@ -1056,14 +1290,16 @@ function readInviteFromUrl() {
 const COACH_FIELDS = ['sex', 'age', 'height', 'weight', 'goal', 'start', 'activity', 'log', 'avatar'];
 const coachOf = (m) => Object.fromEntries(COACH_FIELDS.map((k) => [k, m[k] ?? null]));
 const sharedOf = (st) => ({
-  pantry: st.pantry, shopping: st.shopping, plan: st.plan, history: st.history.slice(-200), favorites: st.favorites,
+  pantry: st.pantry, shopping: st.shopping, plan: st.plan, history: st.history.slice(-200), favorites: st.favorites, offers: st.offers, watch: st.watch, watchRun: st.watchRun || 0,
   family: { kidName: st.family.kidName, servings: st.family.servings, dislikes: st.family.dislikes },
-  settings: { shopDays: st.settings.shopDays, favorite: st.settings.favorite, stores: st.settings.stores, priceOverrides: st.settings.priceOverrides },
+  settings: { shopDays: st.settings.shopDays, favorite: st.settings.favorite, stores: st.settings.stores, priceOverrides: st.settings.priceOverrides, plz: st.settings.plz, searchModel: st.settings.searchModel, clever: st.settings.clever },
 });
 
 function applyShared(doc, ai) {
   if (doc && Object.keys(doc).length) {
-    for (const k of ['pantry', 'shopping', 'plan', 'history', 'favorites']) if (Array.isArray(doc[k])) S[k] = doc[k];
+    for (const k of ['pantry', 'shopping', 'plan', 'history', 'favorites', 'watch']) if (Array.isArray(doc[k])) S[k] = doc[k];
+    if (doc.watchRun) S.watchRun = Math.max(S.watchRun || 0, doc.watchRun);
+    if (doc.offers && typeof doc.offers === 'object') S.offers = { checked: 0, plz: '', hint: '', items: [], ...doc.offers };
     cleanState();
     Object.assign(S.family, doc.family || {});
     Object.assign(S.settings, doc.settings || {});
@@ -1081,7 +1317,7 @@ function cleanState() {
 /** Beide haben gleichzeitig geändert: Listen nach id zusammenführen, eigene Änderung gewinnt. */
 function mergeShared(remote, local) {
   const out = { ...remote, ...local };
-  for (const k of ['pantry', 'shopping', 'plan']) {
+  for (const k of ['pantry', 'shopping', 'plan', 'watch']) {
     const ids = new Set((local[k] || []).map((x) => x.id));
     out[k] = [...(local[k] || []), ...((remote?.[k] || []).filter((x) => !ids.has(x.id)))];
   }
@@ -1186,6 +1422,7 @@ function adoptCloud() {
   render();
   if (empty || !hasCoach || p.name !== me.name) schedulePush(); // erster Upload der vorhandenen Daten
   C.subscribe(() => pullNow()).catch(() => {}); // Hinweis vom Live-Kanal: frischen Stand holen
+  setTimeout(autoWatch, 5000);
 }
 
 function authScreen() {
@@ -1361,7 +1598,7 @@ window.addEventListener('error', (e) => { if (e.message && !/ResizeObserver|Scri
     window.addEventListener('online', () => (cloud.user ? pullNow() : !ui.auth && startCloud()));
     // Falls der Live-Kanal einmal hängt: alle 30 Sekunden kurz nachsehen, solange die App offen ist
     setInterval(() => { if (document.visibilityState === 'visible' && cloud.user && !ui.auth) pullNow(); }, 30000);
-  } else render();
+  } else { render(); setTimeout(autoWatch, 5000); }
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     // Neue App-Version: beim Zurückkommen nachsehen und von selbst neu laden, damit niemand auf altem Stand hängt
     const hadController = !!navigator.serviceWorker.controller;

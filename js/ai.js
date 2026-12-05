@@ -163,6 +163,81 @@ export async function analyzePhotos(blobs, { provider, key, model }, known = [])
   throw new Error('Für diesen Weg bitte „Prompt kopieren“ nutzen.');
 }
 
+// ---------- Preissuche im Netz (Claude mit Websuche) ----------
+
+/** Erstes JSON-Objekt im Text, das den Schlüssel `key` enthält (Antworten mit Websuche haben oft Text davor). */
+export function extractJson(text, key) {
+  const t = String(text || '').replace(/```(?:json)?/g, '');
+  for (let i = t.indexOf('{'); i >= 0; i = t.indexOf('{', i + 1)) {
+    for (let j = t.lastIndexOf('}'); j > i; j = t.lastIndexOf('}', j - 1)) {
+      try { const o = JSON.parse(t.slice(i, j + 1)); if (o && typeof o === 'object' && key in o) return o; } catch { /* weiter suchen */ }
+    }
+  }
+  return null;
+}
+
+/**
+ * Claude sucht im Netz und antwortet mit JSON. Nur mit Claude-Schlüssel.
+ * Bei langen Suchen pausiert die API (pause_turn); dann wird die Anfrage unverändert fortgesetzt.
+ */
+export async function webResearch({ provider, key, searchModel }, prompt, { maxSearches = 8 } = {}) {
+  if (provider !== 'claude' || !key) throw new Error('Die Preissuche braucht einen Claude-Schlüssel (Einstellungen > KI).');
+  const model = resolveModel('claude', searchModel || 'claude-sonnet-5-5');
+  const headers = { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' };
+  const url = 'https://api.anthropic.com/v1/messages';
+  const messages = [{ role: 'user', content: prompt }];
+  let container = null, useFallback = /^claude-(opus|sonnet|fable)/.test(model), last = null;
+  for (let round = 0; round < 5; round++) {
+    const body = { model, max_tokens: 8000, output_config: { effort: 'low' }, tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: maxSearches }], messages };
+    if (container) body.container = container;
+    let r = useFallback
+      ? await post(url, { ...headers, 'anthropic-beta': 'server-side-fallback-2026-07-01' }, { ...body, fallbacks: 'default' })
+      : await post(url, headers, body);
+    if (useFallback && r.res.status === 400 && /fallback|anthropic-beta|beta/i.test(r.j.error?.message || '')) { useFallback = false; r = await post(url, headers, body); }
+    const { res, j } = r;
+    if (!res.ok) throw new Error(explainError(res.status, j.error?.message));
+    if (j.stop_reason === 'refusal') throw new Error('Claude hat die Suche abgelehnt. Bitte die Anfrage anders formulieren.');
+    if (j.container?.id) container = j.container.id;
+    last = j;
+    if (j.stop_reason !== 'pause_turn') break;
+    messages.push({ role: 'assistant', content: j.content });
+  }
+  return (last?.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
+}
+
+const STORE_SITES = { edeka: 'Edeka (edeka.de)', penny: 'Penny (penny.de)', netto: 'Netto Marken-Discount (netto-online.de)' };
+
+/** Auftrag: aktuelle Prospekt-Angebote für die Einkaufsliste. */
+export function offersPrompt({ items, stores, plz, today }) {
+  return `Heute ist ${today}. Wir wohnen in Deutschland, Postleitzahl ${plz || 'unbekannt'}.
+Suche im Netz die aktuellen Wochenangebote (Prospekt) dieser Läden: ${stores.map((s) => STORE_SITES[s] || s).join(', ')}.
+Prüfe für jeden Artikel unserer Einkaufsliste, ob es dort gerade oder ab den nächsten Tagen ein Angebot gibt:
+${items.map((i) => `- ${i.name}${i.pack ? ` (übliche Packung ${i.pack})` : ''}`).join('\n')}
+
+Regeln:
+- Nur echte Angebote, die du auf der Seite des Händlers oder in seinem offiziellen Prospekt gefunden hast. Nichts schätzen, nichts erfinden.
+- Angebote gelten oft nur regional. Bevorzuge Angebote für die Region der Postleitzahl.
+- Kein Schweinefleisch.
+- Antworte am Ende NUR mit JSON in genau diesem Format:
+{"angebote": [{"artikel": "Nudeln", "laden": "penny", "produkt": "Barilla Spaghetti 500 g", "preis": 0.99, "menge": "500 g", "gueltig_von": "2026-12-07", "gueltig_bis": "2026-12-12", "quelle": "https://..."}], "hinweis": "kurzer Hinweis, z. B. was nicht gefunden wurde"}
+- "artikel" ist genau der Name aus unserer Liste, "laden" ist edeka, penny oder netto, Datum als JJJJ-MM-TT.
+- Wenn du für einen Artikel nichts findest, lass ihn einfach weg.`;
+}
+
+/** Auftrag: Bestpreis für ein beliebiges Produkt der Merkliste. */
+export function watchPrompt({ name, target, plz, today }) {
+  return `Heute ist ${today}. Wir kaufen in Deutschland${plz ? ` (Postleitzahl ${plz})` : ''}.
+Suche im Netz den aktuell günstigsten Preis für dieses Produkt: "${name}"${target ? `. Unser Wunschpreis: ${target} €` : ''}.
+
+Regeln:
+- Nur offizielle, seriöse Händler: Hersteller-Shop, große Händler und Ketten (z. B. Amazon mit Verkauf durch Amazon, MediaMarkt, Saturn, Otto, Kaufland, Lidl, Aldi, Rewe, Edeka, Penny, Netto, dm, Rossmann, Tchibo) und deren aktuelle Prospekte. Keine Marktplatz-Händler, keine Gebrauchtware, keine Gutschein-Seiten.
+- Preisvergleichsseiten (z. B. idealo, geizhals) darfst du zum Finden nutzen, verlinke aber den Händler.
+- Gib an, ob es gerade ein Angebot ist und bis wann es gilt, sofern der Händler das nennt.
+- Antworte am Ende NUR mit JSON in genau diesem Format:
+{"bester_preis": 4.99, "haendler": "Penny", "produkt": "genauer Produktname mit Größe", "url": "https://...", "im_angebot": true, "normalpreis": 6.99, "gueltig_bis": "2026-12-12", "versand": "Filiale oder Versandkosten", "weitere": [{"haendler": "Edeka", "preis": 5.49, "url": "https://..."}], "hinweis": "kurz"}
+- Unbekanntes als null. Wenn du nichts Verlässliches findest: "bester_preis": null und ein Hinweis.`;
+}
+
 /** Kurzer Verbindungstest mit dem hinterlegten Schlüssel (ohne Foto). */
 export async function testConnection({ provider, key, model }) {
   if (!key) throw new Error('Bitte zuerst einen API-Schlüssel eintragen.');

@@ -283,7 +283,7 @@ export function recipeTags(r) {
   const veggie = !names.some((n) => MEAT.includes(n));
   const vegan = veggie && !names.some((n) => ANIMAL.includes(n));
   const protein = Math.round(r.ing.reduce((sum, [n, q]) => sum + (PROTEIN[n] || 0) * (unitOf(n) === 'Stk' ? q : q / 100), 0));
-  return { veggie, vegan, protein, highProtein: protein >= (r.meal === 'Frühstück' ? 20 : 30), onepot: !!r.onepot, salad: !!r.salad };
+  return { veggie, vegan, protein, highProtein: protein >= (r.meal === 'Frühstück' ? 20 : 30), onepot: !!r.onepot, salad: !!r.salad, quick: r.time <= 20, reheat: !!r.reheat, fastfood: !!r.fastfood };
 }
 
 export const recipeById = (id) => RECIPES.find((r) => r.id === id);
@@ -310,7 +310,7 @@ export function rankRecipes(pantry, servings, { meal, kidOnly, recent = [] } = {
     .filter((r) => (!meal || r.meal === meal || (meal === 'Hauptgericht' && r.meal === 'Suppe')) && (!kidOnly || r.kid))
     .map((r) => {
       const m = recipeMatch(r, pantry, servings);
-      const penalty = recent.includes(r.id) ? 0.35 : 0;
+      const penalty = recent.filter((x) => x === r.id).length * 0.35;
       // Wunsch der Familie: weniger Fleisch, lieber eiweißreich, vegetarisch oder Salat
       const t = recipeTags(r);
       const taste = (t.veggie ? 0.04 : 0) + (t.highProtein ? 0.03 : 0) + (t.salad ? 0.02 : 0);
@@ -345,7 +345,7 @@ export function recipeKcal(recipe) {
 /** Bedarf für geplante (noch nicht gekochte) Rezepte minus Vorrat. */
 export function missingForPlan(plan, pantry) {
   const need = {};
-  for (const e of plan.filter((x) => !x.cooked)) {
+  for (const e of plan.filter((x) => !x.cooked && !x.leftover)) {
     const r = recipeById(e.recipeId);
     if (!r) continue;
     for (const [name, q] of r.ing) need[name] = (need[name] || 0) + needQty(name, q, e.servings);
@@ -371,34 +371,49 @@ export function mergeShopping(list, items, source = '') {
   return out;
 }
 
-export function priceFor(name, store, qty, overrides = {}) {
+/** Gültiges Angebot für Artikel und Laden (läuft noch und beginnt spätestens in `ahead` Tagen). Günstigstes zuerst. */
+export function activeOffer(name, store, offers, day = isoDate(), ahead = 3) {
+  const list = offers?.items || [];
+  const horizon = isoDate(new Date(new Date(day + 'T12:00:00').getTime() + ahead * 864e5));
+  return list
+    .filter((o) => o.name === name && o.store === store && o.price > 0 && (!o.until || o.until >= day) && (!o.from || o.from <= horizon))
+    .sort((x, y) => x.price - y.price)[0] || null;
+}
+
+export function priceFor(name, store, qty, overrides = {}, offers = null, day = isoDate()) {
   const p = productOf(name);
+  const o = offers ? activeOffer(name, store, offers, day) : null;
+  if (o) return o.price * (p ? packsFor(name, qty) : 1);
   if (!p) return null;
   const idx = STORE_KEYS.indexOf(store);
   const per = overrides[name]?.[store] ?? p.p[idx];
   return per * packsFor(name, qty);
 }
 
-/** Je Artikel günstigsten Laden wählen; bei Gleichstand den Lieblingsladen. */
-export function cheapestPlan(list, { favorite = 'penny', overrides = {}, enabled = STORE_KEYS } = {}) {
+/** Je Artikel günstigsten Laden wählen (Angebote zuerst); bei Gleichstand den Lieblingsladen. */
+export function cheapestPlan(list, { favorite = 'penny', overrides = {}, enabled = STORE_KEYS, offers = null, day = isoDate() } = {}) {
   const stores = enabled.length ? enabled : STORE_KEYS;
-  const byStore = Object.fromEntries(stores.map((s) => [s, { items: [], total: 0 }]));
+  const byStore = Object.fromEntries(stores.map((s) => [s, { items: [], total: 0, offers: 0 }]));
   const unknown = [];
-  let total = 0, worst = 0;
+  let total = 0, worst = 0, offerCount = 0;
   for (const it of list.filter((i) => !i.checked)) {
-    const prices = stores.map((s) => [s, priceFor(it.name, s, it.qty, overrides)]);
-    if (prices.some(([, v]) => v == null)) { unknown.push(it); continue; }
+    const prices = stores.map((s) => [s, priceFor(it.name, s, it.qty, overrides, offers, day)]).filter(([, v]) => v != null);
+    if (!prices.length) { unknown.push(it); continue; }
     const min = Math.min(...prices.map(([, v]) => v));
     const cands = prices.filter(([, v]) => Math.abs(v - min) < 0.005).map(([s]) => s);
     const store = cands.includes(favorite) ? favorite : cands[0];
-    byStore[store].items.push({ ...it, price: min, packs: packsFor(it.name, it.qty) });
+    const offer = offers ? activeOffer(it.name, store, offers, day) : null;
+    byStore[store].items.push({ ...it, price: min, packs: packsFor(it.name, it.qty), offer });
     byStore[store].total += min;
+    if (offer) { byStore[store].offers++; offerCount++; }
     total += min;
     worst += Math.max(...prices.map(([, v]) => v));
   }
   // Single-Store-Summen zum Vergleich ("alles bei X")
-  const single = Object.fromEntries(stores.map((s) => [s, list.filter((i) => !i.checked && productOf(i.name)).reduce((a, i) => a + priceFor(i.name, s, i.qty, overrides), 0)]));
-  return { byStore, unknown, total, saving: worst - total, single };
+  const single = Object.fromEntries(stores.map((s) => [s, list.filter((i) => !i.checked).reduce((a, i) => a + (priceFor(i.name, s, i.qty, overrides, offers, day) ?? 0), 0)]));
+  // Reihenfolge der Läden: wo am meisten gekauft wird, zuerst
+  const order = stores.filter((s) => byStore[s].items.length).sort((a, b) => byStore[b].total - byStore[a].total);
+  return { byStore, unknown, total, saving: worst - total, single, order, offerCount };
 }
 
 // ---------- Coach ----------
@@ -445,3 +460,59 @@ export function weekDates(offset = 0, from = new Date()) {
 }
 
 export { KCAL_PER_PIECE };
+
+/** Abwechslung beim automatischen Planen: diese Arten kommen reihum dran. */
+export const MIX = ['kid', 'veggie', 'salad', 'protein', 'fastfood', 'kid', 'veggie'];
+export function mixOf(r) {
+  const t = recipeTags(r);
+  return { kid: r.kid, veggie: t.veggie && !t.salad, salad: t.salad, protein: t.highProtein, fastfood: !!r.fastfood }; 
+}
+
+/**
+ * Wochenplan automatisch füllen.
+ * clever: mittags schnell (bis 20 Min.), jeden zweiten Abend doppelt kochen
+ * und am nächsten Mittag die Reste aufwärmen.
+ * Jeden Tag mindestens ein Gericht, das das Kind isst.
+ */
+export function autoPlan({ days, taken = [], pantry = [], servings = 2, recent = [], clever = true, start = 0 }) {
+  let pool = pantry.map((i) => ({ ...i }));
+  const out = [];
+  const used = taken.filter((e) => days.includes(e.date)).map((e) => e.recipeId);
+  const at = (d, slot) => out.find((e) => e.date === d && e.slot === slot) || taken.find((e) => e.date === d && e.slot === slot);
+  const isSoup = (id) => recipeById(id)?.meal === 'Suppe';
+  const maxSoups = Math.max(1, Math.floor(days.length / 2));
+  let turn = start;
+  days.forEach((d, di) => {
+    for (const slot of ['Mittag', 'Abend']) {
+      if (at(d, slot)) continue;
+      const prev = di > 0 ? at(days[di - 1], 'Abend') : null;
+      if (clever && slot === 'Mittag' && prev?.double) {
+        out.push({ date: d, slot, recipeId: prev.recipeId, servings, leftover: true });
+        continue;
+      }
+      const next = days[di + 1];
+      const double = clever && slot === 'Abend' && di % 2 === 0 && next && !at(next, 'Mittag');
+      const lunch = at(d, 'Mittag');
+      const kidDone = lunch && recipeById(lunch.recipeId)?.kid;
+      const soupsFull = used.filter(isSoup).length >= maxSoups;
+      const ranked = rankRecipes(pool, servings, { meal: 'Hauptgericht', recent: [...recent, ...used] })
+        .filter((x) => !(soupsFull && x.recipe.meal === 'Suppe'));
+      const fresh = ranked.filter((x) => !used.includes(x.recipe.id));
+      const fits = (r) => (slot === 'Mittag'
+        ? (clever ? r.time <= 20 : r.kid)
+        : r.kcal <= 560 && (!double || r.reheat) && (kidDone || r.kid));
+      const want = MIX[turn % MIX.length];
+      const pick = fresh.find((x) => fits(x.recipe) && mixOf(x.recipe)[want])
+        || fresh.find((x) => fits(x.recipe))
+        || fresh.find((x) => (slot === 'Abend' && double ? x.recipe.reheat : true))
+        || ranked[0];
+      if (!pick) continue;
+      if (mixOf(pick.recipe)[want]) turn++; // sonst bleibt die Art für das nächste Gericht dran
+      const sv = double ? servings * 2 : servings;
+      used.push(pick.recipe.id);
+      pool = consumeRecipe(pool, pick.recipe, sv).pantry;
+      out.push({ date: d, slot, recipeId: pick.recipe.id, servings: sv, ...(double ? { double: true } : {}) });
+    }
+  });
+  return out;
+}

@@ -114,3 +114,41 @@ test('Filter: vegetarisch, vegan, viel Eiweiß, One-Pot; kein Fleisch am Knochen
   assert.ok(RECIPES.filter((r) => r.salad).length >= 3);
   assert.ok(RECIPES.filter((r) => L.recipeTags(r).vegan).length >= 6);
 });
+
+test('Clever kochen: mittags schnell oder Reste, Kind jeden Tag dabei, abwechslungsreich', () => {
+  const days = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13'];
+  const plan = L.autoPlan({ days, servings: 3, clever: true });
+  assert.equal(plan.length, 14);
+  for (const d of days) {
+    const day = plan.filter((e) => e.date === d);
+    assert.ok(day.some((e) => L.recipeById(e.recipeId).kid), `Kind isst ${d} mit`);
+    const lunch = day.find((e) => e.slot === 'Mittag');
+    assert.ok(lunch.leftover || L.recipeById(lunch.recipeId).time <= 20, `Mittag ${d} schnell oder Reste`);
+  }
+  const doubles = plan.filter((e) => e.double);
+  assert.ok(doubles.length >= 3);
+  for (const e of doubles) {
+    assert.ok(L.recipeById(e.recipeId).reheat);
+    assert.equal(e.servings, 6);
+    const i = days.indexOf(e.date);
+    const lo = plan.find((x) => x.date === days[i + 1] && x.slot === 'Mittag');
+    assert.ok(lo.leftover && lo.recipeId === e.recipeId);
+  }
+  const cooked = plan.filter((e) => !e.leftover).map((e) => e.recipeId);
+  assert.equal(new Set(cooked).size, cooked.length, 'kein Gericht doppelt gekocht');
+  assert.ok(cooked.some((id) => L.recipeById(id).salad), 'Salat dabei');
+  assert.ok(cooked.some((id) => L.recipeById(id).fastfood), 'Fast Food dabei');
+  // Reste brauchen keine Zutaten
+  const need = L.missingForPlan(plan, []);
+  const onlyCooked = L.missingForPlan(plan.filter((e) => !e.leftover), []);
+  assert.deepEqual(need, onlyCooked);
+});
+
+test('Neue Gerichte: veganer Burger und Falafel vegan, Maultaschen vegetarisch und kindertauglich', () => {
+  assert.ok(L.recipeTags(L.recipeById('veggie-burger')).vegan);
+  assert.ok(L.recipeTags(L.recipeById('falafel-wrap')).vegan);
+  const m = L.recipeById('maultaschen-bruehe');
+  assert.ok(L.recipeTags(m).veggie && !L.recipeTags(m).vegan && m.kid && m.reheat);
+  assert.equal(L.findProduct('vegetarische Maultaschen')?.name, 'Gemüse-Maultaschen');
+  assert.equal(L.findProduct('Burger Buns')?.name, 'Burgerbrötchen');
+});

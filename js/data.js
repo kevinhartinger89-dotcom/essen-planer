@@ -60,6 +60,11 @@ export const CATALOG = [
   { name: 'Feta', cat: 'Kühlregal', unit: 'g', pack: 200, p: [1.99, 1.49, 1.49], emoji: '🧀', kcal100: 265, alias: ['hirtenkäse', 'schafskäse', 'feta käse'] },
   { name: 'Vollkornbrot', cat: 'Brot', unit: 'g', pack: 500, p: [1.99, 1.49, 1.49], emoji: '🍞', kcal100: 220, alias: ['brot'] },
   { name: 'Vollkorn-Wraps', cat: 'Brot', unit: 'Stk', pack: 6, p: [2.29, 1.79, 1.79], emoji: '🌯', kcal100: 0, alias: ['wraps', 'tortilla'] },
+  { name: 'Burgerbrötchen', cat: 'Brot', unit: 'Stk', pack: 4, p: [1.49, 0.99, 0.99], emoji: '🍔', kcal100: 0, alias: ['burger buns', 'burgerbuns', 'buns', 'hamburgerbrötchen', 'burger brötchen'] },
+  { name: 'Vegane Burger-Patties', cat: 'Kühlregal', unit: 'Stk', pack: 2, p: [2.99, 2.49, 2.49], emoji: '🌱', kcal100: 0, alias: ['veggie patties', 'vegane patties', 'veggie burger', 'vegane burger', 'burger patties vegan', 'veganer burger'] },
+  { name: 'Falafel', cat: 'Kühlregal', unit: 'g', pack: 200, p: [2.49, 1.99, 1.99], emoji: '🧆', kcal100: 230, alias: ['falafelbällchen', 'falafel bällchen'] },
+  { name: 'Hummus', cat: 'Kühlregal', unit: 'g', pack: 200, p: [1.99, 1.49, 1.49], emoji: '🫘', kcal100: 300, alias: ['humus', 'hummus natur', 'kichererbsenpüree'] },
+  { name: 'Gemüse-Maultaschen', cat: 'Kühlregal', unit: 'g', pack: 360, p: [2.49, 1.99, 1.99], emoji: '🥟', kcal100: 200, alias: ['vegetarische maultaschen', 'maultaschen vegetarisch', 'gemüsemaultaschen', 'veggie maultaschen'] },
 ];
 
 // Ungefähre kcal je Stück für Stück-Artikel
@@ -69,15 +74,15 @@ export const PROTEIN = {
   'Nudeln': 12, 'Vollkornnudeln': 13, 'Spätzle': 6, 'Tellerlinsen': 24, 'Reis': 7, 'Haferflocken': 13, 'Rote Linsen': 25, 'Paniermehl': 10, 'Gemüsebrühe': 5,
   'Passierte Tomaten': 1.5, 'Tomatenmark': 4.5, 'Kichererbsen': 7, 'Kidneybohnen': 8, 'Weiße Bohnen': 7, 'Mais': 3, 'Kokosmilch': 1.5, 'Olivenöl': 0,
   'Kartoffeln': 2, 'Zwiebeln': 1.2, 'Knoblauch': 0.3, 'Karotten': 1, 'Zucchini': 1.5, 'Paprika': 1.5, 'Champignons': 3, 'Brokkoli': 3, 'Gurke': 2.5, 'Bananen': 1, 'Äpfel': 0.3,
-  'Erbsen (TK)': 6, 'Spinat (TK)': 2.5, 'Eier': 7, 'Milch': 3.4, 'Butter': 0.7, 'Magerquark': 12, 'Tofu': 14, 'Naturjoghurt': 4, 'Reibekäse': 25, 'Feta': 16, 'Blattsalat': 1.3, 'Tomaten': 1, 'Vollkornbrot': 7, 'Vollkorn-Wraps': 5,
+  'Erbsen (TK)': 6, 'Spinat (TK)': 2.5, 'Eier': 7, 'Milch': 3.4, 'Butter': 0.7, 'Magerquark': 12, 'Tofu': 14, 'Naturjoghurt': 4, 'Reibekäse': 25, 'Feta': 16, 'Blattsalat': 1.3, 'Tomaten': 1, 'Vollkornbrot': 7, 'Vollkorn-Wraps': 5, 'Burgerbrötchen': 5, 'Vegane Burger-Patties': 18, 'Falafel': 7, 'Hummus': 7, 'Gemüse-Maultaschen': 7,
 };
 // Für die Filter "vegetarisch" und "vegan"
 export const MEAT = ['Hähnchenbrust', 'Hähnchenschenkel', 'Putenbrust', 'Rindfleisch (Steak)', 'Geflügelwiener', 'Chicken Nuggets', 'Rinderhackfleisch', 'Lachs (TK)'];
-export const ANIMAL = ['Eier', 'Milch', 'Butter', 'Magerquark', 'Naturjoghurt', 'Reibekäse', 'Feta', 'Spätzle'];
+export const ANIMAL = ['Eier', 'Milch', 'Butter', 'Magerquark', 'Naturjoghurt', 'Reibekäse', 'Feta', 'Spätzle', 'Gemüse-Maultaschen'];
 
 // Ungefähres Gewicht je Stück in Gramm, zum Umrechnen von Gewichtsangaben bei Stück-Artikeln.
-export const PIECE_GRAMS = { Eier: 60, Paprika: 160, Knoblauch: 5, Gurke: 400, 'Vollkorn-Wraps': 60 };
-export const KCAL_PER_PIECE = { Eier: 80, Paprika: 40, Knoblauch: 4, Gurke: 20, 'Vollkorn-Wraps': 180 };
+export const PIECE_GRAMS = { Eier: 60, Paprika: 160, Knoblauch: 5, Gurke: 400, 'Vollkorn-Wraps': 60, Burgerbrötchen: 60, 'Vegane Burger-Patties': 113 };
+export const KCAL_PER_PIECE = { Eier: 80, Paprika: 40, Knoblauch: 4, Gurke: 20, 'Vollkorn-Wraps': 180, Burgerbrötchen: 160, 'Vegane Burger-Patties': 230 };
 
 // Mengen je 1 Portion (Erwachsener). kcal = Schätzung je Erwachsenen-Portion.
 // fav: true = Lieblingsgericht der Familie (wird etwas bevorzugt).
@@ -86,7 +91,7 @@ export const KCAL_PER_PIECE = { Eier: 80, Paprika: 40, Knoblauch: 4, Gurke: 20, 
 // credit: Bildnachweis (wird unter Einstellungen > Bildnachweise angezeigt, bei Wikimedia Pflicht).
 export const RECIPES = [
   {
-    id: 'nudeln-tomate-versteckt', name: 'Nudeln mit Tomatensauce & Gemüse', kcal: 450, time: 25, kid: true, meal: 'Hauptgericht',
+    id: 'nudeln-tomate-versteckt', reheat: true, name: 'Nudeln mit Tomatensauce & Gemüse', kcal: 450, time: 25, kid: true, meal: 'Hauptgericht',
     photo: 'https://www.themealdb.com/images/media/meals/ustsqw1468250014.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🍝',
     kidTip: 'Nichts verstecken: pure Tomatensauce zu den Nudeln, dazu 2–3 Gemüsestücke zum Probieren auf einem Extra-Tellerchen. Ohne Druck.',
     device: 'Thermomix: Zwiebel 5 Sek./Stufe 5, mit Öl 3 Min./120 °C andünsten, Tomaten dazu 10 Min./100 °C/Stufe 1.',
@@ -102,7 +107,7 @@ export const RECIPES = [
     steps: ['Ofen auf 220 °C (Umluft 200 °C) vorheizen.', 'Kartoffeln in Spalten schneiden, mit Öl und Salz aufs Blech.', 'Hähnchen in Stücke schneiden, durch verquirltes Ei und Paniermehl ziehen.', 'Alles 20–25 Minuten backen, einmal wenden.'],
   },
   {
-    id: 'gemuesesuppe', name: 'Bunte Gemüsesuppe mit Buchstabennudeln', kcal: 260, time: 30, onepot: true, kid: true, meal: 'Suppe',
+    id: 'gemuesesuppe', reheat: true, name: 'Bunte Gemüsesuppe mit Buchstabennudeln', kcal: 260, time: 30, onepot: true, kid: true, meal: 'Suppe',
     photo: 'https://www.themealdb.com/images/media/meals/rqtxvr1511792990.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🥣',
     kidTip: 'Mit Buchstabennudeln wird es zum Spiel. Lasst sie das Gemüse selbst in den Topf werfen.',
     device: 'Thermomix: Gemüse in Stücken mit Wasser und Brühe 18 Min./100 °C/Linkslauf/Stufe 1, Nudeln die letzten 8 Minuten dazu.',
@@ -110,7 +115,7 @@ export const RECIPES = [
     steps: ['Gemüse klein würfeln.', 'Zwiebel kurz andünsten, Gemüse und 400 ml Wasser je Portion mit Brühe dazugeben.', '15 Minuten köcheln, Nudeln und Erbsen dazu und weitere 8 Minuten garen.'],
   },
   {
-    id: 'haehnchen-reis-pfanne', name: 'Hähnchen-Reis-Pfanne mit Paprika & Brokkoli', kcal: 480, time: 30, kid: false, meal: 'Hauptgericht',
+    id: 'haehnchen-reis-pfanne', reheat: true, name: 'Hähnchen-Reis-Pfanne mit Paprika & Brokkoli', kcal: 480, time: 30, kid: false, meal: 'Hauptgericht',
     photo: 'https://www.themealdb.com/images/media/meals/wuyd2h1765655837.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🍛',
     kidTip: 'Für das Kind: Reis und Hähnchen pur mit etwas Tomatensauce.',
     ing: [['Hähnchenbrust', 150], ['Reis', 70], ['Paprika', 0.5], ['Brokkoli', 100], ['Olivenöl', 5]],
@@ -124,7 +129,7 @@ export const RECIPES = [
     steps: ['Hähnchen in Streifen scharf anbraten, würzen.', 'Paprika und Gurke in Streifen schneiden.', 'Joghurt mit Salz, Pfeffer und etwas Knoblauch verrühren.', 'Wraps kurz erwärmen, füllen und rollen.'],
   },
   {
-    id: 'tomatensuppe', name: 'Cremige Tomatensuppe mit Brot', kcal: 300, time: 20, onepot: true, kid: true, meal: 'Suppe',
+    id: 'tomatensuppe', reheat: true, name: 'Cremige Tomatensuppe mit Brot', kcal: 300, time: 20, onepot: true, kid: true, meal: 'Suppe',
     photo: 'https://www.themealdb.com/images/media/meals/stpuws1511191310.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🍅',
     kidTip: 'Mit ein paar Nudeln in der Suppe isst das Kind mit.',
     device: 'Thermomix: alles 15 Min./100 °C/Stufe 1 garen, dann 30 Sek./Stufe 8 pürieren.',
@@ -132,14 +137,14 @@ export const RECIPES = [
     steps: ['Zwiebel und Karotte würfeln und andünsten.', 'Tomaten und 150 ml Wasser mit Brühe dazu, 12 Minuten köcheln.', 'Pürieren, Milch einrühren, mit Brot servieren.'],
   },
   {
-    id: 'linsen-dal', name: 'Rote-Linsen-Dal mit Reis', kcal: 470, time: 30, kid: false, meal: 'Hauptgericht',
+    id: 'linsen-dal', reheat: true, name: 'Rote-Linsen-Dal mit Reis', kcal: 470, time: 30, kid: false, meal: 'Hauptgericht',
     photo: 'https://www.themealdb.com/images/media/meals/wuxrtu1483564410.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🍲',
     kidTip: 'Mild würzen. Viele Kinder mögen es wie eine dicke Suppe.',
     ing: [['Rote Linsen', 60], ['Kokosmilch', 50], ['Passierte Tomaten', 100], ['Zwiebeln', 30], ['Reis', 50]],
     steps: ['Zwiebel andünsten, mit Curry würzen.', 'Linsen, Tomaten, Kokosmilch und 200 ml Wasser je Portion dazu.', '15 Minuten köcheln, dazu Reis.'],
   },
   {
-    id: 'linsen-bolognese', name: 'Linsen-Bolognese mit Nudeln', kcal: 560, time: 30, kid: true, meal: 'Hauptgericht',
+    id: 'linsen-bolognese', reheat: true, name: 'Linsen-Bolognese mit Nudeln', kcal: 560, time: 30, kid: true, meal: 'Hauptgericht',
     photo: 'https://www.themealdb.com/images/media/meals/sutysw1468247559.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🍝',
     kidTip: 'Sieht aus wie Nudeln mit Tomatensauce. Die Linsen sind weich und fallen kaum auf, aber sag ihr ruhig, was drin ist.',
     device: 'Thermomix: Zwiebel und Karotte 5 Sek./Stufe 5, 3 Min./120 °C, Linsen, Tomaten und 150 ml Wasser dazu, 15 Min./100 °C/Linkslauf/Stufe 1.',
@@ -161,14 +166,14 @@ export const RECIPES = [
     steps: ['Reis kochen.', 'Lachs bei 200 °C 15–18 Minuten im Ofen garen.', 'Brokkoli 5 Minuten dämpfen, alles mit Zitrone servieren.'],
   },
   {
-    id: 'haehnchen-nudelsuppe', name: 'Hähnchen-Nudelsuppe', kcal: 300, time: 35, onepot: true, kid: true, meal: 'Suppe',
+    id: 'haehnchen-nudelsuppe', reheat: true, name: 'Hähnchen-Nudelsuppe', kcal: 300, time: 35, onepot: true, kid: true, meal: 'Suppe',
     photo: 'https://www.themealdb.com/images/media/meals/lx1kkj1593349302.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🍜',
     kidTip: 'Sieht aus wie Gemüsesuppe, macht aber satter.',
     ing: [['Hähnchenbrust', 80], ['Nudeln', 30], ['Karotten', 80], ['Erbsen (TK)', 30], ['Gemüsebrühe', 5], ['Zwiebeln', 30]],
     steps: ['Hähnchen in Brühe (400 ml je Portion) 15 Minuten garen, herausnehmen und zerzupfen.', 'Karotten und Zwiebel in die Brühe, 10 Minuten köcheln.', 'Nudeln und Erbsen dazu, 8 Minuten garen, Hähnchen zurück in den Topf.'],
   },
   {
-    id: 'kichererbsen-curry', name: 'Kichererbsen-Spinat-Curry', kcal: 480, time: 25, kid: false, meal: 'Hauptgericht',
+    id: 'kichererbsen-curry', reheat: true, name: 'Kichererbsen-Spinat-Curry', kcal: 480, time: 25, kid: false, meal: 'Hauptgericht',
     photo: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d3/A_Complete_thali_offering_delicacy_of_Chole_%28Chickpea_curry%29%2C_served_alongside_Puri_%26_Steamed_rice_01.jpg/960px-A_Complete_thali_offering_delicacy_of_Chole_%28Chickpea_curry%29%2C_served_alongside_Puri_%26_Steamed_rice_01.jpg', credit: { by: 'ShouTripath2907', license: 'CC BY-SA 4.0', url: 'https://commons.wikimedia.org/wiki/File:A_Complete_thali_offering_delicacy_of_Chole_(Chickpea_curry),_served_alongside_Puri_%26_Steamed_rice_01.jpg' }, emoji: '🍛',
     kidTip: 'Für das Kind: Reis mit milder Tomatensauce.',
     ing: [['Kichererbsen', 130], ['Kokosmilch', 50], ['Spinat (TK)', 80], ['Passierte Tomaten', 100], ['Reis', 50], ['Zwiebeln', 30]],
@@ -182,7 +187,7 @@ export const RECIPES = [
     steps: ['Nudeln kochen.', 'Hähnchenwürfel anbraten, Erbsen dazu.', 'Milch angießen, Käse einrühren, kurz einköcheln und mit den Nudeln mischen.'],
   },
   {
-    id: 'linsen-spaetzle', fav: true, name: 'Linsen mit Spätzle (leicht, mit Geflügelwienern)', kcal: 530, time: 40, kid: true, meal: 'Hauptgericht',
+    id: 'linsen-spaetzle', reheat: true, fav: true, name: 'Linsen mit Spätzle (leicht, mit Geflügelwienern)', kcal: 530, time: 40, kid: true, meal: 'Hauptgericht',
     photo: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d5/Linsen_Spaetzle_20060212.jpg/960px-Linsen_Spaetzle_20060212.jpg', credit: { by: 'K. + B. Jähne', license: 'CC BY-SA 3.0', url: 'https://commons.wikimedia.org/wiki/File:Linsen_Spaetzle_20060212.jpg' }, emoji: '🫘',
     kidTip: 'Spätzle sind wie Nudeln: für das Kind pur mit etwas Sauce, ein Löffel Linsen zum Probieren daneben.',
     device: 'Thermomix: Zwiebel und Karotte 5 Sek./Stufe 5, andünsten, Linsen mit 350 ml Wasser je Portion 30 Min./100 °C/Linkslauf/Stufe 1.',
@@ -205,7 +210,7 @@ export const RECIPES = [
     steps: ['Ofen auf 220 °C vorheizen (oder Airfryer nutzen).', 'Wrap mit passierten Tomaten bestreichen, mit Oregano und Salz würzen.', 'Mit Pilzen, Paprika und Käse belegen.', '8 Minuten backen, bis der Rand knusprig ist. Spart gegenüber normaler Pizza etwa die Hälfte der Kalorien.'],
   },
   {
-    id: 'haehnchen-reis-curry', fav: true, name: 'Reis-Curry mit Hähnchen & Gemüse', kcal: 520, time: 30, kid: false, meal: 'Hauptgericht',
+    id: 'haehnchen-reis-curry', reheat: true, fav: true, name: 'Reis-Curry mit Hähnchen & Gemüse', kcal: 520, time: 30, kid: false, meal: 'Hauptgericht',
     photo: 'https://www.themealdb.com/images/media/meals/0dhtwr1763371444.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🍛',
     kidTip: 'Für das Kind vor dem Würzen Reis und Hähnchen pur abnehmen, Sauce zum Tunken extra.',
     device: 'Thermomix: Sauce 12 Min./100 °C/Linkslauf/Stufe 1, Reis im Gareinsatz darüber.',
@@ -213,14 +218,14 @@ export const RECIPES = [
     steps: ['Reis nach Packung kochen.', 'Hähnchen in Würfel schneiden und anbraten, herausnehmen.', 'Zwiebel, Karotte und Paprika anbraten, Currypulver kurz mitrösten.', 'Kokosmilch und 100 ml Wasser je Portion angießen, 8 Minuten köcheln, Hähnchen zurückgeben. Wer mag, schärft am Tisch nach.'],
   },
   {
-    id: 'puten-geschnetzeltes', name: 'Puten-Geschnetzeltes mit Pilzen & Nudeln', kcal: 510, time: 25, kid: true, meal: 'Hauptgericht',
+    id: 'puten-geschnetzeltes', reheat: true, name: 'Puten-Geschnetzeltes mit Pilzen & Nudeln', kcal: 510, time: 25, kid: true, meal: 'Hauptgericht',
     photo: 'https://www.themealdb.com/images/media/meals/svprys1511176755.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🍄',
     kidTip: 'Für das Kind Nudeln mit etwas Sauce, Fleisch und Pilze zum Probieren daneben.',
     ing: [['Putenbrust', 150], ['Champignons', 100], ['Nudeln', 70], ['Milch', 80], ['Zwiebeln', 30], ['Olivenöl', 5]],
     steps: ['Nudeln kochen.', 'Pute in Streifen scharf anbraten, herausnehmen.', 'Zwiebel und Pilze braten, mit Milch und etwas Nudelwasser ablöschen, 5 Minuten einköcheln.', 'Pute zurück in die Pfanne, mit Salz, Pfeffer und Paprikapulver abschmecken.'],
   },
   {
-    id: 'chili-sin-carne', name: 'Chili sin Carne (One-Pot)', kcal: 430, time: 30, onepot: true, kid: false, meal: 'Hauptgericht',
+    id: 'chili-sin-carne', reheat: true, name: 'Chili sin Carne (One-Pot)', kcal: 430, time: 30, onepot: true, kid: false, meal: 'Hauptgericht',
     photo: 'https://www.themealdb.com/images/media/meals/wqurxy1511453156.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🌶️',
     kidTip: 'Für das Kind vor dem Schärfen eine Portion abnehmen und mit Nudeln oder Brot servieren.',
     device: 'Thermomix: Zwiebel 5 Sek./Stufe 5, 3 Min./120 °C andünsten, alles dazu, 20 Min./100 °C/Linkslauf/Stufe 1.',
@@ -228,7 +233,7 @@ export const RECIPES = [
     steps: ['Zwiebel und Paprika würfeln und in einem großen Topf anbraten.', 'Passierte Tomaten, rote Linsen, abgetropfte Bohnen, Mais und 100 ml Wasser je Portion dazugeben.', 'Mit Paprikapulver, Kreuzkümmel und Salz würzen, 20 Minuten köcheln. Wer mag, schärft am Tisch nach.', 'Mit Brot servieren.'],
   },
   {
-    id: 'one-pot-pasta', name: 'One-Pot-Pasta mit Tomaten & Spinat', kcal: 440, time: 20, onepot: true, kid: true, meal: 'Hauptgericht',
+    id: 'one-pot-pasta', reheat: true, name: 'One-Pot-Pasta mit Tomaten & Spinat', kcal: 440, time: 20, onepot: true, kid: true, meal: 'Hauptgericht',
     photo: 'https://www.themealdb.com/images/media/meals/ustsqw1468250014.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🍝',
     kidTip: 'Nudeln mit Tomatensauce kennt sie. Den Spinat für ihre Portion weglassen oder daneben anbieten.',
     device: 'Thermomix: alles außer Spinat in den Topf, 12–14 Min./100 °C/Linkslauf/Sanftrühren, Spinat die letzten 2 Minuten dazu.',
@@ -244,7 +249,7 @@ export const RECIPES = [
     steps: ['Reis nach Packung kochen.', 'Tofu trocken tupfen, würfeln und in Öl rundum knusprig braten, herausnehmen.', 'Brokkoli, Paprika und Karotten 6 Minuten braten, mit Sojasauce würzen.', 'Tofu wieder dazugeben und mit dem Reis servieren.'],
   },
   {
-    id: 'bohnen-spinat-topf', name: 'Weiße-Bohnen-Topf mit Spinat (One-Pot)', kcal: 360, time: 25, onepot: true, kid: false, meal: 'Suppe',
+    id: 'bohnen-spinat-topf', reheat: true, name: 'Weiße-Bohnen-Topf mit Spinat (One-Pot)', kcal: 360, time: 25, onepot: true, kid: false, meal: 'Suppe',
     photo: 'https://www.themealdb.com/images/media/meals/p5nzbk1782680889.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🥣',
     kidTip: 'Wie eine Gemüsesuppe anbieten, mit Brot zum Tunken.',
     device: 'Thermomix: Zwiebel und Karotte 5 Sek./Stufe 5, 3 Min./120 °C, Rest dazu, 15 Min./100 °C/Linkslauf/Stufe 1.',
@@ -272,6 +277,30 @@ export const RECIPES = [
     kidTip: 'Ein gekochtes Ei in Scheiben mit Brot und Gurke, das kennen viele Kinder.',
     ing: [['Blattsalat', 100], ['Eier', 2], ['Gurke', 0.5], ['Naturjoghurt', 80], ['Vollkornbrot', 50]],
     steps: ['Eier 9 Minuten hart kochen, abschrecken und vierteln.', 'Salat waschen und zupfen, Gurke in Scheiben schneiden.', 'Joghurt mit Zitronensaft, Salz, Pfeffer und Kräutern verrühren.', 'Salat mit Dressing mischen, Eier darauf, Brot dazu.'],
+  },
+  {
+    id: 'veggie-burger', name: 'Veganer Burger mit Ofen-Pommes', kcal: 560, time: 30, kid: true, fastfood: true, meal: 'Hauptgericht',
+    photo: 'https://www.themealdb.com/images/media/meals/44bzep1761848278.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🍔',
+    kidTip: 'Burger zum Selberbauen: Sie belegt ihr Brötchen selbst, Pommes und Ketchup kennt sie. Tomate und Gurke liegen nur daneben.',
+    device: 'Airfryer: Pommes 18 Minuten bei 200 °C, zweimal schütteln. Patties danach 8 Minuten bei 190 °C.',
+    ing: [['Vegane Burger-Patties', 1], ['Burgerbrötchen', 1], ['Kartoffeln', 200], ['Tomaten', 40], ['Gurke', 0.15], ['Blattsalat', 15], ['Olivenöl', 5]],
+    steps: ['Kartoffeln in Stifte schneiden, mit Öl und Salz mischen und 25 Minuten bei 220 °C backen (oder im Airfryer).', 'Patties nach Packung in der Pfanne braten.', 'Brötchen kurz aufbacken, Tomate und Gurke in Scheiben schneiden.', 'Jeder baut seinen Burger selbst und nimmt Pommes dazu.'],
+  },
+  {
+    id: 'falafel-wrap', name: 'Falafel-Wrap mit Hummus & Salat', kcal: 520, time: 15, kid: false, fastfood: true, meal: 'Hauptgericht',
+    photo: 'https://www.themealdb.com/images/media/meals/ae6clc1760524712.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🧆',
+    kidTip: 'Für das Kind Falafel-Bällchen pur mit etwas Hummus zum Dippen und einem halben Wrap daneben.',
+    device: 'Airfryer: Falafel 6–8 Minuten bei 190 °C, dann sind sie außen knusprig.',
+    ing: [['Vollkorn-Wraps', 1], ['Falafel', 100], ['Hummus', 40], ['Blattsalat', 20], ['Tomaten', 50], ['Gurke', 0.15]],
+    steps: ['Falafel im Ofen oder Airfryer erwärmen.', 'Tomate und Gurke würfeln, Salat zupfen.', 'Wrap kurz in der trockenen Pfanne erwärmen, mit Hummus bestreichen.', 'Falafel und Gemüse drauf, fest einrollen und halbieren.'],
+  },
+  {
+    id: 'maultaschen-bruehe', name: 'Gemüse-Maultaschen in Brühe', kcal: 420, time: 15, kid: true, onepot: true, reheat: true, meal: 'Suppe',
+    photo: 'https://www.themealdb.com/images/media/meals/qserum1780156275.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🥟',
+    kidTip: 'Maultaschen mag sie. Ihre Portion in Streifen schneiden, Brühe extra. Karotten liegen sichtbar daneben, nichts versteckt.',
+    device: 'Thermomix: 1 l Wasser mit Brühe und Karotten 10 Min./100 °C/Linkslauf, Maultaschen in den Varoma und die letzten 8 Minuten mitgaren.',
+    ing: [['Gemüse-Maultaschen', 180], ['Gemüsebrühe', 6], ['Karotten', 60], ['Zwiebeln', 20]],
+    steps: ['Zwiebel und Karotten klein schneiden, in 350 ml Wasser je Portion mit Brühe 5 Minuten kochen.', 'Hitze reduzieren, Maultaschen hineinlegen und 8–10 Minuten ziehen lassen (nicht sprudelnd kochen).', 'Mit Schnittlauch oder Petersilie servieren.'],
   },
   {
     id: 'ruehrei-pilze', name: 'Rührei mit Pilzen & Vollkornbrot', kcal: 320, time: 10, kid: true, meal: 'Frühstück',
