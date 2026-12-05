@@ -3,7 +3,7 @@ import * as CH from './charts.js';
 import { I as IC } from './icons.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v37';
+export const APP_VERSION = 'v38';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -636,7 +636,7 @@ function guideCard() {
 
 /** Wochenplan als Kalenderdatei (iPhone: öffnen und „Alle hinzufügen“). */
 function exportIcs() {
-  const days = L.weekDates(ui.weekOffset);
+  const days = planDays(ui.weekOffset);
   const week = S.plan.filter((e) => days.includes(e.date));
   // Schon übertragene Termine (📆) nicht noch einmal exportieren, sonst stehen sie doppelt im Kalender
   const entries = week.filter((e) => !e.cal).sort((a, b) => (a.date + a.slot).localeCompare(b.date + b.slot));
@@ -674,7 +674,7 @@ function planRow(e) {
 
 // ---------------- Wochenplan ----------------
 VIEWS.plan = () => {
-  const days = L.weekDates(ui.weekOffset);
+  const days = planDays(ui.weekOffset);
   const kw = isoWeek(new Date(days[0] + 'T12:00'));
   const missing = L.missingForPlan(S.plan.filter((e) => days.includes(e.date)), S.pantry);
   const soon = L.missingForPlan(S.plan.filter((e) => nextDays().includes(e.date)), S.pantry);
@@ -685,7 +685,7 @@ VIEWS.plan = () => {
   <button class="chip ${S.settings.clever === false ? '' : 'on'}" data-act="toggle-clever" style="margin-bottom:10px">🧠 Clever kochen ${S.settings.clever === false ? 'aus' : 'an'}</button>
   <button class="chip ${cheatOn() ? 'on' : ''}" data-act="cheat-day" style="margin:0 0 10px 6px;display:inline-flex">🍕 Cheat Day${cheatOn() ? `: ${WEEKDAYS[S.settings.cheatDay]}` : ' festlegen'}</button>
   ${S.settings.clever === false ? '' : '<p class="footnote" style="margin:-4px 0 10px">Mittags schnell (⚡ bis 20 Min.). Jeden zweiten Abend doppelt kochen, am nächsten Mittag aufwärmen. Jeden Tag ist etwas für das Kind dabei (⭐).</p>'}
-  <div class="navbar" style="margin-bottom:10px"><button class="btn small secondary" data-act="week-prev">‹ Vorher</button><b>KW ${kw}</b><button class="btn small secondary" data-act="week-next">Nächste ›</button></div>
+  <div class="navbar" style="margin-bottom:10px"><button class="btn small secondary" data-act="week-prev">‹ Vorher</button><button class="link" data-act="week-today" style="color:inherit;text-align:center"><b>${ui.weekOffset === 0 ? 'Ab heute' : ui.weekOffset === 1 ? 'Nächste 7 Tage' : ui.weekOffset > 0 ? `In ${ui.weekOffset} Wochen` : 'Vergangen'}</b><div class="footnote" style="margin:0">${shortDate(days[0])} – ${shortDate(days[6])}${ui.weekOffset ? ' · zu heute' : ''}</div></button><button class="btn small secondary" data-act="week-next">Nächste ›</button></div>
   ${soon.length ? `<button class="btn" data-act="soon-to-shop" style="margin-bottom:10px">🛒 Einkauf ${n === 1 ? 'heute' : `nächste ${n} Tage`}: ${soon.length} Zutaten</button>` : ''}
   ${missing.length > soon.length ? `<button class="btn secondary" data-act="plan-to-shop" style="margin-bottom:12px">Ganze Woche: ${missing.length} Zutaten auf die Liste</button>` : ''}
   <div class="week">${days.map((d, i) => `
@@ -702,6 +702,15 @@ VIEWS.plan = () => {
   ${inCal ? `<p class="footnote center">📆 = schon im Kalender (${inCal}). Wird nicht doppelt übertragen. <button class="link" data-act="cal-reset" style="color:var(--blue)">Markierung zurücksetzen</button></p>` : ''}`; })()}
   <p class="footnote mt">Tipp: „Gekocht“ antippen, dann zieht die App die Zutaten vom Vorrat ab und setzt Leeres auf die Einkaufsliste.</p>`;
 };
+
+/** Wochenplan: immer 7 Tage ab heute (rollierend), offset blättert um je 7 Tage vor oder zurück. */
+function planDays(offset = 0) {
+  const d = new Date(today() + 'T12:00'); d.setDate(d.getDate() + offset * 7);
+  return Array.from({ length: 7 }, (_, i) => { const x = new Date(d); x.setDate(d.getDate() + i); return L.isoDate(x); });
+}
+/** In welchem 7-Tage-Block (ab heute) liegt ein Datum? */
+const offsetOf = (date) => Math.floor(Math.round((new Date(date + 'T12:00') - new Date(today() + 'T12:00')) / 864e5) / 7);
+const shortDate = (iso) => new Date(iso + 'T12:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' });
 
 /** Die Tage bis zum nächsten Einkauf (heute + shopDays - 1). */
 function nextDays() {
@@ -1359,9 +1368,10 @@ const ACT = {
   'switch-member-local': () => sheet(`<h3>Wer bist du?</h3><div class="group">${S.family.members.map((m) => `<button class="row" data-who="${m.id}"><div class="avatar">${esc(m.name[0])}</div><div class="main">${esc(m.name)}</div>${m.id === S.activeMember ? '<span class="check on"></span>' : ''}</button>`).join('')}</div>`,
     (sh) => sh.querySelectorAll('[data-who]').forEach((b) => (b.onclick = () => { closeSheet(); commit((s) => { s.activeMember = b.dataset.who; }); }))),
   'week-prev': () => { ui.weekOffset--; render(); },
+  'week-today': () => { if (ui.weekOffset) { ui.weekOffset = 0; render(); } },
   'week-next': () => { ui.weekOffset++; render(); },
   autofill: () => {
-    const days = L.weekDates(ui.weekOffset).filter((d) => d >= today());
+    const days = planDays(ui.weekOffset).filter((d) => d >= today());
     const clever = S.settings.clever !== false;
     const added = L.autoPlan({ days, taken: S.plan, pantry: S.pantry, servings: S.family.servings, recent: recentIds(), clever, favs: S.favorites || [], avoid: S.avoid || [], cheatDay: S.settings.cheatDay, start: isoWeek(new Date(days[0] + 'T12:00')) })
       .map((e) => ({ id: L.uid(), cooked: false, ...stamp(), auto: true, ...e }));
@@ -1384,13 +1394,13 @@ const ACT = {
     finally { render(); }
   },
   'export-ics': () => exportIcs(),
-  'cal-reset': () => { const days = L.weekDates(ui.weekOffset); commit((s) => { for (const e of s.plan) if (days.includes(e.date)) delete e.cal; }); toast('Markierungen zurückgesetzt. Die Woche wird wieder komplett übertragen.'); },
+  'cal-reset': () => { const days = planDays(ui.weekOffset); commit((s) => { for (const e of s.plan) if (days.includes(e.date)) delete e.cal; }); toast('Markierungen zurückgesetzt. Die Woche wird wieder komplett übertragen.'); },
   'toggle-fav': (b) => { const id = b.dataset.id; commit((s) => { s.favorites = (s.favorites || []).includes(id) ? s.favorites.filter((x) => x !== id) : [...(s.favorites || []), id]; s.avoid = (s.avoid || []).filter((x) => x !== id); }); toast((S.favorites || []).includes(id) ? '♥ Lieblingsgericht, kommt öfter dran' : 'Kein Lieblingsgericht mehr'); },
   'toggle-dislike': (b) => { const id = b.dataset.id; commit((s) => { s.avoid = (s.avoid || []).includes(id) ? s.avoid.filter((x) => x !== id) : [...(s.avoid || []), id]; s.favorites = (s.favorites || []).filter((x) => x !== id); }); toast((S.avoid || []).includes(id) ? 'Wird nicht mehr automatisch vorgeschlagen' : 'Wird wieder vorgeschlagen'); },
   'guide-hide': () => { localStorage.setItem('essen-guide-hidden', '1'); render(); },
   'toggle-clever': () => { commit((s) => { s.settings.clever = s.settings.clever === false; }); toast(S.settings.clever === false ? 'Clever kochen aus' : 'Clever kochen an'); },
   'plan-to-shop': () => {
-    const days = L.weekDates(ui.weekOffset);
+    const days = planDays(ui.weekOffset);
     const miss = L.missingForPlan(S.plan.filter((e) => days.includes(e.date)), S.pantry);
     commit((s) => { s.shopping = L.mergeShopping(s.shopping, miss, 'plan'); });
     toast(`${miss.length} Zutaten auf der Einkaufsliste`);
@@ -2035,12 +2045,14 @@ function normalPick(date, slot) {
 }
 
 function planRecipeSheet(recipeId) {
-  const days = [...L.weekDates(0), ...L.weekDates(1)].filter((d) => d >= today()).slice(0, 8);
+  const days = planDays(0).concat(planDays(1));
   sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>Wann?</h3><span style="width:70px"></span></div>
     <div class="group">${days.map((d) => `<div class="row"><div class="main">${d === today() ? '<b>Heute</b>' : dayName(d, true)}</div>${['Mittag', 'Abend'].map((sl) => { const taken = S.plan.find((e) => e.date === d && e.slot === sl); return `<button class="chip ${taken ? '' : ''}" data-when="${d}|${sl}" style="${taken ? 'opacity:.5' : ''}">${sl}</button>`; }).join('')}</div>`).join('')}</div>
-    <p class="footnote">Ausgegraut = schon belegt (wird ersetzt).</p>`, (sh) => {
-    sh.querySelectorAll('[data-when]').forEach((b) => (b.onclick = () => {
-      const [date, slot] = b.dataset.when.split('|');
+    <div class="caption">Später?</div>
+    <div class="group"><div class="row"><input type="date" data-far min="${today()}" style="text-align:left;flex:1">${['Mittag', 'Abend'].map((sl) => `<button class="chip" data-far-slot="${sl}">${sl}</button>`).join('')}</div></div>
+    <p class="footnote">Ausgegraut = schon belegt (wird ersetzt). Unter „Später?“ geht jedes Datum.</p>`, (sh) => {
+    const book = (date, slot) => {
+      ui.weekOffset = Math.max(0, offsetOf(date)); // Wochenplan springt zu dem Datum, damit man es gleich sieht
       const sv = ui.servings?.[recipeId] ?? S.family.servings;
       closeSheet(true);
       commit((s) => {
@@ -2048,6 +2060,12 @@ function planRecipeSheet(recipeId) {
         s.plan.push({ id: L.uid(), date, slot, recipeId, servings: sv, cooked: false, ...stamp() });
       });
       afterPlanned(recipeId, sv);
+    };
+    sh.querySelectorAll('[data-when]').forEach((b) => (b.onclick = () => book(...b.dataset.when.split('|'))));
+    sh.querySelectorAll('[data-far-slot]').forEach((b) => (b.onclick = () => {
+      const d = sh.querySelector('[data-far]').value;
+      if (!d) return toast('Bitte erst ein Datum wählen');
+      book(d, b.dataset.farSlot);
     }));
   });
 }
