@@ -2,7 +2,7 @@ import { CATALOG, RECIPES, STORES, COACH_TIPS, KID_TIPS, SEASON_LIST } from './d
 import * as CH from './charts.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v33';
+export const APP_VERSION = 'v34';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -259,7 +259,8 @@ function chatActions(text) {
   let acts = [];
   if (m) { try { acts = JSON.parse(m[1]); } catch { acts = []; } }
   const clean = (m ? text.slice(0, m.index) : text).trim();
-  acts = (Array.isArray(acts) ? acts : []).filter((a) => (a.typ === 'rezept' || a.typ === 'einplanen') ? L.recipeById(a.id) : a.typ === 'einkauf' ? !!L.findProduct(a.name) || !!a.name : false).slice(0, 3);
+  acts = (Array.isArray(acts) ? acts : []).map((a) => { if (a?.typ !== 'neues_rezept') return a; const r = L.parseCustomRecipes({ rezepte: [a.rezept] })[0]; return r ? { typ: 'neues_rezept', r } : null; })
+    .filter((a) => a && ((a.typ === 'rezept' || a.typ === 'einplanen') ? L.recipeById(a.id) : a.typ === 'einkauf' ? !!L.findProduct(a.name) || !!a.name : a.typ === 'neues_rezept')).slice(0, 3);
   return { text: clean, acts };
 }
 const mdLite = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
@@ -272,6 +273,8 @@ function chatSheet() {
       <div class="chat-sug">${['Wo ist Hummus?', 'Was koche ich heute?', 'Was muss diese Woche weg?', 'Wie viel kostet der Einkauf?'].map((q) => `<button class="chip" data-ask="${esc(q)}">${esc(q)}</button>`).join('')}</div>`)
       + ui.chat.map((m, i) => m.role === 'user' ? `<div class="bubble me">${esc(m.content)}</div>`
         : `<div class="bubble ai">${mdLite(m.shown)}${m.acts?.length ? `<div class="chat-acts">${m.acts.map((a, k) => { const r = L.recipeById(a.id);
+          if (a.typ === 'neues_rezept') return `<div class="chat-new"><b>${esc(a.r.emoji)} ${esc(a.r.name)}</b><small>${a.r.kcal} kcal · ${a.r.time} Min · ${a.r.ing.map(([n]) => esc(n)).join(', ')}</small>
+            <button class="btn small" data-act-i="${i}|${k}" ${a.done ? 'disabled' : ''}>${esc(a.done || '💾 Rezept speichern & ansehen')}</button></div>`;
           const label = a.typ === 'rezept' ? `${r.emoji} ${r.name}` : a.typ === 'einplanen' ? `📅 ${r.name} ${a.datum ? `am ${dayName(a.datum)}` : ''} ${a.slot || ''}` : `🛒 ${a.name} auf die Liste`;
           return `<button class="btn small secondary" data-act-i="${i}|${k}" ${a.done ? 'disabled' : ''}>${esc(a.done || label)}</button>`; }).join('')}</div>` : ''}</div>`).join('')
       + (ui.chatBusy ? '<div class="bubble ai"><span class="spinner"></span></div>' : '');
@@ -280,6 +283,13 @@ function chatSheet() {
     box.querySelectorAll('[data-act-i]').forEach((b) => (b.onclick = () => {
       const [i, k] = b.dataset.actI.split('|').map(Number); const a = ui.chat[i].acts[k];
       if (a.typ === 'rezept') { closeSheet(true); push('rezept', a.id); }
+      if (a.typ === 'neues_rezept') {
+        const r = { ...a.r, id: `eigen-${Date.now().toString(36)}`, created: Date.now() };
+        commit((st) => { st.myRecipes = [...(st.myRecipes || []), r].slice(-60); });
+        L.setCustomRecipes(S.myRecipes);
+        a.done = '✓ gespeichert'; a.savedId = r.id; toast(`✨ ${r.name} in eurer Sammlung`);
+        closeSheet(true); push('rezept', r.id);
+      }
       if (a.typ === 'einplanen') {
         const date = /^\d{4}-\d{2}-\d{2}$/.test(a.datum || '') ? a.datum : today(); const slot = a.slot === 'Mittag' ? 'Mittag' : 'Abend';
         commit((st) => { st.plan = st.plan.filter((e) => !(e.date === date && e.slot === slot)); st.plan.push({ id: L.uid(), date, slot, recipeId: a.id, servings: S.family.servings, cooked: false, ...stamp() }); });
@@ -298,7 +308,7 @@ function chatSheet() {
     ui.chat.push({ role: 'user', content: q }); ui.chatBusy = true; draw(sh);
     try {
       const msgs = ui.chat.slice(-12).map((m) => ({ role: m.role, content: m.content }));
-      const raw = await chatClaude(S.settings.ai, chatSystem(chatContext()), msgs);
+      const raw = await chatClaude(S.settings.ai, chatSystem(chatContext(), L.catalogForPrompt()), msgs);
       const { text, acts } = chatActions(raw);
       ui.chat.push({ role: 'assistant', content: raw, shown: text || '…', acts });
     } catch (e) { ui.chat.push({ role: 'assistant', content: 'Fehler', shown: `⚠️ ${e.message}`, acts: [] }); ui.chat = ui.chat.filter((m, i, a) => !(m.content === 'Fehler' && i < a.length - 1)); }
@@ -365,7 +375,12 @@ function finishSheet(items, { store = null, title = 'Einkauf abschließen', date
         if (store) for (const x of chosen) if (x.perPack && L.productOf(x.name)) { s.settings.priceOverrides[x.name] = { ...(s.settings.priceOverrides[x.name] || {}), [store]: x.perPack }; logPrice(s, x.name, store, x.perPack, date, 'bon'); }
       });
       toast(`${chosen.length} Artikel im Vorrat ✓`);
-      if (chosen.length <= 6) afterAdd(chosen.map((x) => x.name)); // großer Einkauf: keine Extra-Karte, die Startseite zeigt sie
+      // Neu Gekauftes: Claude schreibt gleich frische Rezeptideen dazu (keine Wiederholungen)
+      const FRESH = ['Obst & Gemüse', 'Fleisch & Fisch', 'Kühlregal', 'Tiefkühl'];
+      const known = [...new Set(chosen.filter((x) => L.productOf(x.name)).map((x) => L.canonicalName(x.name)))];
+      const focus = [...known.filter((n) => FRESH.includes(L.productOf(n).cat)), ...known.filter((n) => !FRESH.includes(L.productOf(n).cat))].slice(0, 4);
+      if (aiReady() && focus.length) setTimeout(() => claudeRecipes(focus), 700);
+      else if (chosen.length <= 6) afterAdd(chosen.map((x) => x.name)); // großer Einkauf: keine Extra-Karte, die Startseite zeigt sie
     };
   });
 }
@@ -449,7 +464,7 @@ async function claudeRecipes(focus) {
   ui.aiRecipes = true; toast('✨ Claude schreibt 4 Rezepte, das dauert etwa 20 Sekunden …');
   try {
     const prompt = customRecipePrompt({ focus, pantry: S.pantry.map((i) => i.name).join(', '), catalog: L.catalogForPrompt(),
-      people: `${S.family.members.map((m) => m.name).join(', ')} und ein Kind (4)`, dislikes: S.family.dislikes, exclude: RECIPES.filter((r) => r.custom).map((r) => r.name).slice(-20) });
+      people: `${S.family.members.map((m) => m.name).join(', ')} und ein Kind (4)`, dislikes: S.family.dislikes, exclude: [...new Set([...RECIPES.filter((r) => r.custom).map((r) => r.name).slice(-20), ...S.history.slice(-15).map((h) => L.recipeById(h.recipeId)?.name).filter(Boolean)])] });
     const j = extractJson(await askClaude(S.settings.ai, prompt), 'rezepte');
     const list = L.parseCustomRecipes(j);
     if (!list.length) throw new Error('Claude hat keine brauchbaren Rezepte geliefert. Bitte noch einmal versuchen.');
@@ -692,9 +707,9 @@ VIEWS.einkauf = () => {
   const seg = `<div class="seg" data-seg>
     <span class="thumb" style="left:${ui.shopView === 'laden' ? '2px' : '50%'};width:calc(50% - 2px)"></span>
     <button data-shopview="laden">Nach Laden</button><button data-shopview="liste">Liste</button></div>`;
-  const row = (it, price, offer) => `<div class="row ${it.checked ? 'done' : ''}"><button class="check ${it.checked ? 'on' : ''}" data-check="${it.id}" aria-label="abhaken"></button>
+  const row = (it, price, offer) => `<div class="swipe" data-swipe="${it.id}"><button class="swipe-del" data-swipe-del="${it.id}">Löschen</button><div class="row ${it.checked ? 'done' : ''}"><button class="check ${it.checked ? 'on' : ''}" data-check="${it.id}" aria-label="abhaken"></button>
     <button class="main" data-edit-shop="${it.id}" style="text-align:left"><div class="t">${esc(it.name)}</div><div class="s">${L.productOf(it.name) ? `${L.packsFor(it.name, it.qty)}× ${L.fmtQty(L.productOf(it.name).pack, L.productOf(it.name).unit)} · für ${L.fmtQty(it.qty, it.unit)}` : L.fmtQty(it.qty, it.unit)}</div>${(() => { const lp = lastPaid(it.name); return lp ? `<div class="s">🧾 zuletzt ${eur(lp.price)} bei ${STORES[lp.store]?.name || esc(lp.store)}, ${new Date(lp.date + 'T12:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })}</div>` : ''; })()}${forRow(it)}</button>${links(it)}
-    ${price != null ? `<span class="val" style="text-align:right">${eur(price)}${it.store && S.settings.priceOverrides[it.name]?.[it.store] != null && !offer ? '<br><span style="font-size:11px;color:var(--tint-dark)">✓ bestätigt</span>' : ''}${offer ? `<br><span class="badge green" style="font-size:11px">🏷️ ${offerWhen(offer)}</span>` : ''}</span>` : ''}</div>`;
+    ${price != null ? `<span class="val" style="text-align:right">${eur(price)}${it.store && S.settings.priceOverrides[it.name]?.[it.store] != null && !offer ? '<br><span style="font-size:11px;color:var(--tint-dark)">✓ bestätigt</span>' : ''}${offer ? `<br><span class="badge green" style="font-size:11px">🏷️ ${offerWhen(offer)}</span>` : ''}</span>` : ''}</div></div>`;
   const singles = Object.entries(plan.single).sort((a, b) => a[1] - b[1]);
   return `
   <div class="navbar"><span style="display:flex;gap:18px;align-items:center">${SEARCH_BTN}<button class="action" data-push="merkliste">⭐ Merkliste</button></span><button class="action" data-act="add-shop" style="font-size:28px;line-height:1">＋</button></div>
@@ -1110,6 +1125,7 @@ function bind(root) {
   root.querySelectorAll('[data-shopview]').forEach((b) => (b.onclick = () => { ui.shopView = b.dataset.shopview; render(); }));
   root.querySelectorAll('[data-shopfor]').forEach((b) => (b.onclick = () => { ui.shopFor = b.dataset.shopfor || null; render(); }));
   root.querySelectorAll('[data-receipt]').forEach((i) => (i.onchange = () => { const f = i.files?.[0]; i.value = ''; if (f) receiptFlow(f); }));
+  wireSwipe(root);
   root.querySelectorAll('[data-check]').forEach((b) => (b.onclick = () => commit((s) => { const it = s.shopping.find((x) => x.id === b.dataset.check); it.checked = !it.checked; })));
   root.querySelectorAll('[data-edit-shop]').forEach((b) => (b.onclick = () => editShop(b.dataset.editShop)));
   root.querySelectorAll('[data-edit-pantry]').forEach((b) => (b.onclick = () => editPantry(b.dataset.editPantry)));
@@ -1261,7 +1277,7 @@ const ACT = {
   }),
   'clear-done': () => commit((s) => { s.shopping = s.shopping.filter((i) => !i.checked); }),
   'plan-recipe': (b) => planRecipeSheet(b.dataset.id),
-  'cook-now': (b) => cook(b.dataset.id, ui.servings?.[b.dataset.id] ?? S.family.servings),
+  'cook-now': (b) => cookSheet(b.dataset.id, ui.servings?.[b.dataset.id] ?? S.family.servings),
   'missing-to-shop': (b) => {
     const r = L.recipeById(b.dataset.id);
     const m = L.recipeMatch(r, S.pantry, ui.servings?.[r.id] ?? S.family.servings);
@@ -1853,7 +1869,7 @@ function planEntrySheet(entryId) {
     sh.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => {
       closeSheet();
       const a = b.dataset.a;
-      if (a === 'cook') cook(r.id, e.servings, entryId);
+      if (a === 'cook') setTimeout(() => cookSheet(r.id, e.servings, entryId), 300);
       if (a === 'eaten') commit((s) => { s.plan.find((x) => x.id === entryId).cooked = true; });
       if (a === 'open') push('rezept', r.id);
       if (a === 'uncal') { commit((s) => { delete s.plan.find((x) => x.id === entryId).cal; }); toast('Wird beim nächsten Mal wieder übertragen'); }
@@ -1863,10 +1879,65 @@ function planEntrySheet(entryId) {
   });
 }
 
+/** Einkaufsliste: nach links wischen zeigt „Löschen“ (wie in iOS). */
+function wireSwipe(root) {
+  const W = 88;
+  const closeAll = (except) => root.querySelectorAll('.swipe.open').forEach((x) => { if (x !== except) { x.classList.remove('open'); x.querySelector('.row').style.transform = ''; } });
+  root.querySelectorAll('[data-swipe]').forEach((el) => {
+    const row = el.querySelector('.row');
+    let x0 = 0, y0 = 0, dx = 0, mode = null, base = 0;
+    row.addEventListener('touchstart', (e) => { const t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; dx = 0; mode = null; base = el.classList.contains('open') ? -W : 0; row.style.transition = 'none'; }, { passive: true });
+    row.addEventListener('touchmove', (e) => {
+      const t = e.touches[0]; const mx = t.clientX - x0, my = t.clientY - y0;
+      if (!mode) { if (Math.abs(mx) < 8 && Math.abs(my) < 8) return; mode = Math.abs(mx) > Math.abs(my) ? 'x' : 'y'; if (mode === 'x') closeAll(el); }
+      if (mode !== 'x') return;
+      e.preventDefault(); dx = mx;
+      row.style.transform = `translateX(${Math.min(0, Math.max(-W * 1.4, base + dx))}px)`;
+    }, { passive: false });
+    row.addEventListener('touchend', () => {
+      row.style.transition = '';
+      if (mode !== 'x') return;
+      const open = base + dx < -W / 2;
+      el.classList.toggle('open', open); row.style.transform = open ? `translateX(-${W}px)` : '';
+    });
+    // Antippen einer geöffneten Zeile schließt sie nur
+    row.addEventListener('click', (e) => { if (el.classList.contains('open') || mode === 'x') { e.stopPropagation(); e.preventDefault(); if (mode !== 'x') { el.classList.remove('open'); row.style.transform = ''; } mode = null; } }, true);
+  });
+  root.querySelectorAll('[data-swipe-del]').forEach((b) => (b.onclick = () => {
+    const it = S.shopping.find((x) => x.id === b.dataset.swipeDel); if (!it) return;
+    const el = b.closest('.swipe'); el.classList.add('gone');
+    setTimeout(() => { commit((s) => { s.shopping = s.shopping.filter((x) => x.id !== it.id); }); toast(`${it.name} gelöscht`); }, 220);
+  }));
+}
+
 /** Rezept gekocht: Vorrat abziehen, Leeres auf die Einkaufsliste, im Plan abhaken. */
-function cook(recipeId, servings, entryId) {
+function cookSheet(recipeId, servings, entryId) {
   const r = L.recipeById(recipeId);
-  const res = L.consumeRecipe(S.pantry, r, servings);
+  const st = r.ing.map(([name, q]) => { const have = L.pantryQty(S.pantry, name); const need = L.needQty(name, q, servings); return { name, unit: L.unitOf(name), have, qty: Math.round(Math.min(need, have || need) * 10) / 10, on: have > 0 }; });
+  const draw = (sh) => {
+    sh.querySelector('[data-list]').innerHTML = st.map((it, i) => `<div class="row" style="${it.on ? '' : 'opacity:.5'}"><button class="check ${it.on ? 'on' : ''}" data-tog="${i}" aria-label="verwendet"></button>
+      <div class="main"><div class="t">${L.emojiFor(it.name)} ${esc(it.name)}</div><div class="s">${it.have > 0 ? `im Vorrat: ${L.fmtQty(it.have, it.unit)}` : 'nicht im Vorrat'}</div></div>
+      <input inputmode="decimal" data-q="${i}" value="${String(it.qty).replace('.', ',')}" style="max-width:66px" ${it.on ? '' : 'disabled'}><span class="val">${it.unit}</span></div>`).join('');
+    sh.querySelectorAll('[data-tog]').forEach((b) => (b.onclick = () => { st[b.dataset.tog].on = !st[b.dataset.tog].on; draw(sh); }));
+    sh.querySelectorAll('[data-q]').forEach((i) => (i.onchange = () => { st[i.dataset.q].qty = Math.max(0, Number(i.value.replace(',', '.')) || 0); }));
+    sh.querySelector('[data-go]').textContent = `${st.filter((x) => x.on && x.qty > 0).length} Zutaten abbuchen`;
+  };
+  sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>${esc(r.emoji)} Gekocht</h3><span style="width:70px"></span></div>
+    <p class="footnote" style="margin:0 0 8px">Abgebucht wird nur, was angehakt ist. Antippen nimmt eine Zutat raus, z. B. wenn sie gefehlt hat oder du nur einen Teil gekocht hast. Mengen sind änderbar.</p>
+    <div class="group" data-list></div>
+    <div class="btns"><button class="btn blue" data-go></button></div>`, (sh) => {
+    draw(sh);
+    sh.querySelector('[data-go]').onclick = () => {
+      const ing = st.filter((x) => x.on && x.qty > 0).map((x) => [x.name, x.qty]);
+      closeSheet(true);
+      cook(recipeId, servings, entryId, ing);
+    };
+  });
+}
+
+function cook(recipeId, servings, entryId, ing = null) {
+  const r = L.recipeById(recipeId);
+  const res = ing ? L.consumeRecipe(S.pantry, { ...r, ing }, 1) : L.consumeRecipe(S.pantry, r, servings);
   commit((s) => {
     s.pantry = res.pantry;
     s.shopping = L.mergeShopping(s.shopping, res.emptied, 'verbraucht');

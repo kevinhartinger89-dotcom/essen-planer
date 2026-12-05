@@ -286,7 +286,7 @@ Das Kind (4 Jahre) ist wählerisch: mag Nudeln, Chicken Nuggets, Tomatensauce, G
 Gerade neu im Vorrat, unbedingt verwenden: ${focus.join(', ')}
 Weiterer Vorrat: ${pantry || '(fast leer)'}
 ${exclude.length ? `Diese Gerichte gibt es schon, bitte nicht wiederholen: ${exclude.join(', ')}\n` : ''}
-Schreib 4 verschiedene, alltagstaugliche Hauptgerichte (450–600 kcal pro Erwachsenen-Portion), die das Neue verwenden und möglichst viel aus dem Vorrat nehmen.
+Schreib 4 deutlich verschiedene, alltagstaugliche Hauptgerichte aus verschiedenen Küchen (z. B. schwäbisch, italienisch, asiatisch, orientalisch, Salat, veganes Fast Food) (450–600 kcal pro Erwachsenen-Portion), die das Neue verwenden und möglichst viel aus dem Vorrat nehmen.
 Zutaten NUR mit diesen Namen (genau so geschrieben), Menge pro Erwachsenen-Portion in der angegebenen Einheit:
 ${catalog}
 Gewürze, Essig, Salz, Kräuter nicht als Zutat, sondern in den Schritten nennen.
@@ -310,7 +310,7 @@ export async function askClaude({ provider, key }, prompt, { model = 'claude-son
 }
 
 // ---------- Chat: Fragen zu Vorrat, Einkauf, Plan und Rezepten ----------
-export function chatSystem(context) {
+export function chatSystem(context, catalog = '') {
   return `Du bist der Assistent im Essensplaner einer Familie. Antworte auf Deutsch, kurz und freundlich (meist 1–4 Sätze, Aufzählungen nur wenn nötig). Nutze NUR die Daten unten; wenn etwas nicht drinsteht, sag das ehrlich.
 Familienregeln: kein Schweinefleisch, abnehmen, Fleisch nur mager, das Kind (4) ist wählerisch.
 Preise in der App sind Schätzungen.
@@ -318,6 +318,11 @@ Preise in der App sind Schätzungen.
 Wenn es passt, schlage am Ende bis zu 3 Aktionen vor, als letzte Zeile genau so:
 AKTIONEN: [{"typ":"rezept","id":"rezept-id"},{"typ":"einplanen","id":"rezept-id","datum":"JJJJ-MM-TT","slot":"Mittag|Abend"},{"typ":"einkauf","name":"Katalogname","menge":1}]
 Nur Rezept-IDs aus der Liste verwenden. Keine Aktionen erfinden, die nicht helfen.
+
+Fragt jemand nach einem Gericht, das es in der Rezeptliste nicht gibt (z. B. Flammkuchen), dann NICHT nachfragen und NICHT auf andere Gerichte ausweichen, sondern sofort selbst ein passendes, leichtes Familienrezept schreiben: im Text 1–2 Sätze dazu (was es ist, kcal, Zeit, was davon im Vorrat ist), und das Rezept als Aktion:
+{"typ":"neues_rezept","rezept":{"name":"…","emoji":"🫓","kcal":520,"zeit_min":25,"kind":true,"vorkochen":false,"zutaten":[["Katalogname",Menge pro Erwachsenen-Portion]],"schritte":["…"],"kind_tipp":"…"}}
+Zutaten dabei NUR mit diesen Katalognamen (Einheit in Klammern), Gewürze, Salz, Kräuter nur in den Schritten nennen:
+${catalog}
 
 ${context}`;
 }
@@ -327,7 +332,7 @@ export async function chatClaude({ provider, key }, system, messages, { model = 
   const m = resolveModel('claude', model);
   const { url, headers } = await claudeTarget(key);
   // Die Daten ändern sich zwischen zwei Fragen selten: zwischenspeichern spart Kosten
-  const body = { model: m, max_tokens: 1500, output_config: { effort: 'low' }, system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }], messages };
+  const body = { model: m, max_tokens: 3000, output_config: { effort: 'low' }, system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }], messages };
   let r = await post(url, { ...headers, 'anthropic-beta': 'server-side-fallback-2026-07-01' }, { ...body, fallbacks: 'default' });
   if (r.res.status === 400 && /fallback|anthropic-beta|beta/i.test(r.j.error?.message || '')) r = await post(url, headers, body);
   const { res, j } = r;

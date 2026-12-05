@@ -53,6 +53,9 @@ export const CATALOG = [
   { name: 'Eier', cat: 'Kühlregal', unit: 'Stk', pack: 10, p: [2.99, 2.49, 2.49], emoji: '🥚', kcal100: 0, alias: ['ei', 'hühnereier', 'bioeier'] },
   { name: 'Milch', cat: 'Kühlregal', unit: 'ml', pack: 1000, p: [1.19, 0.99, 0.99], emoji: '🥛', kcal100: 48, alias: ['vollmilch', 'frischmilch', 'hmilch', 'haltbare milch', 'fettarme milch'] },
   { name: 'Butter', cat: 'Kühlregal', unit: 'g', pack: 250, p: [2.29, 1.99, 1.99], emoji: '🧈', kcal100: 740, alias: ['süßrahmbutter', 'markenbutter', 'streichzarte butter'] },
+  { name: 'Schmand', cat: 'Kühlregal', unit: 'g', pack: 200, p: [0.99, 0.79, 0.79], emoji: '🥛', kcal100: 240, alias: ['saure sahne', 'sauerrahm', 'schmand 24%', 'fr. schmand'] },
+  { name: 'Crème fraîche', cat: 'Kühlregal', unit: 'g', pack: 200, p: [1.29, 0.99, 0.99], emoji: '🥛', kcal100: 290, alias: ['creme fraiche', 'crème fraiche', 'creme fraîche'] },
+  { name: 'Flammkuchenteig', cat: 'Kühlregal', unit: 'Stk', pack: 1, p: [1.79, 1.29, 1.29], emoji: '🫓', kcal100: 300, alias: ['flammkuchen teig', 'flammkuchenboden', 'flammkuchen-teig'] },
   { name: 'Magerquark', cat: 'Kühlregal', unit: 'g', pack: 500, p: [1.29, 0.99, 0.99], emoji: '🥛', kcal100: 68, alias: ['quark'] },
   { name: 'Tofu', cat: 'Kühlregal', unit: 'g', pack: 400, p: [2.29, 1.79, 1.79], emoji: '🧊', kcal100: 125, alias: ['naturtofu', 'tofu natur', 'räuchertofu'] },
   { name: 'Naturjoghurt', cat: 'Kühlregal', unit: 'g', pack: 500, p: [1.19, 0.79, 0.79], emoji: '🥛', kcal100: 65, alias: ['joghurt'] },
@@ -78,15 +81,15 @@ export const PROTEIN = {
   'Nudeln': 12, 'Vollkornnudeln': 13, 'Spätzle': 6, 'Tellerlinsen': 24, 'Reis': 7, 'Haferflocken': 13, 'Rote Linsen': 25, 'Paniermehl': 10, 'Gemüsebrühe': 5,
   'Passierte Tomaten': 1.5, 'Tomatenmark': 4.5, 'Kichererbsen': 7, 'Kidneybohnen': 8, 'Weiße Bohnen': 7, 'Mais': 3, 'Kokosmilch': 1.5, 'Olivenöl': 0,
   'Kartoffeln': 2, 'Zwiebeln': 1.2, 'Knoblauch': 0.3, 'Karotten': 1, 'Zucchini': 1.5, 'Paprika': 1.5, 'Champignons': 3, 'Brokkoli': 3, 'Gurke': 2.5, 'Bananen': 1, 'Äpfel': 0.3,
-  'Erbsen (TK)': 6, 'Spinat (TK)': 2.5, 'Eier': 7, 'Milch': 3.4, 'Butter': 0.7, 'Magerquark': 12, 'Tofu': 14, 'Naturjoghurt': 4, 'Reibekäse': 25, 'Feta': 16, 'Blattsalat': 1.3, 'Tomaten': 1, 'Vollkornbrot': 7, 'Vollkorn-Wraps': 5, 'Burgerbrötchen': 5, 'Vegane Burger-Patties': 18, 'Falafel': 7, 'Hummus': 7, 'Gemüse-Maultaschen': 7,
+  'Erbsen (TK)': 6, 'Spinat (TK)': 2.5, 'Eier': 7, 'Milch': 3.4, 'Butter': 0.7, 'Magerquark': 12, 'Tofu': 14, 'Naturjoghurt': 4, 'Reibekäse': 25, 'Feta': 16, 'Blattsalat': 1.3, 'Tomaten': 1, 'Vollkornbrot': 7, 'Vollkorn-Wraps': 5, 'Burgerbrötchen': 5, 'Vegane Burger-Patties': 18, 'Falafel': 7, 'Hummus': 7, 'Schmand': 3, 'Crème fraîche': 2.5, 'Flammkuchenteig': 8, 'Gemüse-Maultaschen': 7,
 };
 // Für die Filter "vegetarisch" und "vegan"
 export const MEAT = ['Hähnchenbrust', 'Hähnchenschenkel', 'Putenbrust', 'Rindfleisch (Steak)', 'Geflügelwiener', 'Chicken Nuggets', 'Rinderhackfleisch', 'Lachs (TK)'];
 export const ANIMAL = ['Eier', 'Milch', 'Butter', 'Magerquark', 'Naturjoghurt', 'Reibekäse', 'Feta', 'Spätzle', 'Gemüse-Maultaschen', 'Schupfnudeln'];
 
 // Ungefähres Gewicht je Stück in Gramm, zum Umrechnen von Gewichtsangaben bei Stück-Artikeln.
-export const PIECE_GRAMS = { Eier: 60, Paprika: 160, Knoblauch: 5, Gurke: 400, 'Vollkorn-Wraps': 60, Burgerbrötchen: 60, 'Vegane Burger-Patties': 113 };
-export const KCAL_PER_PIECE = { Eier: 80, Paprika: 40, Knoblauch: 4, Gurke: 20, 'Vollkorn-Wraps': 180, Burgerbrötchen: 160, 'Vegane Burger-Patties': 230 };
+export const PIECE_GRAMS = { Flammkuchenteig: 260, Eier: 60, Paprika: 160, Knoblauch: 5, Gurke: 400, 'Vollkorn-Wraps': 60, Burgerbrötchen: 60, 'Vegane Burger-Patties': 113 };
+export const KCAL_PER_PIECE = { Flammkuchenteig: 780, Eier: 80, Paprika: 40, Knoblauch: 4, Gurke: 20, 'Vollkorn-Wraps': 180, Burgerbrötchen: 160, 'Vegane Burger-Patties': 230 };
 
 // Mengen je 1 Portion (Erwachsener). kcal = Schätzung je Erwachsenen-Portion.
 // fav: true = Lieblingsgericht der Familie (wird etwas bevorzugt).
@@ -212,6 +215,14 @@ export const RECIPES = [
     device: 'Airfryer: 5–6 Minuten bei 190 °C, wird besonders knusprig.',
     ing: [['Vollkorn-Wraps', 1], ['Passierte Tomaten', 60], ['Reibekäse', 40], ['Champignons', 50], ['Paprika', 0.25]],
     steps: ['Ofen auf 220 °C vorheizen (oder Airfryer nutzen).', 'Wrap mit passierten Tomaten bestreichen, mit Oregano und Salz würzen.', 'Mit Pilzen, Paprika und Käse belegen.', '8 Minuten backen, bis der Rand knusprig ist. Spart gegenüber normaler Pizza etwa die Hälfte der Kalorien.'],
+  },
+  {
+    id: 'flammkuchen-leicht', name: 'Flammkuchen leicht mit Zwiebeln & Champignons', kcal: 540, time: 20, kid: true, meal: 'Hauptgericht',
+    photo: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Tarte_flamb%C3%A9e_with_mushrooms.jpg/960px-Tarte_flamb%C3%A9e_with_mushrooms.jpg', credit: { by: 'Jane Belinda Smith, CC BY 2.0 (Wikimedia Commons)', url: 'https://commons.wikimedia.org/wiki/File:Tarte_flamb%C3%A9e_with_mushrooms.jpg' }, emoji: '🫓',
+    kidTip: 'Für das Kind ein Stück nur mit Creme und Käse. Zwiebeln und Pilze darf sie selbst drauflegen.',
+    device: 'Airfryer: Teig in passende Stücke schneiden, 6–7 Minuten bei 200 °C.',
+    ing: [['Flammkuchenteig', 0.5], ['Magerquark', 60], ['Schmand', 30], ['Zwiebeln', 40], ['Champignons', 50], ['Reibekäse', 15]],
+    steps: ['Ofen auf 220 °C Ober-/Unterhitze vorheizen.', 'Magerquark und Schmand glatt rühren, mit Salz, Pfeffer und Muskat würzen. Das spart gegenüber reiner Crème fraîche gut die Hälfte an Fett.', 'Teig ausrollen und dünn mit der Creme bestreichen.', 'Zwiebeln in feine Ringe, Pilze in Scheiben schneiden, darauf verteilen, etwas Käse darüber.', '10–12 Minuten backen, bis der Rand knusprig ist. Dazu passt ein grüner Salat.'],
   },
   {
     id: 'haehnchen-reis-curry', reheat: true, fav: true, name: 'Reis-Curry mit Hähnchen & Gemüse', kcal: 520, time: 30, kid: false, meal: 'Hauptgericht',
