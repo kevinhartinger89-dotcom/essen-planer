@@ -40,7 +40,7 @@ img { display: block; max-width: 100%; }
 .navbar .action { color: var(--blue); font-size: 17px; }
 .largetitle { font-size: 34px; font-weight: 700; letter-spacing: .3px; margin: 4px 0 12px; }
 .subtitle { color: var(--label2); font-size: 15px; margin: -8px 0 16px; }
-.avatar { width: 36px; height: 36px; border-radius: 50%; background: linear-gradient(135deg,#34c759,#30b0c7); color: #fff; font-weight: 600; display: grid; place-items: center; font-size: 15px; }
+.avatar { width: 36px; height: 36px; border-radius: 50%; overflow: hidden; padding: 0; background: linear-gradient(135deg,#34c759,#30b0c7); color: #fff; font-weight: 600; display: grid; place-items: center; font-size: 15px; }
 
 /* Abschnitte & Listen */
 .section-h { display: flex; justify-content: space-between; align-items: baseline; margin: 24px 4px 8px; }

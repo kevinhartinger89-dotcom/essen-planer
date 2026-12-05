@@ -1,6 +1,6 @@
 // Reine Logik ohne DOM: Vorrat, Rezepte, Einkaufsliste, Preise, Coach.
 // Läuft im Browser und in Node (Tests: `node --test tests/`).
-import { CATALOG, RECIPES, KCAL_PER_PIECE, PIECE_GRAMS, STORES } from './data.js';
+import { CATALOG, RECIPES, KCAL_PER_PIECE, PIECE_GRAMS, PROTEIN, MEAT, ANIMAL, STORES } from './data.js';
 
 export const STORE_KEYS = Object.keys(STORES);
 
@@ -228,6 +228,37 @@ export function pantryQty(pantry, name) {
   return pantry.filter((i) => i.name === name).reduce((s, i) => s + i.qty, 0);
 }
 
+/**
+ * Vorher-Nachher: Vergleicht den Vorrat mit dem, was auf neuen Fotos erkannt wurde.
+ * added = neu, changed = Menge anders (before/qty), same = unverändert, gone = im Vorrat, aber nicht mehr gesehen.
+ */
+export function pantryDiff(pantry, items) {
+  const out = { added: [], changed: [], same: [], gone: [] };
+  const seen = new Set();
+  for (const it of items) {
+    seen.add(it.name);
+    const before = pantryQty(pantry, it.name);
+    if (!pantry.some((p) => p.name === it.name)) out.added.push(it);
+    else if (Math.abs(before - it.qty) > Math.max(before, it.qty) * 0.1) out.changed.push({ ...it, before });
+    else out.same.push({ ...it, before });
+  }
+  out.gone = pantry.filter((p) => !seen.has(p.name));
+  return out;
+}
+
+/** Ergebnis des Vergleichs anwenden. remove = Namen, die aus dem Vorrat verschwinden sollen. */
+export function applyPantryDiff(pantry, { add = [], set = [], remove = [] }) {
+  const gone = new Set(remove);
+  const out = pantry.filter((p) => !gone.has(p.name)).map((p) => ({ ...p }));
+  for (const it of set) {
+    const rows = out.filter((p) => p.name === it.name);
+    if (!rows.length) continue;
+    rows[0].qty = it.qty;
+    for (const extra of rows.slice(1)) out.splice(out.indexOf(extra), 1);
+  }
+  return addToPantry(out, add);
+}
+
 /** Alte Fehleinträge reparieren: Stück-Artikel mit Gramm-Zahlen ("Gurke 301 Stk") in echte Stückzahlen umrechnen. */
 export function sanitizePantry(pantry) {
   return (pantry || []).map((i) => {
@@ -246,6 +277,15 @@ export function addToPantry(pantry, items, mode = 'add') {
 }
 
 // ---------- Rezepte ----------
+/** Eigenschaften für die Filter: vegetarisch, vegan, Eiweiß je Portion (Schätzung), viel Eiweiß, One-Pot. */
+export function recipeTags(r) {
+  const names = r.ing.map(([n]) => n);
+  const veggie = !names.some((n) => MEAT.includes(n));
+  const vegan = veggie && !names.some((n) => ANIMAL.includes(n));
+  const protein = Math.round(r.ing.reduce((sum, [n, q]) => sum + (PROTEIN[n] || 0) * (unitOf(n) === 'Stk' ? q : q / 100), 0));
+  return { veggie, vegan, protein, highProtein: protein >= (r.meal === 'Frühstück' ? 20 : 30), onepot: !!r.onepot, salad: !!r.salad };
+}
+
 export const recipeById = (id) => RECIPES.find((r) => r.id === id);
 
 /** Benötigte Menge; Stück-Artikel (Eier, Paprika …) auf ganze Stück aufrunden. */
@@ -271,7 +311,10 @@ export function rankRecipes(pantry, servings, { meal, kidOnly, recent = [] } = {
     .map((r) => {
       const m = recipeMatch(r, pantry, servings);
       const penalty = recent.includes(r.id) ? 0.35 : 0;
-      return { recipe: r, ...m, rank: m.score - penalty + (r.kid ? 0.05 : 0) + (r.fav ? 0.06 : 0) - r.kcal / 20000 };
+      // Wunsch der Familie: weniger Fleisch, lieber eiweißreich, vegetarisch oder Salat
+      const t = recipeTags(r);
+      const taste = (t.veggie ? 0.04 : 0) + (t.highProtein ? 0.03 : 0) + (t.salad ? 0.02 : 0);
+      return { recipe: r, ...m, rank: m.score - penalty + (r.kid ? 0.05 : 0) + (r.fav ? 0.06 : 0) + taste - r.kcal / 20000 };
     })
     .sort((a, b) => b.rank - a.rank);
 }

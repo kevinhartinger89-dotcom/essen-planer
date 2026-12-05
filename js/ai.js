@@ -53,8 +53,9 @@ async function post(url, headers, body) {
   return { res, j };
 }
 
-export function inventoryPrompt() {
+export function inventoryPrompt(known = []) {
   const names = CATALOG.map((p) => `${p.name} (${p.unit})`).join(', ');
+  const extra = known.filter((n) => !CATALOG.some((p) => p.name === n));
   return `Du bist ein Küchen-Assistent. Auf dem Foto/den Fotos siehst du unseren Kühlschrank bzw. Vorrat.
 Liste alle erkennbaren Lebensmittel mit geschätzter Menge auf.
 
@@ -68,11 +69,11 @@ Regeln:
 - Alles andere bekommt seinen eigenen kurzen deutschen Namen (z. B. "Gewürzgurken" statt "Gurke", "Mehl" statt "Paniermehl", "Frischkäse" statt "Reibekäse").
 - Stück (Stk) nur für einzeln zählbare Dinge wie Eier, Paprika oder Gurken, mit der gezählten Anzahl. Gläser, Dosen und Packungen immer in g oder ml.
 - Bei angebrochenen Packungen die Restmenge schätzen.
-- Keine Getränke außer Milch, keine Gewürze.`;
+- Keine Getränke außer Milch, keine Gewürze.${extra.length ? `\n- Diese Namen stehen schon in unserem Vorrat. Erkennst du eines davon wieder, verwende genau diesen Namen: ${extra.join(', ')}.` : ''}`;
 }
 
 export function recipePrompt({ pantryText, people, dislikes }) {
-  return `Wir sind eine Familie (${people}). Ziel: abnehmen, günstig kochen. Kein Schweinefleisch. Wir mögen Hähnchen.
+  return `Wir sind eine Familie (${people}). Ziel: abnehmen, günstig kochen. Kein Schweinefleisch. Wenig Fleisch: lieber eiweißreich vegetarisch oder gesunde Salate. Wenn Fleisch, dann mager wie Hähnchenbrust oder Pute, nichts mit Knochen, Fett oder Sehnen (keine Chicken Wings oder Schenkel).
 Das Kind (4 Jahre) isst nur Nudeln, Chicken Nuggets, Tomatensauce und Gemüsesuppe.${dislikes ? `\nMögen wir nicht: ${dislikes}.` : ''}
 Unser Vorrat:
 ${pantryText}
@@ -93,10 +94,10 @@ export async function imageToBase64(blob, max = 1280) {
 }
 
 /** Fotos automatisch analysieren. Liefert den Antworttext (JSON-Liste), der mit parseInventoryText gelesen wird. */
-export async function analyzePhotos(blobs, { provider, key, model }) {
+export async function analyzePhotos(blobs, { provider, key, model }, known = []) {
   if (!key) throw new Error('Kein API-Schlüssel hinterlegt (Einstellungen > KI).');
   const images = await Promise.all(blobs.map((b) => imageToBase64(b)));
-  const prompt = inventoryPrompt();
+  const prompt = inventoryPrompt(known);
   if (provider === 'claude') {
     const m = resolveModel('claude', model);
     const body = {

@@ -38,6 +38,7 @@ function translate(msg) {
     [/password should be at least/i, 'Das Passwort ist zu kurz (mindestens 6 Zeichen).'],
     [/signups? not allowed|signup is disabled/i, 'Neue Konten sind in Supabase gerade abgeschaltet.'],
     [/email not confirmed/i, 'E-Mail noch nicht bestätigt. In Supabase „Confirm email“ ausschalten.'],
+    [/anonymous sign-?ins are disabled/i, 'Beitreten ohne Passwort ist noch nicht freigeschaltet. Bitte E-Mail und Passwort nutzen.'],
     [/failed to fetch|network/i, 'Keine Verbindung zum Server.'],
     [/notallowederror|not allowed|abort|cancel/i, 'Abgebrochen.'],
     [/passkey.*(disabled|not enabled)|webauthn.*(disabled|not enabled)/i, 'Passkeys sind in Supabase noch nicht eingeschaltet.'],
@@ -69,6 +70,14 @@ export async function signIn(email, password) {
   const { data, error } = await c.auth.signInWithPassword({ email, password });
   fail(error);
   cloud.user = data.user;
+}
+
+/** Konto ohne E-Mail und Passwort anlegen (für den Einladungslink). Der Passkey wird danach zum einzigen Schlüssel. */
+export async function signInAnonymously() {
+  const c = await client();
+  const { data, error } = await c.auth.signInAnonymously();
+  fail(error);
+  cloud.user = data.user || data.session?.user;
 }
 
 export const passkeySupported = () => typeof window !== 'undefined' && !!window.PublicKeyCredential;

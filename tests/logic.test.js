@@ -88,3 +88,29 @@ test('Zuordnung ist streng, Gewicht bei Stück-Artikeln wird umgerechnet', () =>
   assert.equal(L.sanitizePantry([{ name: 'Gurke', qty: 301, unit: 'Stk' }])[0].qty, 1);
   assert.equal(L.sanitizePantry([{ name: 'Eier', qty: 10, unit: 'Stk' }])[0].qty, 10);
 });
+
+test('Vorher-Nachher: neu, geändert, unverändert, nicht mehr gesehen', () => {
+  const pantry = [{ id: 'a', name: 'Nudeln', qty: 500, unit: 'g' }, { id: 'b', name: 'Eier', qty: 6, unit: 'Stk' }, { id: 'c', name: 'Milch', qty: 1000, unit: 'ml' }];
+  const seen = [{ name: 'Nudeln', qty: 250, unit: 'g' }, { name: 'Eier', qty: 6, unit: 'Stk' }, { name: 'Butter', qty: 250, unit: 'g' }];
+  const d = L.pantryDiff(pantry, seen);
+  assert.deepEqual(d.added.map((x) => x.name), ['Butter']);
+  assert.deepEqual(d.changed.map((x) => [x.name, x.before, x.qty]), [['Nudeln', 500, 250]]);
+  assert.deepEqual(d.same.map((x) => x.name), ['Eier']);
+  assert.deepEqual(d.gone.map((x) => x.name), ['Milch']);
+  const next = L.applyPantryDiff(pantry, { add: d.added, set: d.changed, remove: ['Milch'] });
+  assert.deepEqual(Object.fromEntries(next.map((i) => [i.name, i.qty])), { Nudeln: 250, Eier: 6, Butter: 250 });
+});
+
+test('Filter: vegetarisch, vegan, viel Eiweiß, One-Pot; kein Fleisch am Knochen', () => {
+  const tag = (id) => L.recipeTags(L.recipeById(id));
+  assert.equal(tag('chili-sin-carne').vegan, true);
+  assert.equal(tag('chili-sin-carne').onepot, true);
+  assert.equal(tag('kaesspaetzle-leicht').veggie, true);
+  assert.equal(tag('kaesspaetzle-leicht').vegan, false);
+  assert.equal(tag('haehnchen-reis-pfanne').veggie, false);
+  assert.equal(tag('linsen-bolognese').vegan, true);
+  assert.equal(tag('puten-geschnetzeltes').highProtein, true);
+  assert.ok(!RECIPES.some((r) => /wings|schenkel|keule|rind|hack/i.test(JSON.stringify(r.ing))));
+  assert.ok(RECIPES.filter((r) => r.salad).length >= 3);
+  assert.ok(RECIPES.filter((r) => L.recipeTags(r).vegan).length >= 6);
+});

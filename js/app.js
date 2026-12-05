@@ -112,7 +112,7 @@ VIEWS.start = () => {
   const tip = COACH_TIPS[Math.floor(Date.now() / 864e5) % COACH_TIPS.length];
   const lastPhoto = photoList.find((p) => p.kind === 'vorrat');
   return `
-  <div class="navbar"><button class="action" data-push="settings" aria-label="Einstellungen">${I.gear}</button><button class="avatar" data-act="switch-member">${esc(m.name[0] || '?')}</button></div>
+  <div class="navbar"><button class="action" data-push="settings" aria-label="Einstellungen">${I.gear}</button><button class="avatar" data-act="switch-member" aria-label="Konto">${avatarInner(m)}</button></div>
   <h1 class="largetitle">${greet}${m.name && m.name !== 'Ich' ? `, ${esc(m.name)}` : ''}</h1>
   <p class="subtitle">${dayName(today(), true)}</p>
   <div class="stagger">
@@ -284,17 +284,22 @@ VIEWS.einkauf = () => {
 const PAGES = {};
 PAGES.rezepte = () => {
   const f = ui.recipeFilter;
-  const filters = [['alle', 'Alle'], ['passt', '✓ Passt jetzt'], ['kind', '⭐ Kind isst mit'], ['leicht', '🔥 Unter 400 kcal'], ['Suppe', '🥣 Suppen'], ['Frühstück', '🥐 Frühstück']];
+  const filters = [['alle', 'Alle'], ['passt', '✓ Passt jetzt'], ['veggie', '🥦 Vegetarisch'], ['vegan', '🌱 Vegan'], ['protein', '💪 Viel Eiweiß'], ['salat', '🥗 Salate'], ['onepot', '🍲 One-Pot'], ['kind', '⭐ Kind isst mit'], ['leicht', '🔥 Unter 400 kcal'], ['Suppe', '🥣 Suppen'], ['Frühstück', '🥐 Frühstück']];
   let list = L.rankRecipes(S.pantry, S.family.servings, { recent: recentIds() });
   if (f === 'passt') list = list.filter((x) => x.score >= 0.6);
   if (f === 'kind') list = list.filter((x) => x.recipe.kid);
   if (f === 'leicht') list = list.filter((x) => x.recipe.kcal < 400);
+  if (f === 'veggie') list = list.filter((x) => L.recipeTags(x.recipe).veggie);
+  if (f === 'vegan') list = list.filter((x) => L.recipeTags(x.recipe).vegan);
+  if (f === 'protein') list = list.filter((x) => L.recipeTags(x.recipe).highProtein).sort((a, b) => L.recipeTags(b.recipe).protein - L.recipeTags(a.recipe).protein);
+  if (f === 'onepot') list = list.filter((x) => x.recipe.onepot);
+  if (f === 'salat') list = list.filter((x) => x.recipe.salad);
   if (f === 'Suppe' || f === 'Frühstück') list = list.filter((x) => x.recipe.meal === f);
   return `<div class="navbar"><button class="back" data-back>Zurück</button><button class="action" data-act="ai-recipes">Mit KI ✨</button></div>
   <h1 class="largetitle">Rezepte</h1>
   <div class="chips">${filters.map(([k, l]) => `<button class="chip ${f === k ? 'on' : ''}" data-filter-set="${k}">${l}</button>`).join('')}</div>
   <div class="rgrid stagger mt">${list.map((x) => recipeCard(x)).join('') || '<div class="empty-state"><div class="e">🍽</div>Nichts gefunden.</div>'}</div>
-  <p class="footnote mt">Kein Schweinefleisch. kcal sind Schätzwerte pro Erwachsenen-Portion.</p>`;
+  <p class="footnote mt">Kein Schweinefleisch, nichts mit Knochen. Fleisch nur mager (Hähnchenbrust, Pute). kcal und Eiweiß sind Schätzwerte pro Erwachsenen-Portion. „Viel Eiweiß“ heißt ab etwa 30 g pro Portion.</p>`;
 };
 
 PAGES.rezept = ({ id }) => {
@@ -304,7 +309,8 @@ PAGES.rezept = ({ id }) => {
   return `<button class="floating-back" data-back aria-label="Zurück"></button>
   ${imgBox(r, 'rimg detail-hero', r.kid ? '<span class="badge kid">⭐ Kind isst mit</span>' : '')}
   <h1 class="dtitle">${esc(r.name)}</h1>
-  <div class="meta" style="font-size:15px"><span>🔥 ${r.kcal} kcal/Portion</span><span>⏱ ${r.time} Min</span><span>${Math.round(m.score * 100)}% im Vorrat</span></div>
+  <div class="meta" style="font-size:15px"><span>🔥 ${r.kcal} kcal/Portion</span><span>💪 ${L.recipeTags(r).protein} g Eiweiß</span><span>⏱ ${r.time} Min</span><span>${Math.round(m.score * 100)}% im Vorrat</span></div>
+  <div class="chips" style="margin-top:8px">${(() => { const t = L.recipeTags(r); return [t.vegan ? '🌱 Vegan' : t.veggie ? '🥦 Vegetarisch' : '', t.highProtein ? '💪 Viel Eiweiß' : '', t.onepot ? '🍲 One-Pot' : '', t.salad ? '🥗 Salat' : ''].filter(Boolean).map((x) => `<span class="chip on" style="pointer-events:none">${x}</span>`).join(''); })()}</div>
   <div class="caption">Zutaten</div>
   <div class="group">
     <div class="row"><div class="main">Portionen</div><div class="stepper"><button data-serv="${id}|-0.5">−</button><span>${String(sv).replace('.', ',')}</span><button data-serv="${id}|0.5">+</button></div></div>
@@ -520,8 +526,9 @@ function bind(root) {
     const it = s.pantry.find((x) => x.id === id);
     const p = L.productOf(it.name);
     const step = it.unit === 'Stk' ? 1 : p ? Math.max(50, Math.round(p.pack / 5 / 50) * 50) : 100;
-    it.qty = Math.max(0, it.qty + Number(dir) * step);
-    if (!it.qty) { s.pantry = s.pantry.filter((x) => x.id !== id); s.shopping = L.mergeShopping(s.shopping, [{ name: it.name, qty: p ? p.pack : 1 }], 'leer'); toast(`${it.name} ist leer → Einkaufsliste`); }
+    const next = Math.max(0, it.qty + Number(dir) * step);
+    if (!next) { setTimeout(() => emptySheet(id), 0); return; }
+    it.qty = next;
   })));
   root.querySelectorAll('[data-search]').forEach((i) => (i.oninput = () => { ui.pantryQuery = i.value; const pos = i.selectionStart; render(); const n = document.querySelector('[data-search]'); n.focus(); n.setSelectionRange(pos, pos); }));
   root.querySelectorAll('[data-serv]').forEach((b) => (b.onclick = () => { const [id, d] = b.dataset.serv.split('|'); ui.servings ||= {}; ui.servings[id] = Math.max(0.5, (ui.servings[id] ?? S.family.servings) + Number(d)); render(); }));
@@ -594,14 +601,14 @@ const ACT = {
     ui.analyzing = true;
     btn.disabled = true; btn.innerHTML = `<span class="spinner"></span> ${esc(aiLabel(ai))} schaut sich ${sel.length === 1 ? 'das Foto' : `${sel.length} Fotos`} an …`;
     try {
-      const text = await analyzePhotos(sel.map((p) => p.blob), ai);
+      const text = await analyzePhotos(sel.map((p) => p.blob), ai, S.pantry.map((i) => i.name));
       const items = L.parseInventoryText(text);
       if (!items.length) throw new Error('Keine Lebensmittel erkannt. Anderes Foto versuchen?');
       for (const p of sel) { p.analyzed = true; await photos.put(p); }
-      resultSheet(items);
+      reviewInventory(items);
     } catch (e) {
       errorSheet('Analyse hat nicht geklappt', e.message);
-    } finally { ui.analyzing = false; if (!document.querySelector('.sheet')) render(); }
+    } finally { ui.analyzing = false; render(); }
   },
   voice: () => voiceSheet(),
   'paste-list': () => manualAnalyzeSheet(true),
@@ -774,7 +781,7 @@ function voiceSheet() {
 }
 
 function manualAnalyzeSheet(pasteOnly = false) {
-  const prompt = inventoryPrompt();
+  const prompt = inventoryPrompt(S.pantry.map((i) => i.name));
   sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>${pasteOnly ? 'Liste einfügen' : 'Mit KI analysieren'}</h3><span style="width:70px"></span></div>
     ${pasteOnly ? '' : `<div class="group plain">
       <div class="row"><div class="ic" style="background:var(--tint);color:#fff;border-radius:50%">1</div><div class="main"><div class="t">Auftrag kopieren</div><div class="s">Text unten, ein Tipp genügt</div></div><button class="btn small" data-copy>Kopieren</button></div>
@@ -788,8 +795,67 @@ function manualAnalyzeSheet(pasteOnly = false) {
     sh.querySelector('[data-parse]').onclick = () => {
       const items = L.parseInventoryText(sh.querySelector('[data-answer]').value);
       if (!items.length) return toast('Nichts erkannt. Eine Zeile pro Lebensmittel.');
-      resultSheet(items);
+      reviewInventory(items);
     };
+  });
+}
+
+/** Nach einer Analyse: Ist schon ein Vorrat da, zeigt der Vorher-Nachher-Vergleich, was sich geändert hat. */
+function reviewInventory(items) {
+  return S.pantry.length ? diffSheet(items) : resultSheet(items);
+}
+
+function diffSheet(items) {
+  const d = L.pantryDiff(S.pantry, items);
+  const st = {
+    added: d.added.map((x) => ({ ...x, on: true })),
+    changed: d.changed.map((x) => ({ ...x, on: true })),
+    gone: d.gone.map((x) => ({ ...x, on: false })),
+  };
+  let all = false, toShop = true;
+  const emo = (n) => L.productOf(n)?.emoji || '🥫';
+  const qtyInput = (k, i, it) => `<input inputmode="decimal" data-q="${k}|${i}" value="${Math.round(it.qty * 10) / 10}" style="max-width:70px"><span class="val">${it.unit}</span>`;
+  const draw = (sh) => {
+    const sec = (title, hint, rows) => (rows ? `<div class="caption">${title}</div>${hint ? `<p class="footnote" style="margin:-2px 0 6px">${hint}</p>` : ''}<div class="group">${rows}</div>` : '');
+    sh.querySelector('[data-diff]').innerHTML =
+      sec(`Neu (${st.added.length})`, '', st.added.map((it, i) => `<div class="row"><button class="check ${it.on ? 'on' : ''}" data-tog="added|${i}"></button><div class="main"><div class="t">${emo(it.name)} ${esc(it.name)}</div>${oddQty(it) ? '<div class="s" style="color:var(--orange)">Menge bitte prüfen</div>' : ''}</div>${qtyInput('added', i, it)}</div>`).join(''))
+      + sec(`Menge geändert (${st.changed.length})`, '', st.changed.map((it, i) => `<div class="row"><button class="check ${it.on ? 'on' : ''}" data-tog="changed|${i}"></button><div class="main"><div class="t">${emo(it.name)} ${esc(it.name)}</div><div class="s">vorher ${L.fmtQty(it.before, it.unit)} ${it.qty < it.before ? '↓' : '↑'}</div></div>${qtyInput('changed', i, it)}</div>`).join(''))
+      + sec(`Nicht mehr zu sehen (${st.gone.length})`, all ? 'Angehaktes wird aus dem Vorrat entfernt.' : 'Bleibt im Vorrat, solange du es nicht anhakst.', st.gone.map((it, i) => `<div class="row"><button class="check ${it.on ? 'on' : ''}" data-tog="gone|${i}"></button><div class="main"><div class="t">${emo(it.name)} ${esc(it.name)}</div><div class="s">${it.on ? 'wird entfernt' : `bleibt: ${L.fmtQty(it.qty, it.unit)}`}</div></div></div>`).join(''))
+      + (st.gone.some((x) => x.on) ? `<div class="group"><div class="row"><div class="main">Entferntes auf die Einkaufsliste</div><button class="check ${toShop ? 'on' : ''}" data-toshop></button></div></div>` : '')
+      + (d.same.length ? `<p class="footnote">${d.same.length} Lebensmittel unverändert.</p>` : '')
+      + (!st.added.length && !st.changed.length && !st.gone.length ? '<div class="empty-state" style="padding:16px"><div class="e">✅</div>Alles wie vorher.</div>' : '');
+    sh.querySelectorAll('[data-tog]').forEach((b) => (b.onclick = () => { const [k, i] = b.dataset.tog.split('|'); st[k][i].on = !st[k][i].on; draw(sh); }));
+    sh.querySelectorAll('[data-q]').forEach((inp) => (inp.onchange = () => { const [k, i] = inp.dataset.q.split('|'); st[k][i].qty = Number(inp.value.replace(',', '.')) || 0; }));
+    const ts = sh.querySelector('[data-toshop]'); if (ts) ts.onclick = () => { toShop = !toShop; draw(sh); };
+  };
+  sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>Vorher und nachher</h3><span style="width:70px"></span></div>
+    <div class="seg"><span class="thumb" style="left:2px;width:calc(50% - 2px)"></span><button data-scope="teil">Nur ein Teil fotografiert</button><button data-scope="alles">Alles fotografiert</button></div>
+    <div data-diff></div>
+    <p class="footnote">Mengen sind Schätzungen der KI, bitte kurz prüfen. Bei „Alles fotografiert“ wird entfernt, was auf den Fotos fehlt.</p>
+    <div class="btns"><button class="btn" data-apply>Vorrat aktualisieren</button><button class="btn secondary" data-more>🎙️ Fehlt etwas? Ansagen</button></div>`, (sh) => {
+    draw(sh);
+    sh.querySelectorAll('[data-scope]').forEach((b) => (b.onclick = () => {
+      all = b.dataset.scope === 'alles';
+      sh.querySelector('.thumb').style.left = all ? '50%' : '2px';
+      st.gone.forEach((x) => { x.on = all; });
+      draw(sh);
+    }));
+    const apply = (then) => {
+      const add = st.added.filter((x) => x.on && x.qty > 0);
+      const set = st.changed.filter((x) => x.on && x.qty > 0);
+      const remove = st.gone.filter((x) => x.on);
+      closeSheet();
+      ui.selected.clear();
+      commit((s) => {
+        s.pantry = L.applyPantryDiff(s.pantry, { add, set, remove: remove.map((x) => x.name) });
+        if (toShop && remove.length) s.shopping = L.mergeShopping(s.shopping, remove.map((x) => ({ name: x.name, qty: L.productOf(x.name)?.pack || 1 })));
+      });
+      const parts = [add.length ? `${add.length} neu` : '', set.length ? `${set.length} geändert` : '', remove.length ? `${remove.length} entfernt` : ''].filter(Boolean);
+      toast(parts.length ? `Vorrat aktualisiert: ${parts.join(', ')}` : 'Vorrat bleibt wie er ist');
+      then();
+    };
+    sh.querySelector('[data-apply]').onclick = () => apply(() => setTimeout(() => go('vorrat'), 500));
+    sh.querySelector('[data-more]').onclick = () => apply(() => voiceSheet());
   });
 }
 
@@ -854,10 +920,23 @@ function editPantry(id) {
   const it = S.pantry.find((x) => x.id === id);
   sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>${esc(it.name)}</h3><button data-save style="color:var(--blue);font-weight:600">Sichern</button></div>
     <div class="group"><div class="row"><div class="main">Menge</div><input data-qty inputmode="decimal" value="${Math.round(it.qty * 10) / 10}"><span class="val">${it.unit}</span></div></div>
-    <div class="btns"><button class="btn secondary" data-empty>Ist leer → Einkaufsliste</button><button class="btn danger" data-del>Entfernen</button></div>`, (sh) => {
+    <div class="btns"><button class="btn secondary" data-empty>Aufgebraucht → auf die Einkaufsliste</button><button class="btn danger" data-del>War falsch → nur löschen</button></div>`, (sh) => {
     sh.querySelector('[data-save]').onclick = () => { closeSheet(); commit((s) => { s.pantry.find((x) => x.id === id).qty = Number(sh.querySelector('[data-qty]').value.replace(',', '.')) || 0; s.pantry = s.pantry.filter((x) => x.qty > 0); }); };
     sh.querySelector('[data-del]').onclick = () => { closeSheet(); commit((s) => { s.pantry = s.pantry.filter((x) => x.id !== id); }); };
     sh.querySelector('[data-empty]').onclick = () => { closeSheet(); const p = L.productOf(it.name); commit((s) => { s.pantry = s.pantry.filter((x) => x.id !== id); s.shopping = L.mergeShopping(s.shopping, [{ name: it.name, qty: p ? p.pack : it.qty, unit: it.unit }]); }); toast(`${it.name} auf der Einkaufsliste`); };
+  });
+}
+
+/** Menge steht auf 0: aufgebraucht (nachkaufen) oder falscher Eintrag (einfach weg)? */
+function emptySheet(id) {
+  const it = S.pantry.find((x) => x.id === id);
+  if (!it) return;
+  const p = L.productOf(it.name);
+  sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>${esc(it.name)} ist weg?</h3><span style="width:70px"></span></div>
+    <div class="btns"><button class="btn" data-used>Aufgebraucht → auf die Einkaufsliste</button><button class="btn secondary" data-wrong>War falsch → nur löschen</button></div>
+    <p class="footnote center">„War falsch“ nimmst du, wenn die Foto-Analyse etwas erkannt hat, das ihr gar nicht habt.</p>`, (sh) => {
+    sh.querySelector('[data-used]').onclick = () => { closeSheet(); commit((s) => { s.pantry = s.pantry.filter((x) => x.id !== id); s.shopping = L.mergeShopping(s.shopping, [{ name: it.name, qty: p ? p.pack : 1, unit: it.unit }], 'leer'); }); toast(`${it.name} auf der Einkaufsliste`); };
+    sh.querySelector('[data-wrong]').onclick = () => { closeSheet(); commit((s) => { s.pantry = s.pantry.filter((x) => x.id !== id); }); toast(`${it.name} gelöscht`); };
   });
 }
 
@@ -962,7 +1041,19 @@ function cook(recipeId, servings, entryId) {
 
 // ---------------- Familien-Konto (Cloud) ----------------
 const UID_KEY = 'essen-cloud-uid';
-const COACH_FIELDS = ['sex', 'age', 'height', 'weight', 'goal', 'start', 'activity', 'log'];
+const INVITE_KEY = 'essen-einladung';   // Einladungscode aus dem Link, bis der Beitritt erledigt ist
+const PASSKEY_OK = 'essen-passkey-ok';  // auf diesem Gerät wurde ein Passkey angelegt
+const pendingInvite = () => localStorage.getItem(INVITE_KEY);
+const inviteLink = () => `${location.origin}${location.pathname}#einladung=${cloud.household?.invite_code || ''}`;
+
+/** Einladungslink erkennen (…/#einladung=CODE), Code merken und die Adresse wieder säubern. */
+function readInviteFromUrl() {
+  const m = /[#?&]einladung=([A-Za-z0-9]{4,16})/.exec(location.hash + location.search);
+  if (!m) return;
+  localStorage.setItem(INVITE_KEY, m[1].toUpperCase());
+  history.replaceState(null, '', location.pathname);
+}
+const COACH_FIELDS = ['sex', 'age', 'height', 'weight', 'goal', 'start', 'activity', 'log', 'avatar'];
 const coachOf = (m) => Object.fromEntries(COACH_FIELDS.map((k) => [k, m[k] ?? null]));
 const sharedOf = (st) => ({
   pantry: st.pantry, shopping: st.shopping, plan: st.plan, history: st.history.slice(-200), favorites: st.favorites,
@@ -973,11 +1064,18 @@ const sharedOf = (st) => ({
 function applyShared(doc, ai) {
   if (doc && Object.keys(doc).length) {
     for (const k of ['pantry', 'shopping', 'plan', 'history', 'favorites']) if (Array.isArray(doc[k])) S[k] = doc[k];
-    S.pantry = L.sanitizePantry(S.pantry);
+    cleanState();
     Object.assign(S.family, doc.family || {});
     Object.assign(S.settings, doc.settings || {});
   }
   if (ai && Object.keys(ai).length) S.settings.ai = { ...S.settings.ai, ...ai };
+}
+
+/** Alte Fehleinträge reparieren und Plan-Einträge zu entfernten Rezepten weglassen. */
+function cleanState() {
+  S.pantry = L.sanitizePantry(S.pantry);
+  S.plan = (S.plan || []).filter((e) => L.recipeById(e.recipeId));
+  S.history = (S.history || []).filter((h) => !h.recipeId || L.recipeById(h.recipeId));
 }
 
 /** Beide haben gleichzeitig geändert: Listen nach id zusammenführen, eigene Änderung gewinnt. */
@@ -1055,7 +1153,14 @@ async function enterCloud() {
   try {
     const local = member();
     await C.loadAll(ui.pendingName || (local.name !== 'Ich' ? local.name : ''));
+    // Konto ohne Passwort: erst wenn der Passkey angelegt ist, geht es weiter (sonst käme man nie wieder hinein)
+    if (cloud.user.is_anonymous && !localStorage.getItem(PASSKEY_OK)) { ui.anon = true; ui.auth = 'passkey'; return render(); }
+    if (!cloud.household && pendingInvite()) {
+      try { await C.joinHousehold(pendingInvite()); localStorage.removeItem(INVITE_KEY); toast('Willkommen in der Familie 🎉'); }
+      catch (e) { localStorage.removeItem(INVITE_KEY); ui.auth = 'family'; ui.authError = `Der Einladungslink hat nicht funktioniert: ${e.message}`; return render(); }
+    }
     if (!cloud.household) { ui.auth = 'family'; return render(); }
+    localStorage.removeItem(INVITE_KEY);
     adoptCloud();
   } catch (e) {
     ui.auth = cloud.user ? 'family' : 'login'; ui.authError = e.message; render();
@@ -1097,8 +1202,13 @@ function authScreen() {
     </div>
     <p class="footnote">Das Passwort ist nur die Reserve. Im nächsten Schritt richtest du Face ID als Passkey ein.</p>${err}
     <div class="btns"><button class="btn" type="submit">Konto anlegen</button><button class="btn secondary" type="button" data-auth="login">Ich habe schon ein Konto</button></div></form>`);
-  if (ui.auth === 'passkey') return wrap(`${head('🔑', 'Passkey einrichten', 'Ab jetzt mit Face ID oder Touch ID anmelden, ohne Passwort.')}${err}
-    <div class="btns"><button class="btn" data-auth-act="register-passkey">Passkey erstellen</button><button class="btn secondary" data-auth-act="skip-passkey">Später</button></div>`);
+  if (ui.auth === 'invite') return wrap(`${head('💌', 'Du bist eingeladen', 'Tritt eurer Familie im Essensplaner bei. Ohne Passwort, nur mit Face ID oder Fingerabdruck.')}
+    <form data-form="invite"><div class="group mt">${field('name="name" autocomplete="given-name" required', 'Dein Vorname')}</div>${err}
+    <div class="btns"><button class="btn" type="submit">🔑 Weiter mit Passkey</button>
+    <button class="btn secondary" type="button" data-auth="signup">Lieber mit E-Mail und Passwort</button>
+    <button class="btn secondary" type="button" data-auth="login">Ich habe schon ein Konto</button></div></form>`);
+  if (ui.auth === 'passkey') return wrap(`${head('🔑', 'Passkey einrichten', ui.anon ? 'Bestätige mit Face ID oder Fingerabdruck. Damit meldest du dich künftig an, ganz ohne Passwort.' : 'Ab jetzt mit Face ID oder Touch ID anmelden, ohne Passwort.')}${err}
+    <div class="btns"><button class="btn" data-auth-act="register-passkey">Passkey erstellen</button>${ui.anon ? '<button class="btn secondary" data-auth-act="cancel-invite">Abbrechen</button>' : '<button class="btn secondary" data-auth-act="skip-passkey">Später</button>'}</div>`);
   if (ui.auth === 'family') return wrap(`${head('🏡', 'Eure Familie', 'Alle in der Familie sehen denselben Vorrat, Einkauf und Wochenplan.')}
     <div class="btns"><button class="btn" data-auth-act="create-family">Neue Familie anlegen</button></div>
     <div class="caption">Oder beitreten</div>
@@ -1134,37 +1244,79 @@ function bindAuth(root) {
       if (ui.auth === 'loading') await enterCloud();
     });
     if (f.dataset.form === 'join') busy(btn, async () => { await C.joinHousehold(d.code); adoptCloud(); });
+    if (f.dataset.form === 'invite') busy(btn, async () => {
+      ui.pendingName = d.name.trim();
+      if (!C.passkeySupported()) throw new Error('Dieses Gerät kann keine Passkeys. Bitte E-Mail und Passwort nutzen.');
+      await C.signInAnonymously();
+      ui.anon = true; ui.auth = 'passkey'; render();
+    });
   }));
   const acts = {
-    'passkey-login': async () => { await C.signInWithPasskey(); await enterCloud(); },
-    'register-passkey': async () => { await C.registerPasskey(); toast('Passkey eingerichtet ✓'); await enterCloud(); },
+    'passkey-login': async () => { await C.signInWithPasskey(); localStorage.setItem(PASSKEY_OK, '1'); await enterCloud(); },
+    'register-passkey': async () => { await C.registerPasskey(); localStorage.setItem(PASSKEY_OK, '1'); ui.anon = false; toast('Passkey eingerichtet ✓'); await enterCloud(); },
+    'cancel-invite': async () => { try { await C.signOut(); } catch { /* egal */ } ui.anon = false; ui.auth = 'invite'; render(); },
     'skip-passkey': () => enterCloud(),
     'create-family': async () => { await C.createHousehold(); adoptCloud(); },
-    logout: async () => { await C.signOut(); ui.auth = 'login'; render(); },
+    logout: async () => { await C.signOut(); ui.auth = pendingInvite() ? 'invite' : 'login'; render(); },
   };
   root.querySelectorAll('[data-auth-act]').forEach((b) => (b.onclick = () => busy(b, acts[b.dataset.authAct])));
+}
+
+/** Kreis oben rechts: eigenes Profilbild oder der Anfangsbuchstabe. */
+function avatarInner(m) {
+  return m.avatar ? `<img src="${esc(m.avatar)}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;display:block">` : esc(m.name[0] || '?');
+}
+
+/** Foto quadratisch zuschneiden und klein rechnen (ca. 10 KB), damit es mit dem Profil gespeichert werden kann. */
+async function makeAvatar(file) {
+  const bmp = await createImageBitmap(file);
+  const side = Math.min(bmp.width, bmp.height), size = 192;
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  c.getContext('2d').drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, size, size);
+  return c.toDataURL('image/jpeg', 0.8);
 }
 
 function accountSheet() {
   const m = member();
   sheet(`<div class="hdr"><span style="width:60px"></span><h3>Konto & Familie</h3><button data-close style="color:var(--blue);font-weight:600">Fertig</button></div>
+    <div class="center" style="margin:4px 0 14px">
+      <label style="display:inline-block;cursor:pointer"><span class="avatar" data-avatar-preview style="width:96px;height:96px;font-size:40px;margin:0 auto">${avatarInner(m)}</span>
+        <input type="file" accept="image/*" hidden data-avatar>
+        <span style="display:block;color:var(--blue);font-size:15px;margin-top:8px">Profilbild ${m.avatar ? 'ändern' : 'hinzufügen'}</span></label>
+      ${m.avatar ? '<div><button data-avatar-del style="color:var(--red);font-size:14px;margin-top:6px">Bild entfernen</button></div>' : ''}
+    </div>
     <div class="group">
       <div class="row"><div class="main">Name</div><input data-acc-name value="${esc(m.name)}"></div>
-      <div class="row"><div class="main">E-Mail</div><span class="val" style="font-size:14px">${esc(cloud.user?.email || '')}</span></div>
+      <div class="row"><div class="main">Anmeldung</div><span class="val" style="font-size:14px">${esc(cloud.user?.email || 'Passkey, ohne Passwort')}</span></div>
     </div>
     <div class="caption">Familie einladen</div>
+    <div class="btns" style="margin-top:0"><button class="btn" data-share-invite>💌 Einladungslink teilen</button></div>
+    <p class="footnote">Link per Nachricht schicken. Wer ihn öffnet, gibt nur den Vornamen ein und bestätigt mit Face ID. Kein Passwort nötig.</p>
     <div class="group"><button class="row" data-copy-code><div class="main"><div class="t" style="font:600 22px ui-monospace,Menlo,monospace;letter-spacing:3px">${esc(cloud.household?.invite_code || '–')}</div><div class="s">Einladungscode · antippen zum Kopieren</div></div></button></div>
-    <p class="footnote">Dein Partner legt in der App ein eigenes Konto an und gibt diesen Code ein.</p>
+    <p class="footnote">Der Code geht auch von Hand: Konto anlegen und Code eingeben. Gib Link und Code nur an eure Familie weiter.</p>
     <div class="btns">
       ${C.passkeySupported() ? '<button class="btn" data-add-passkey>🔑 Passkey auf diesem Gerät einrichten</button>' : ''}
       <button class="btn danger" data-logout>Abmelden</button>
     </div>
     <p class="footnote center">${ui.syncError ? `Abgleich wartet: ${esc(ui.syncError)}` : 'Alles abgeglichen ✓'}</p>`, (sh) => {
     sh.querySelector('[data-acc-name]').onchange = (e) => { m.name = e.target.value.trim() || m.name; persist(); };
+    sh.querySelector('[data-avatar]').onchange = async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      try { m.avatar = await makeAvatar(f); persist(); render(); accountSheet(); toast('Profilbild gespeichert'); }
+      catch { toast('Dieses Bild kann ich nicht lesen. Bitte ein anderes Foto nehmen.'); }
+    };
+    sh.querySelector('[data-avatar-del]')?.addEventListener('click', () => { m.avatar = null; persist(); render(); accountSheet(); });
     sh.querySelector('[data-copy-code]').onclick = async () => { await copy(cloud.household?.invite_code || ''); toast('Code kopiert'); };
+    sh.querySelector('[data-share-invite]').onclick = async () => {
+      const url = inviteLink();
+      const data = { title: 'Essensplaner', text: 'Komm in unsere Familie im Essensplaner:', url };
+      try { if (navigator.share) return await navigator.share(data); } catch (e) { if (e.name === 'AbortError') return; }
+      await copy(url); toast('Einladungslink kopiert');
+    };
     sh.querySelector('[data-add-passkey]')?.addEventListener('click', async (e) => {
       const b = e.currentTarget; b.disabled = true;
-      try { await C.registerPasskey(); toast('Passkey eingerichtet ✓'); } catch (err) { toast(err.message); }
+      try { await C.registerPasskey(); localStorage.setItem(PASSKEY_OK, '1'); toast('Passkey eingerichtet ✓'); } catch (err) { toast(err.message); }
       b.disabled = false;
     });
     sh.querySelector('[data-logout]').onclick = async () => {
@@ -1183,7 +1335,7 @@ async function startCloud() {
   ui.auth = 'loading'; render();
   try {
     if (await C.init()) return enterCloud();
-    ui.auth = 'login'; render();
+    ui.auth = pendingInvite() ? 'invite' : 'login'; render();
   } catch (e) {
     // Offline oder Server nicht erreichbar: mit dem letzten Stand weiterarbeiten, falls schon angemeldet
     if (localStorage.getItem(UID_KEY)) { ui.auth = null; ui.syncError = 'offline'; render(); }
@@ -1197,11 +1349,13 @@ window.addEventListener('error', (e) => { if (e.message && !/ResizeObserver|Scri
 
 // ---------------- Start ----------------
 (async function init() {
+  cleanState();
   try {
     photoList = await photos.all();
     for (const p of photoList) photoURL.set(p.id, URL.createObjectURL(p.blob));
   } catch { /* privates Fenster o. ä. */ }
   if (cloudEnabled) {
+    readInviteFromUrl();
     await startCloud();
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') (cloud.user ? pullNow() : !ui.auth && startCloud()); });
     window.addEventListener('online', () => (cloud.user ? pullNow() : !ui.auth && startCloud()));

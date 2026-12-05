@@ -1,5 +1,5 @@
 // Offline-Unterstützung. Bei Änderungen an der App VERSION hochzählen.
-const VERSION = 'v8';
+const VERSION = 'v9';
 const CORE = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/data.js', 'js/logic.js', 'js/store.js', 'js/ai.js', 'js/cloud.js', 'js/config.js', 'vendor/supabase-2.120.0.js', 'manifest.webmanifest', 'icons/icon-192.png'];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(CORE)).then(() => self.skipWaiting())));

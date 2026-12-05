@@ -18,7 +18,7 @@ export const CATALOG = [
   { name: 'Chicken Nuggets', cat: 'Tiefkühl', unit: 'g', pack: 750, p: [4.49, 3.49, 3.49], emoji: '🍗', kcal100: 250, alias: ['nuggets', 'hähnchen nuggets'] },
   { name: 'Rinderhackfleisch', cat: 'Fleisch & Fisch', unit: 'g', pack: 500, p: [4.99, 4.29, 4.29], emoji: '🥩', kcal100: 220, alias: ['hackfleisch', 'rinderhack', 'hack'] },
   { name: 'Lachs (TK)', cat: 'Tiefkühl', unit: 'g', pack: 250, p: [4.99, 3.99, 3.99], emoji: '🐟', kcal100: 200, alias: ['lachs', 'lachsfilet'] },
-  { name: 'Nudeln', cat: 'Trocken', unit: 'g', pack: 500, p: [1.29, 0.89, 0.89], emoji: '🍝', kcal100: 355, alias: ['spaghetti', 'penne', 'fusilli', 'pasta', 'makkaroni', 'vollkornnudeln', 'farfalle', 'tagliatelle', 'rigatoni', 'bandnudeln', 'spirelli', 'hörnchennudeln', 'spiralnudeln', 'linguine', 'tortiglioni'] },
+  { name: 'Nudeln', cat: 'Trocken', unit: 'g', pack: 500, p: [1.29, 0.89, 0.89], emoji: '🍝', kcal100: 355, alias: ['spaghetti', 'penne', 'fusilli', 'pasta', 'makkaroni', 'farfalle', 'tagliatelle', 'rigatoni', 'bandnudeln', 'spirelli', 'hörnchennudeln', 'spiralnudeln', 'linguine', 'tortiglioni'] },
   { name: 'Vollkornnudeln', cat: 'Trocken', unit: 'g', pack: 500, p: [1.49, 1.19, 1.19], emoji: '🍝', kcal100: 340 },
   { name: 'Spätzle', cat: 'Kühlregal', unit: 'g', pack: 500, p: [1.99, 1.49, 1.49], emoji: '🍝', kcal100: 160, alias: ['eierspätzle', 'knöpfle'] },
   { name: 'Tellerlinsen', cat: 'Trocken', unit: 'g', pack: 500, p: [1.79, 1.29, 1.29], emoji: '🫘', kcal100: 330, alias: ['braune linsen', 'linsen braun'] },
@@ -30,6 +30,8 @@ export const CATALOG = [
   { name: 'Passierte Tomaten', cat: 'Konserven', unit: 'g', pack: 500, p: [0.99, 0.69, 0.69], emoji: '🍅', kcal100: 30, alias: ['tomatensauce', 'passata', 'tomaten passiert'] },
   { name: 'Tomatenmark', cat: 'Konserven', unit: 'g', pack: 200, p: [0.99, 0.65, 0.65], emoji: '🍅', kcal100: 90 },
   { name: 'Kichererbsen', cat: 'Konserven', unit: 'g', pack: 400, p: [1.19, 0.79, 0.79], emoji: '🫘', kcal100: 120 },
+  { name: 'Kidneybohnen', cat: 'Konserven', unit: 'g', pack: 400, p: [0.99, 0.69, 0.69], emoji: '🫘', kcal100: 105, alias: ['kidney bohnen', 'rote bohnen'] },
+  { name: 'Weiße Bohnen', cat: 'Konserven', unit: 'g', pack: 400, p: [0.99, 0.69, 0.69], emoji: '🫘', kcal100: 95, alias: ['cannellini bohnen', 'weisse bohnen'] },
   { name: 'Mais', cat: 'Konserven', unit: 'g', pack: 300, p: [1.19, 0.89, 0.89], emoji: '🌽', kcal100: 80 },
   { name: 'Kokosmilch', cat: 'Konserven', unit: 'ml', pack: 400, p: [1.79, 1.29, 1.29], emoji: '🥥', kcal100: 170 },
   { name: 'Olivenöl', cat: 'Trocken', unit: 'ml', pack: 500, p: [5.99, 4.99, 4.99], emoji: '🫒', kcal100: 820, alias: ['öl', 'rapsöl'] },
@@ -42,6 +44,8 @@ export const CATALOG = [
   { name: 'Champignons', cat: 'Obst & Gemüse', unit: 'g', pack: 400, p: [1.99, 1.69, 1.69], emoji: '🍄', kcal100: 22, alias: ['pilze', 'champignon'] },
   { name: 'Brokkoli', cat: 'Obst & Gemüse', unit: 'g', pack: 500, p: [1.79, 1.49, 1.49], emoji: '🥦', kcal100: 35 },
   { name: 'Gurke', cat: 'Obst & Gemüse', unit: 'Stk', pack: 1, p: [0.79, 0.59, 0.59], emoji: '🥒', kcal100: 0, alias: ['salatgurke', 'schlangengurke', 'gurken', 'minigurke'] },
+  { name: 'Blattsalat', cat: 'Obst & Gemüse', unit: 'g', pack: 150, p: [1.29, 0.99, 0.99], emoji: '🥬', kcal100: 15, alias: ['salat', 'salat mix', 'eisbergsalat', 'romanasalat', 'kopfsalat', 'feldsalat', 'rucola', 'salatherzen', 'pflücksalat'] },
+  { name: 'Tomaten', cat: 'Obst & Gemüse', unit: 'g', pack: 500, p: [1.99, 1.49, 1.49], emoji: '🍅', kcal100: 18, alias: ['tomate', 'cherrytomaten', 'rispentomaten', 'cocktailtomaten', 'strauchtomaten'] },
   { name: 'Bananen', cat: 'Obst & Gemüse', unit: 'g', pack: 1000, p: [1.99, 1.49, 1.49], emoji: '🍌', kcal100: 90, alias: ['banane'] },
   { name: 'Äpfel', cat: 'Obst & Gemüse', unit: 'g', pack: 1000, p: [2.49, 1.99, 1.99], emoji: '🍎', kcal100: 55, alias: ['apfel'] },
   { name: 'Erbsen (TK)', cat: 'Tiefkühl', unit: 'g', pack: 1000, p: [1.99, 1.49, 1.49], emoji: '🫛', kcal100: 80, alias: ['erbsen'] },
@@ -50,13 +54,27 @@ export const CATALOG = [
   { name: 'Milch', cat: 'Kühlregal', unit: 'ml', pack: 1000, p: [1.19, 0.99, 0.99], emoji: '🥛', kcal100: 48, alias: ['vollmilch', 'frischmilch', 'hmilch', 'haltbare milch', 'fettarme milch'] },
   { name: 'Butter', cat: 'Kühlregal', unit: 'g', pack: 250, p: [2.29, 1.99, 1.99], emoji: '🧈', kcal100: 740, alias: ['süßrahmbutter', 'markenbutter', 'streichzarte butter'] },
   { name: 'Magerquark', cat: 'Kühlregal', unit: 'g', pack: 500, p: [1.29, 0.99, 0.99], emoji: '🥛', kcal100: 68, alias: ['quark'] },
+  { name: 'Tofu', cat: 'Kühlregal', unit: 'g', pack: 400, p: [2.29, 1.79, 1.79], emoji: '🧊', kcal100: 125, alias: ['naturtofu', 'tofu natur', 'räuchertofu'] },
   { name: 'Naturjoghurt', cat: 'Kühlregal', unit: 'g', pack: 500, p: [1.19, 0.79, 0.79], emoji: '🥛', kcal100: 65, alias: ['joghurt'] },
   { name: 'Reibekäse', cat: 'Kühlregal', unit: 'g', pack: 200, p: [2.29, 1.79, 1.79], emoji: '🧀', kcal100: 300, alias: ['käse', 'gouda', 'streukäse', 'emmentaler', 'geriebener käse', 'käse gerieben'] },
+  { name: 'Feta', cat: 'Kühlregal', unit: 'g', pack: 200, p: [1.99, 1.49, 1.49], emoji: '🧀', kcal100: 265, alias: ['hirtenkäse', 'schafskäse', 'feta käse'] },
   { name: 'Vollkornbrot', cat: 'Brot', unit: 'g', pack: 500, p: [1.99, 1.49, 1.49], emoji: '🍞', kcal100: 220, alias: ['brot'] },
   { name: 'Vollkorn-Wraps', cat: 'Brot', unit: 'Stk', pack: 6, p: [2.29, 1.79, 1.79], emoji: '🌯', kcal100: 0, alias: ['wraps', 'tortilla'] },
 ];
 
 // Ungefähre kcal je Stück für Stück-Artikel
+// Eiweiß in Gramm je 100 g/ml (bei Stück-Artikeln je Stück). Übliche Nährwerte, gerundet.
+export const PROTEIN = {
+  'Hähnchenbrust': 23, 'Hähnchenschenkel': 18, 'Putenbrust': 24, 'Rindfleisch (Steak)': 22, 'Geflügelwiener': 13, 'Chicken Nuggets': 14, 'Rinderhackfleisch': 20, 'Lachs (TK)': 20,
+  'Nudeln': 12, 'Vollkornnudeln': 13, 'Spätzle': 6, 'Tellerlinsen': 24, 'Reis': 7, 'Haferflocken': 13, 'Rote Linsen': 25, 'Paniermehl': 10, 'Gemüsebrühe': 5,
+  'Passierte Tomaten': 1.5, 'Tomatenmark': 4.5, 'Kichererbsen': 7, 'Kidneybohnen': 8, 'Weiße Bohnen': 7, 'Mais': 3, 'Kokosmilch': 1.5, 'Olivenöl': 0,
+  'Kartoffeln': 2, 'Zwiebeln': 1.2, 'Knoblauch': 0.3, 'Karotten': 1, 'Zucchini': 1.5, 'Paprika': 1.5, 'Champignons': 3, 'Brokkoli': 3, 'Gurke': 2.5, 'Bananen': 1, 'Äpfel': 0.3,
+  'Erbsen (TK)': 6, 'Spinat (TK)': 2.5, 'Eier': 7, 'Milch': 3.4, 'Butter': 0.7, 'Magerquark': 12, 'Tofu': 14, 'Naturjoghurt': 4, 'Reibekäse': 25, 'Feta': 16, 'Blattsalat': 1.3, 'Tomaten': 1, 'Vollkornbrot': 7, 'Vollkorn-Wraps': 5,
+};
+// Für die Filter "vegetarisch" und "vegan"
+export const MEAT = ['Hähnchenbrust', 'Hähnchenschenkel', 'Putenbrust', 'Rindfleisch (Steak)', 'Geflügelwiener', 'Chicken Nuggets', 'Rinderhackfleisch', 'Lachs (TK)'];
+export const ANIMAL = ['Eier', 'Milch', 'Butter', 'Magerquark', 'Naturjoghurt', 'Reibekäse', 'Feta', 'Spätzle'];
+
 // Ungefähres Gewicht je Stück in Gramm, zum Umrechnen von Gewichtsangaben bei Stück-Artikeln.
 export const PIECE_GRAMS = { Eier: 60, Paprika: 160, Knoblauch: 5, Gurke: 400, 'Vollkorn-Wraps': 60 };
 export const KCAL_PER_PIECE = { Eier: 80, Paprika: 40, Knoblauch: 4, Gurke: 20, 'Vollkorn-Wraps': 180 };
@@ -84,7 +102,7 @@ export const RECIPES = [
     steps: ['Ofen auf 220 °C (Umluft 200 °C) vorheizen.', 'Kartoffeln in Spalten schneiden, mit Öl und Salz aufs Blech.', 'Hähnchen in Stücke schneiden, durch verquirltes Ei und Paniermehl ziehen.', 'Alles 20–25 Minuten backen, einmal wenden.'],
   },
   {
-    id: 'gemuesesuppe', name: 'Bunte Gemüsesuppe mit Buchstabennudeln', kcal: 260, time: 30, kid: true, meal: 'Suppe',
+    id: 'gemuesesuppe', name: 'Bunte Gemüsesuppe mit Buchstabennudeln', kcal: 260, time: 30, onepot: true, kid: true, meal: 'Suppe',
     photo: 'https://www.themealdb.com/images/media/meals/rqtxvr1511792990.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🥣',
     kidTip: 'Mit Buchstabennudeln wird es zum Spiel. Lasst sie das Gemüse selbst in den Topf werfen.',
     device: 'Thermomix: Gemüse in Stücken mit Wasser und Brühe 18 Min./100 °C/Linkslauf/Stufe 1, Nudeln die letzten 8 Minuten dazu.',
@@ -106,7 +124,7 @@ export const RECIPES = [
     steps: ['Hähnchen in Streifen scharf anbraten, würzen.', 'Paprika und Gurke in Streifen schneiden.', 'Joghurt mit Salz, Pfeffer und etwas Knoblauch verrühren.', 'Wraps kurz erwärmen, füllen und rollen.'],
   },
   {
-    id: 'tomatensuppe', name: 'Cremige Tomatensuppe mit Brot', kcal: 300, time: 20, kid: true, meal: 'Suppe',
+    id: 'tomatensuppe', name: 'Cremige Tomatensuppe mit Brot', kcal: 300, time: 20, onepot: true, kid: true, meal: 'Suppe',
     photo: 'https://www.themealdb.com/images/media/meals/stpuws1511191310.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🍅',
     kidTip: 'Mit ein paar Nudeln in der Suppe isst das Kind mit.',
     device: 'Thermomix: alles 15 Min./100 °C/Stufe 1 garen, dann 30 Sek./Stufe 8 pürieren.',
@@ -121,19 +139,12 @@ export const RECIPES = [
     steps: ['Zwiebel andünsten, mit Curry würzen.', 'Linsen, Tomaten, Kokosmilch und 200 ml Wasser je Portion dazu.', '15 Minuten köcheln, dazu Reis.'],
   },
   {
-    id: 'bolognese-rind', name: 'Rinder-Bolognese mit viel Gemüse', kcal: 560, time: 35, kid: true, meal: 'Hauptgericht',
+    id: 'linsen-bolognese', name: 'Linsen-Bolognese mit Nudeln', kcal: 560, time: 30, kid: true, meal: 'Hauptgericht',
     photo: 'https://www.themealdb.com/images/media/meals/sutysw1468247559.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🍝',
-    kidTip: 'Klassiker: Nudeln mit Tomatensauce, nur mit Hack.',
-    ing: [['Rinderhackfleisch', 100], ['Nudeln', 90], ['Passierte Tomaten', 150], ['Karotten', 50], ['Zwiebeln', 30]],
-    steps: ['Hack krümelig braten, Zwiebel und fein geraspelte Karotte dazu.', 'Tomaten dazu, 15 Minuten köcheln, würzen.', 'Mit Nudeln servieren.'],
-  },
-  {
-    id: 'ofen-haehnchen-gemuese', name: 'Hähnchenschenkel mit Ofengemüse', kcal: 520, time: 50, kid: false, meal: 'Hauptgericht',
-    photo: 'https://www.themealdb.com/images/media/meals/kvbotn1581012881.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🍗',
-    kidTip: 'Fleisch vom Knochen lösen, mit Kartoffeln servieren.',
-    device: 'Airfryer: Schenkel 25 Minuten bei 180 °C, Gemüse parallel im Ofen oder danach 12 Minuten bei 190 °C.',
-    ing: [['Hähnchenschenkel', 250], ['Kartoffeln', 200], ['Karotten', 100], ['Zucchini', 100], ['Olivenöl', 5]],
-    steps: ['Ofen auf 200 °C vorheizen.', 'Gemüse grob schneiden, mit Öl, Salz und Paprikapulver mischen.', 'Schenkel würzen und aufs Gemüse legen, 40–45 Minuten backen.'],
+    kidTip: 'Sieht aus wie Nudeln mit Tomatensauce. Die Linsen sind weich und fallen kaum auf, aber sag ihr ruhig, was drin ist.',
+    device: 'Thermomix: Zwiebel und Karotte 5 Sek./Stufe 5, 3 Min./120 °C, Linsen, Tomaten und 150 ml Wasser dazu, 15 Min./100 °C/Linkslauf/Stufe 1.',
+    ing: [['Rote Linsen', 60], ['Nudeln', 70], ['Passierte Tomaten', 150], ['Karotten', 50], ['Zwiebeln', 30], ['Olivenöl', 5]],
+    steps: ['Zwiebel und fein geraspelte Karotte in Öl andünsten.', 'Rote Linsen, passierte Tomaten und 150 ml Wasser je Portion dazugeben, 15 Minuten köcheln, kräftig würzen.', 'Nudeln kochen und mit der Sauce servieren. Schmeckt wie Bolognese, hat aber viel Eiweiß und kaum Fett.'],
   },
   {
     id: 'omelett-spinat', name: 'Spinat-Käse-Omelett mit Vollkornbrot', kcal: 380, time: 15, kid: false, meal: 'Hauptgericht',
@@ -150,7 +161,7 @@ export const RECIPES = [
     steps: ['Reis kochen.', 'Lachs bei 200 °C 15–18 Minuten im Ofen garen.', 'Brokkoli 5 Minuten dämpfen, alles mit Zitrone servieren.'],
   },
   {
-    id: 'haehnchen-nudelsuppe', name: 'Hähnchen-Nudelsuppe', kcal: 300, time: 35, kid: true, meal: 'Suppe',
+    id: 'haehnchen-nudelsuppe', name: 'Hähnchen-Nudelsuppe', kcal: 300, time: 35, onepot: true, kid: true, meal: 'Suppe',
     photo: 'https://www.themealdb.com/images/media/meals/lx1kkj1593349302.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🍜',
     kidTip: 'Sieht aus wie Gemüsesuppe, macht aber satter.',
     ing: [['Hähnchenbrust', 80], ['Nudeln', 30], ['Karotten', 80], ['Erbsen (TK)', 30], ['Gemüsebrühe', 5], ['Zwiebeln', 30]],
@@ -209,11 +220,58 @@ export const RECIPES = [
     steps: ['Nudeln kochen.', 'Pute in Streifen scharf anbraten, herausnehmen.', 'Zwiebel und Pilze braten, mit Milch und etwas Nudelwasser ablöschen, 5 Minuten einköcheln.', 'Pute zurück in die Pfanne, mit Salz, Pfeffer und Paprikapulver abschmecken.'],
   },
   {
-    id: 'rinderstreifen-gemuese', name: 'Rinderstreifen mit Pfannengemüse & Reis', kcal: 480, time: 25, kid: false, meal: 'Hauptgericht',
-    photo: 'https://www.themealdb.com/images/media/meals/kyuxew1763479470.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🥩',
-    kidTip: 'Für das Kind Reis mit Tomatensauce, ein Stück Fleisch und ein Brokkoli-„Bäumchen“ zum Probieren.',
-    ing: [['Rindfleisch (Steak)', 130], ['Reis', 60], ['Paprika', 0.5], ['Brokkoli', 100], ['Zucchini', 80], ['Olivenöl', 5]],
-    steps: ['Reis kochen.', 'Fleisch in dünne Streifen schneiden, sehr heiß 2 Minuten anbraten, herausnehmen.', 'Gemüse 5 Minuten bissfest braten, mit Sojasauce oder Salz würzen.', 'Fleisch unterheben. Wer es scharf mag, gibt Chili dazu.'],
+    id: 'chili-sin-carne', name: 'Chili sin Carne (One-Pot)', kcal: 430, time: 30, onepot: true, kid: false, meal: 'Hauptgericht',
+    photo: 'https://www.themealdb.com/images/media/meals/wqurxy1511453156.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🌶️',
+    kidTip: 'Für das Kind vor dem Schärfen eine Portion abnehmen und mit Nudeln oder Brot servieren.',
+    device: 'Thermomix: Zwiebel 5 Sek./Stufe 5, 3 Min./120 °C andünsten, alles dazu, 20 Min./100 °C/Linkslauf/Stufe 1.',
+    ing: [['Kidneybohnen', 125], ['Rote Linsen', 30], ['Mais', 50], ['Passierte Tomaten', 150], ['Paprika', 0.5], ['Zwiebeln', 30], ['Vollkornbrot', 50]],
+    steps: ['Zwiebel und Paprika würfeln und in einem großen Topf anbraten.', 'Passierte Tomaten, rote Linsen, abgetropfte Bohnen, Mais und 100 ml Wasser je Portion dazugeben.', 'Mit Paprikapulver, Kreuzkümmel und Salz würzen, 20 Minuten köcheln. Wer mag, schärft am Tisch nach.', 'Mit Brot servieren.'],
+  },
+  {
+    id: 'one-pot-pasta', name: 'One-Pot-Pasta mit Tomaten & Spinat', kcal: 440, time: 20, onepot: true, kid: true, meal: 'Hauptgericht',
+    photo: 'https://www.themealdb.com/images/media/meals/ustsqw1468250014.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🍝',
+    kidTip: 'Nudeln mit Tomatensauce kennt sie. Den Spinat für ihre Portion weglassen oder daneben anbieten.',
+    device: 'Thermomix: alles außer Spinat in den Topf, 12–14 Min./100 °C/Linkslauf/Sanftrühren, Spinat die letzten 2 Minuten dazu.',
+    ing: [['Vollkornnudeln', 90], ['Passierte Tomaten', 150], ['Spinat (TK)', 80], ['Zwiebeln', 30], ['Knoblauch', 1], ['Olivenöl', 5]],
+    steps: ['Zwiebel und Knoblauch im Topf in Öl andünsten.', 'Nudeln, passierte Tomaten und 250 ml Wasser je Portion dazugeben, salzen.', 'Offen 10–12 Minuten köcheln und öfter umrühren, bis die Nudeln gar sind und die Sauce sämig ist.', 'Spinat unterheben, 2 Minuten ziehen lassen, abschmecken.'],
+  },
+  {
+    id: 'tofu-gemuese-pfanne', name: 'Tofu-Gemüse-Pfanne mit Reis', kcal: 490, time: 25, kid: false, meal: 'Hauptgericht',
+    photo: 'https://www.themealdb.com/images/media/meals/minfsc1763766806.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🥦',
+    kidTip: 'Für das Kind Reis und Gemüse getrennt anrichten, Tofu-Würfel knusprig zum Probieren.',
+    device: 'Airfryer: Tofu-Würfel 10 Minuten bei 200 °C, dann werden sie außen knusprig.',
+    ing: [['Tofu', 150], ['Brokkoli', 100], ['Paprika', 0.5], ['Karotten', 50], ['Reis', 50], ['Olivenöl', 5]],
+    steps: ['Reis nach Packung kochen.', 'Tofu trocken tupfen, würfeln und in Öl rundum knusprig braten, herausnehmen.', 'Brokkoli, Paprika und Karotten 6 Minuten braten, mit Sojasauce würzen.', 'Tofu wieder dazugeben und mit dem Reis servieren.'],
+  },
+  {
+    id: 'bohnen-spinat-topf', name: 'Weiße-Bohnen-Topf mit Spinat (One-Pot)', kcal: 360, time: 25, onepot: true, kid: false, meal: 'Suppe',
+    photo: 'https://www.themealdb.com/images/media/meals/p5nzbk1782680889.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🥣',
+    kidTip: 'Wie eine Gemüsesuppe anbieten, mit Brot zum Tunken.',
+    device: 'Thermomix: Zwiebel und Karotte 5 Sek./Stufe 5, 3 Min./120 °C, Rest dazu, 15 Min./100 °C/Linkslauf/Stufe 1.',
+    ing: [['Weiße Bohnen', 150], ['Spinat (TK)', 80], ['Karotten', 60], ['Kartoffeln', 100], ['Zwiebeln', 30], ['Gemüsebrühe', 5], ['Vollkornbrot', 50]],
+    steps: ['Zwiebel, Karotten und Kartoffeln würfeln und im Topf andünsten.', '300 ml Wasser je Portion und Brühe dazugeben, 12 Minuten köcheln.', 'Abgetropfte Bohnen und Spinat dazugeben, 5 Minuten ziehen lassen.', 'Einen Teil mit der Gabel zerdrücken, dann wird es cremig. Mit Brot servieren.'],
+  },
+  {
+    id: 'haehnchen-salat', name: 'Hähnchenbrust-Salat mit Joghurt-Dressing', kcal: 390, time: 20, salad: true, kid: false, meal: 'Hauptgericht',
+    photo: 'https://www.themealdb.com/images/media/meals/pk8wtn1763758591.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🥗',
+    kidTip: 'Für das Kind Hähnchenstreifen pur mit Gurkensticks und Brot, das Dressing als Dip.',
+    device: 'Airfryer: Hähnchenbrust am Stück 14 Minuten bei 180 °C, dann in Streifen schneiden. Bleibt saftig ohne Fett.',
+    ing: [['Hähnchenbrust', 150], ['Blattsalat', 80], ['Gurke', 0.5], ['Karotten', 50], ['Mais', 40], ['Naturjoghurt', 60], ['Vollkornbrot', 50]],
+    steps: ['Hähnchenbrust würzen, braten oder im Airfryer garen, in Streifen schneiden.', 'Salat waschen, Gurke in Scheiben schneiden, Karotte raspeln, Mais abtropfen lassen.', 'Joghurt mit Zitronensaft, Salz, Pfeffer und etwas Senf zum Dressing rühren.', 'Alles anrichten, Hähnchen obenauf, dazu Brot.'],
+  },
+  {
+    id: 'feta-kichererbsen-salat', name: 'Tomaten-Gurken-Salat mit Feta & Kichererbsen', kcal: 410, time: 15, salad: true, kid: false, meal: 'Hauptgericht',
+    photo: 'https://www.themealdb.com/images/media/meals/bqx8mc1782684286.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🥗',
+    kidTip: 'Gurke und Tomate getrennt als Rohkost anbieten, Feta-Würfel zum Probieren.',
+    ing: [['Tomaten', 150], ['Gurke', 0.5], ['Paprika', 0.5], ['Kichererbsen', 120], ['Feta', 60], ['Zwiebeln', 20], ['Olivenöl', 5]],
+    steps: ['Tomaten, Gurke und Paprika würfeln, Zwiebel fein schneiden.', 'Kichererbsen abspülen und abtropfen lassen, alles mischen.', 'Mit Öl, Zitronensaft oder Essig, Salz und Oregano anmachen.', 'Feta darüber bröseln. Hält sich auch gut für den nächsten Tag.'],
+  },
+  {
+    id: 'gruener-salat-ei', name: 'Grüner Salat mit Ei & Joghurt-Dressing', kcal: 340, time: 15, salad: true, kid: false, meal: 'Hauptgericht',
+    photo: 'https://www.themealdb.com/images/media/meals/6awyvm1782685205.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🥗',
+    kidTip: 'Ein gekochtes Ei in Scheiben mit Brot und Gurke, das kennen viele Kinder.',
+    ing: [['Blattsalat', 100], ['Eier', 2], ['Gurke', 0.5], ['Naturjoghurt', 80], ['Vollkornbrot', 50]],
+    steps: ['Eier 9 Minuten hart kochen, abschrecken und vierteln.', 'Salat waschen und zupfen, Gurke in Scheiben schneiden.', 'Joghurt mit Zitronensaft, Salz, Pfeffer und Kräutern verrühren.', 'Salat mit Dressing mischen, Eier darauf, Brot dazu.'],
   },
   {
     id: 'ruehrei-pilze', name: 'Rührei mit Pilzen & Vollkornbrot', kcal: 320, time: 10, kid: true, meal: 'Frühstück',
