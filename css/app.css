@@ -458,3 +458,135 @@ svg.i { width: 1.1em; height: 1.1em; vertical-align: -0.18em; fill: none; stroke
 .toggle.on { background: #34c759; }
 .toggle.on::after { transform: translateX(20px); }
 .btn[disabled] { opacity: .45; }
+
+/* =====================================================================
+   Gestaltung 2026 (v40)
+   Idee: Kräutergarten statt Systemgrün. Ein ruhiger, heller Grund, Inhalt
+   zuerst, Bedienelemente aus Glas, die über dem Inhalt schweben.
+   Schrift: SF Pro für Text, SF Pro Rounded für Titel und Zahlen (freundlich,
+   passt zu Familie und Essen). Ein einziges Highlight: die Karte
+   „Nächstes Essen“ auf der Startseite. Alles andere bleibt leise.
+   ===================================================================== */
+:root {
+  --tint: #1f8a52; --tint-dark: #17683e; --tint-soft: rgba(31,138,82,.12);
+  --tomato: #e8553a; --mustard: #f5b800;
+  --round: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --r-s: 12px; --r-m: 18px; --r-l: 26px;
+  --shadow: 0 1px 1px rgba(0,0,0,.03), 0 4px 18px rgba(16,24,20,.06);
+  --float: 0 10px 34px rgba(16,24,20,.16), 0 1px 0 rgba(255,255,255,.6) inset;
+  --glass: rgba(250,250,250,.72);
+  --tabh: calc(64px + 14px + var(--safe-b));
+}
+@media (prefers-color-scheme: dark) {
+  :root { --tint: #3ccb7f; --tint-dark: #3ccb7f; --tint-soft: rgba(60,203,127,.16); --tomato: #ff6a4d;
+    --glass: rgba(38,38,40,.7); --float: 0 10px 34px rgba(0,0,0,.5), 0 0 0 .5px rgba(255,255,255,.08) inset; }
+}
+
+/* Inhalt läuft unter den schwebenden Leisten durch */
+@media (max-width: 999px) {
+  .screen, .screen.push { inset: 0; padding-bottom: calc(var(--tabh) + 28px); }
+  .tabbar { left: 14px; right: 14px; bottom: calc(10px + var(--safe-b)); height: 64px; padding: 6px; border-radius: 32px; border-top: 0;
+    background: var(--glass); backdrop-filter: saturate(190%) blur(24px); -webkit-backdrop-filter: saturate(190%) blur(24px);
+    box-shadow: var(--float); gap: 2px; }
+  .tabbar button { border-radius: 26px; gap: 1px; font-size: 10.5px; font-weight: 600; color: #8a8a8e; transition: background .3s var(--ease), color .2s; }
+  .tabbar button svg { width: 24px; height: 24px; }
+  .tabbar button.on { background: var(--tint-soft); color: var(--tint-dark); }
+  .tabbar button.on svg { transform: none; }
+  .tabbar .dot { top: 3px; left: calc(50% + 6px); }
+  .chat-fab { bottom: calc(var(--tabh) + 12px); right: 18px; background: var(--glass); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); box-shadow: var(--float); }
+}
+
+/* Kopfzeile: Titel wandert beim Scrollen klein nach oben (wie in iOS) */
+.screen > .navbar:first-child { position: sticky; top: calc(-8px - var(--safe-t)); z-index: 4; margin: calc(-8px - var(--safe-t)) -16px 0; padding: calc(var(--safe-t) + 8px) 16px 0; min-height: calc(var(--safe-t) + 52px);
+  transition: background .25s var(--ease), box-shadow .25s var(--ease); }
+.screen.scrolled > .navbar:first-child { background: var(--glass); backdrop-filter: saturate(190%) blur(24px); -webkit-backdrop-filter: saturate(190%) blur(24px); box-shadow: 0 .5px 0 var(--sep); }
+.navtitle { position: absolute; left: 50%; bottom: 12px; transform: translate(-50%, 6px); font-weight: 600; font-size: 17px; opacity: 0; transition: opacity .2s var(--ease), transform .25s var(--ease); pointer-events: none; white-space: nowrap; max-width: 55%; overflow: hidden; text-overflow: ellipsis; }
+.screen.scrolled .navtitle { opacity: 1; transform: translate(-50%, 0); }
+@media (min-width: 1000px) { .screen > .navbar:first-child { margin-top: -24px; padding-top: 24px; top: -24px; } }
+
+/* Schrift */
+.largetitle, .dtitle, .section-h h2, .hero .big, .statbar b, .tile .v, .saving .big, .nm-title, .hello-t { font-family: var(--round); letter-spacing: -.2px; }
+.largetitle { font-size: 34px; font-weight: 800; letter-spacing: -.5px; margin: 2px 0 14px; }
+.section-h { margin: 30px 2px 10px; }
+.section-h h2 { font-size: 21px; font-weight: 700; }
+.caption { text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 600; color: var(--label2); margin: 24px 6px 8px; }
+.footnote { margin: 8px 6px 0; line-height: 1.4; }
+.subtitle { margin: -10px 0 18px; }
+
+/* Flächen: gruppierte Listen ohne Schatten, nur Schwebendes bekommt Schatten */
+.group { border-radius: var(--r-m); }
+.card { border-radius: var(--r-m); box-shadow: none; }
+.rcard { border-radius: var(--r-m); box-shadow: var(--shadow); }
+.day, .wday, .statbar button, .tile { box-shadow: none; }
+.day.today { outline: 0; box-shadow: inset 0 0 0 2px var(--tint); }
+.wday.now { box-shadow: inset 0 0 0 2px var(--tint); }
+.chip { box-shadow: none; background: var(--fill); }
+.chip.on { background: var(--tint); color: #fff; }
+.btn { border-radius: 14px; font-weight: 600; letter-spacing: -.1px; }
+.btn.secondary { background: var(--tint-soft); color: var(--tint-dark); }
+.btn.blue { background: var(--label); color: var(--bg2); }
+.section-h .link, .navbar .action, .navbar .back, .slot .empty, .link { color: var(--tint-dark); }
+.check.on { background: var(--tint); border-color: var(--tint); }
+.badge.green { background: var(--tint-soft); color: var(--tint-dark); }
+.steps li::before { background: var(--tint-soft); color: var(--tint-dark); }
+.hero { background: linear-gradient(160deg, #1f8a52, #2f7d6d); box-shadow: none; }
+.statbar .ring .fg { stroke: var(--tint); }
+.avatar { background: linear-gradient(135deg, #1f8a52, #3a9d8f); }
+
+/* Ruhe: keine Einblend-Animation für jeden Abschnitt, nur auf Aktionen reagieren */
+.stagger > *, .day, .photos .ph { animation: none; }
+.screen.enter { animation: fadeIn .22s var(--ease) both; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+/* Begrüßung (einmaliger Auftritt beim Öffnen) */
+.hello { margin: 2px 0 18px; }
+.hello-date { color: var(--label2); font-size: 15px; font-weight: 500; margin: 0 0 2px; }
+.hello-t { font-size: 34px; font-weight: 800; line-height: 1.08; margin: 0; letter-spacing: -.6px; }
+.hello-sub { font-size: 17px; color: var(--label2); margin: 6px 0 0; max-width: 34ch; }
+.hello-sub b { color: var(--label); font-weight: 600; }
+.screen.enter .hello > * { animation: helloIn .6s var(--ease) both; }
+.screen.enter .hello > :nth-child(2) { animation-delay: .06s; } .screen.enter .hello > :nth-child(3) { animation-delay: .12s; }
+@keyframes helloIn { from { opacity: 0; transform: translateY(8px); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+
+/* Nächstes Essen: das eine große Element */
+.nextmeal { display: block; width: 100%; text-align: left; border-radius: var(--r-l); overflow: hidden; background: var(--bg2); box-shadow: var(--shadow); }
+.nextmeal .rimg { aspect-ratio: 16/11; font-size: 88px; }
+.nextmeal .scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0) 38%, rgba(0,0,0,.66)); z-index: 1; }
+.nextmeal .nm-top { position: absolute; left: 16px; right: 16px; bottom: 14px; z-index: 2; color: #fff; }
+.nm-when { font-size: 14px; font-weight: 600; opacity: .92; }
+.nm-title { font-size: 25px; font-weight: 800; line-height: 1.12; margin-top: 2px; text-wrap: balance; }
+.nm-body { padding: 12px 16px 16px; display: grid; gap: 12px; }
+.nm-facts { display: flex; gap: 14px; flex-wrap: wrap; font-size: 15px; color: var(--label2); }
+.nm-facts b { color: var(--label); font-weight: 600; font-variant-numeric: tabular-nums; }
+.nm-facts .ok { color: var(--tint-dark); font-weight: 600; }
+.nm-facts .miss { color: var(--tomato); font-weight: 600; }
+.nm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.nm-actions .btn { height: 46px; }
+
+/* Schnellzugriff */
+.quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+.quick button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 4px 10px; border-radius: var(--r-m); background: var(--bg2); font-size: 12.5px; font-weight: 600; color: var(--label); }
+.quick .qi { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: var(--tint-soft); color: var(--tint-dark); font-size: 19px; }
+.quick button:active { transform: scale(.96); }
+
+/* Preis pro Portion */
+.cost { font-variant-numeric: tabular-nums; }
+
+/* Willkommen */
+.welcome { text-align: center; padding: 10px 6px 4px; }
+.welcome .wv { font-size: 56px; line-height: 1; margin: 8px 0 10px; }
+.welcome h2 { font-family: var(--round); font-size: 30px; font-weight: 800; letter-spacing: -.5px; margin: 0 0 6px; }
+.welcome p { color: var(--label2); margin: 0 auto 18px; max-width: 32ch; }
+.welcome .feat { text-align: left; display: grid; gap: 16px; margin: 6px 4px 22px; }
+.welcome .feat > div { display: grid; grid-template-columns: 40px 1fr; gap: 12px; align-items: start; }
+.welcome .feat .fi { width: 40px; height: 40px; border-radius: 12px; background: var(--tint-soft); color: var(--tint-dark); display: grid; place-items: center; font-size: 20px; }
+.welcome .feat b { display: block; font-size: 16px; }
+.welcome .feat span { color: var(--label2); font-size: 14px; }
+.sheet { border-radius: 22px 22px 0 0; }
+.nextmeal .rimg { display: block; position: relative; text-align: left; }
+.nextmeal .rimg > span:first-child { position: absolute; inset: 0; display: grid; place-items: center; }
+.nm-sub { display: block; font-size: 15px; font-weight: 500; opacity: .9; margin-top: 2px; }
+.detail-hero .badge { left: auto; right: 12px; top: calc(var(--safe-t) + 14px); }
+@media (max-width: 999px) { .chat-fab { width: 46px; height: 46px; font-size: 21px; } }
+.nm-when { display: block; }
+@media (prefers-color-scheme: dark) { .btn:not(.secondary):not(.danger):not(.blue), .chip.on, .tabbar button.on .dot { color: #052614; } }

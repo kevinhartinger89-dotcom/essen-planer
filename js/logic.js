@@ -499,6 +499,24 @@ export function activeOffer(name, store, offers, day = isoDate(), ahead = 3) {
     .sort((x, y) => x.price - y.price)[0] || null;
 }
 
+/**
+ * Was kostet ein Gericht? Anteil der verbrauchten Menge (nicht ganze Packungen), je Zutat im günstigsten Laden.
+ * Liefert { total, perPortion, known } – known = Anteil der Zutaten mit Preis (0..1). Schätzung, außer eigene Preise.
+ */
+export function recipeCost(recipe, servings = 2.5, { overrides = {}, enabled = STORE_KEYS, ing = null } = {}) {
+  let total = 0, n = 0;
+  const list = ing || recipe.ing;
+  for (const [name, q] of list) {
+    const p = productOf(kindOf(name));
+    if (!p || !p.pack) continue;
+    const per = Math.min(...enabled.map((s) => overrides[p.name]?.[s] ?? p.p[STORE_KEYS.indexOf(s)]).filter((x) => x != null));
+    if (!isFinite(per)) continue;
+    total += per / p.pack * q * servings; n++;
+  }
+  const portions = Math.max(1, servings);
+  return { total: Math.round(total * 100) / 100, perPortion: Math.round(total / portions * 100) / 100, known: list.length ? n / list.length : 0 };
+}
+
 export function priceFor(name, store, qty, overrides = {}, offers = null, day = isoDate()) {
   const p = productOf(name);
   const o = offers ? activeOffer(name, store, offers, day) : null;
