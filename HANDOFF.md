@@ -1,4 +1,4 @@
-# Übergabe – Essensplaner (Stand v38, 5.12.2026)
+# Übergabe – Essensplaner (Stand v39, 5.12.2026)
 
 Diese Datei ist für die nächste Person oder KI, die weiterbaut. Sie ergänzt die README (Aufbau, Datenformat, KI-Austausch).
 Private Angaben der Familie (Gewicht, Namen des Kindes, Schlüssel, Admin-ID) stehen bewusst **nicht** hier.
@@ -34,6 +34,8 @@ Private Angaben der Familie (Gewicht, Namen des Kindes, Schlüssel, Admin-ID) st
 - v37: **Küchen-Vorlieben** (`CUISINES`/`RECIPE_CUISINE` in data.js, `cuisinesOf`/`cuisineBoost`/`setCuisineLikes` in logic.js): Abfrage einmal pro Person und Gerät (`tasteSheet`, `essen-taste-seen`), geteilt im Haushalt (`family.cuisines`, `family.cuisineNote`), in den Einstellungen änderbar, fließt in Chat, Claude-Rezepte (Feld `kueche`) und Copy-Prompt ein, Ranking-Bonus, Startseite „Euer Geschmack“ + Filter. Bestehende Familien bekommen gutbürgerlich/schwäbisch/italienisch vorausgewählt. **Cheat Day** (`settings.cheatDay`, Wochentag 0–6): Automatisch füllen plant abends Fertiges (Cheat-Rezepte `cheat: true`, nie in normalen Vorschlägen), Fertigprodukte aus dem Vorrat (`readyMeals`/`readyRecipe`), Coach/Dashboard zählen den Tag nicht. **Vorrat buchen**: Verbraucht / „Statt X verwendet für <Gericht>“ (setzt `plan[].swap` + `plan[].booked`, „Gekocht“ zieht Gebuchtes nicht doppelt ab) / War falsch; Nachkaufen nur per Schalter. Nach „Gekocht“ kommt Leeres **nicht** mehr automatisch auf die Liste, sondern wird nachgefragt (`rebuySheet`).
 
 - v38: Wochenplan zeigt **7 Tage ab heute** (rollierend, wie „Eure Woche“ auf Start), „Vorher/Nächste“ blättert je 7 Tage, beliebig weit; „Wann?“ zeigt 14 Tage + Datumsfeld „Später?“, danach springt der Plan zur passenden Woche (`planDays`, `offsetOf`). Fix in `icons.js`: Lucide-Einträge haben ein offenes `<svg>`; `I()` nimmt nur den Inhalt, sonst verschwand Text hinter Icons (z. B. „Clever kochen an“).
+
+- v39: Vorrat: nach links wischen = Löschen (wie Einkaufsliste, `wireSwipe` mit `data-list="pantry"`), setzt nichts auf die Einkaufsliste.
 
 ## 4. Wünsche und Regeln des Nutzers (verbindlich)
 - Familie: kein Schweinefleisch, Fleisch nur mager (Hähnchenbrust, Pute, mageres Rind), nichts mit Knochen/Fett/Sehnen, keine Chicken Wings. Abnehmen. Wählerisches Kind: Nudeln, Nuggets, Tomatensauce, Gemüsesuppe, Maultaschen; Gemüse nicht verstecken. Mix aus veganem Fast Food, Kinderessen, Salaten, schwäbisch.

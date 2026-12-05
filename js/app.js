@@ -3,7 +3,7 @@ import * as CH from './charts.js';
 import { I as IC } from './icons.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v38';
+export const APP_VERSION = 'v39';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -774,9 +774,9 @@ VIEWS.vorrat = () => {
     <div class="group">${list.sort((a, b) => a.name.localeCompare(b.name)).map((it) => {
       const p = L.productOf(it.name);
       const low = p && it.qty < p.pack * 0.25;
-      return `<div class="row"><button class="ic" style="background:var(--fill)" data-edit-pantry="${it.id}">${prodIcon(it.name, true)}</button>
+      return `<div class="swipe" data-swipe="${it.id}"><button class="swipe-del" data-swipe-del="${it.id}" data-list="pantry">Löschen</button><div class="row"><button class="ic" style="background:var(--fill)" data-edit-pantry="${it.id}">${prodIcon(it.name, true)}</button>
         <button class="main" data-edit-pantry="${it.id}" style="text-align:left"><div class="t">${esc(it.name)}</div>${low ? '<div class="s" style="color:var(--orange)">Fast leer</div>' : ''}</button>
-        <div class="stepper"><button data-step="${it.id}|-1" aria-label="weniger">−</button><span>${L.fmtQty(it.qty, it.unit)}</span><button data-step="${it.id}|1" aria-label="mehr">+</button></div></div>`;
+        <div class="stepper"><button data-step="${it.id}|-1" aria-label="weniger">−</button><span>${L.fmtQty(it.qty, it.unit)}</span><button data-step="${it.id}|1" aria-label="mehr">+</button></div></div></div>`;
     }).join('')}</div>`).join('')}
   ${S.pantry.length ? '<div class="btns"><button class="btn secondary" data-act="copy-pantry">Vorrat als Text kopieren (für andere KI)</button></div>' : ''}`;
 };
@@ -2183,9 +2183,10 @@ function wireSwipe(root) {
     row.addEventListener('click', (e) => { if (el.classList.contains('open') || mode === 'x') { e.stopPropagation(); e.preventDefault(); if (mode !== 'x') { el.classList.remove('open'); row.style.transform = ''; } mode = null; } }, true);
   });
   root.querySelectorAll('[data-swipe-del]').forEach((b) => (b.onclick = () => {
-    const it = S.shopping.find((x) => x.id === b.dataset.swipeDel); if (!it) return;
+    const list = b.dataset.list === 'pantry' ? 'pantry' : 'shopping'; // Vorrat: nur weg, nichts auf die Einkaufsliste
+    const it = S[list].find((x) => x.id === b.dataset.swipeDel); if (!it) return;
     const el = b.closest('.swipe'); el.classList.add('gone');
-    setTimeout(() => { commit((s) => { s.shopping = s.shopping.filter((x) => x.id !== it.id); }); toast(`${it.name} gelöscht`); }, 220);
+    setTimeout(() => { commit((s) => { s[list] = s[list].filter((x) => x.id !== it.id); }); toast(`${it.name} gelöscht`); }, 220);
   }));
 }
 
