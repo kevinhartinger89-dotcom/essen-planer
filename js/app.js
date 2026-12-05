@@ -432,7 +432,7 @@ PAGES.admin = () => {
   ${a && !(a.feedback || []).length ? '<p class="footnote">Noch keine Meldungen.</p>' : ''}
   <div class="group">${(a?.feedback || []).slice(0, 50).map((f) => `<div class="row ${f.done ? 'done' : ''}"><div class="main"><div class="t" style="white-space:pre-wrap">${esc(f.message)}</div><div class="s">${esc(f.name || '?')}${f.family ? ` · ${esc(f.family)}` : ''} · ${whenText(f.created_at)}${f.page ? ` · ${esc(f.page)}` : ''}</div></div>
     <button class="btn small ${f.done ? 'secondary' : ''}" data-fb-done="${f.id}" data-done="${f.done ? 0 : 1}">${f.done ? 'Wieder offen' : 'Erledigt'}</button></div>`).join('')}</div>
-  <p class="footnote">Der Claude-Schlüssel für freigegebene Familien liegt nur auf dem Server (Supabase, Edge Function „ai-proxy“, Secret ANTHROPIC_API_KEY). Familien sehen ihn nie. Jede Anfrage zählt gegen ihr Monatslimit. Eine Fotoanalyse ist eine Anfrage, eine Preissuche ein bis drei.</p>`;
+  <p class="footnote">Freigegebene Familien nutzen deinen Claude-Schlüssel aus den Einstellungen, aber nur über den Server (Edge Function „ai-proxy“). In ihren Browser kommt er nie. Jede Anfrage zählt gegen ihr Monatslimit. Eine Fotoanalyse ist eine Anfrage, eine Preissuche ein bis drei.</p>`;
 };
 async function loadAdmin() {
   ui.adminLoading = true;

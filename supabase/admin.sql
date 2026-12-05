@@ -178,5 +178,17 @@ grant execute on function public.admin_feedback() to authenticated;
 grant execute on function public.admin_feedback_done(bigint, boolean) to authenticated;
 grant execute on function public.is_admin() to authenticated;
 
+-- Server nimmt den Claude-Schlüssel, den der Admin in seiner Familie in der App hinterlegt hat
+create or replace function public.admin_ai_key() returns text
+language sql stable security definer set search_path = public as $$
+  select h.ai->>'key' from public.households h
+  join public.profiles p on p.household_id = h.id
+  join public.admins a on a.user_id = p.user_id
+  where coalesce(h.ai->>'key', '') <> ''
+  order by h.updated_at desc limit 1
+$$;
+revoke all on function public.admin_ai_key() from public, anon, authenticated;
+grant execute on function public.admin_ai_key() to service_role;
+
 -- Admin eintragen (eigene Nutzer-ID aus Authentication > Users):
 -- insert into public.admins (user_id) values ('DEINE-NUTZER-ID') on conflict do nothing;

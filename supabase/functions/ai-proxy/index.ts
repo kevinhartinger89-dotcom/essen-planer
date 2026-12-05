@@ -1,6 +1,6 @@
 // Essensplaner: freigegebener Claude-Zugang für andere Familien.
-// Der Claude-Schlüssel liegt nur hier als Geheimnis (Edge Function Secret ANTHROPIC_API_KEY),
-// nie im Browser. Jede Anfrage wird gegen Freigabe und Monatslimit der Familie geprüft und protokolliert.
+// Genutzt wird der Claude-Schlüssel des Admins (aus seiner Familie in der App oder als Secret ANTHROPIC_API_KEY).
+// Andere Familien bekommen ihn nie in den Browser. Jede Anfrage wird gegen Freigabe und Monatslimit der Familie geprüft und protokolliert.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const cors = {
@@ -14,10 +14,11 @@ const err = (status: number, message: string) => json({ type: 'error', error: { 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return err(405, 'Nur POST');
-  const key = Deno.env.get('ANTHROPIC_API_KEY');
-  if (!key) return err(503, 'Der gemeinsame Claude-Zugang ist auf dem Server noch nicht eingerichtet (Schlüssel fehlt).');
-
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+  // Schlüssel: optional als Secret, sonst der Schlüssel, den der Admin in seiner Familie in der App hinterlegt hat
+  let key = Deno.env.get('ANTHROPIC_API_KEY') || '';
+  if (!key) { const { data } = await admin.rpc('admin_ai_key'); key = data || ''; }
+  if (!key) return err(503, 'Der Admin hat in seiner App noch keinen Claude-Schlüssel hinterlegt.');
   const jwt = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
   const { data: u } = await admin.auth.getUser(jwt);
   if (!u?.user) return err(401, 'Bitte neu anmelden.');
