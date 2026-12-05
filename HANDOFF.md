@@ -1,0 +1,63 @@
+# Übergabe – Essensplaner (Stand v36, 5.12.2026)
+
+Diese Datei ist für die nächste Person oder KI, die weiterbaut. Sie ergänzt die README (Aufbau, Datenformat, KI-Austausch).
+Private Angaben der Familie (Gewicht, Namen des Kindes, Schlüssel, Admin-ID) stehen bewusst **nicht** hier.
+
+## 1. Architektur in Kürze
+- **PWA ohne Build-Schritt**: `index.html`, `css/app.css`, ES-Module in `js/`. Hosting: GitHub Pages, Branch `main`.
+- `js/data.js` – Läden, Katalog (`CATALOG`: name, cat, unit, pack, p [Edeka, Penny, Netto], emoji, kcal100, alias), Rezepte (`RECIPES`), Saison, Protein-Tabellen.
+- `js/logic.js` – reine Logik, getestet: Vorrat, Sorten (`kindOf`/`canonicalName`, z. B. Feldsalat → Blattsalat), Rezept-Ranking, `nextMeals` („4 Schritte voraus“), Einkauf/Preise (`cheapestPlan`, `mergeShopping`, `missingForPlan`, `ingOf` mit Ersatz), Kassenzettel (`receiptItems`, `packSize`), `emojiFor`.
+- `js/app.js` – gesamte Oberfläche (Seiten `PAGES.*`, Sheets, Aktionen `ACTS`), Chat, Preisverlauf, Wischen, Icons-Umsetzung.
+- `js/ai.js` – Claude/OpenAI/Gemini-Anbindung, Prompts (Vorrat-Foto, Rezepte, Kassenzettel, Chat mit `AKTIONEN:`-Zeile).
+- `js/charts.js` – SVG-Diagramme (bars, stack, line mit `dec`, hbars).
+- `js/icons.js` – Linien-Icons (Pfade aus Lucide, ISC-Lizenz) im Stil der SF Symbols.
+- `js/store.js` – localStorage `essen-planer-v1`, Fotos in IndexedDB.
+- `js/cloud.js` + `supabase/` – Familien-Konto (Supabase), Haushalts-Sync, Edge Function `ai-proxy`.
+- `sw.js` – Offline-Cache. **Release-Regel:** `VERSION` in `sw.js` = `APP_VERSION` in `js/app.js` (Test prüft das). Die App prüft beim Start/Wechsel/Pull-to-Refresh die Version und lädt neu; `index.html` heilt eine leere Seite (halber Deploy) mit einmaligem Reload.
+
+## 2. Supabase
+- Projekt-Ref `obnjheeducctzxprpfyv`; URL und **publishable** Key stehen in `js/config.js`. Kein Secret im Repo, niemals.
+- `supabase/setup.sql` (Tabellen, RLS je Haushalt), `supabase/admin.sql` (Admin-Center; Admin-ID nur im SQL-Editor einsetzen, nie committen).
+- Login: Passkey (experimentell) + E-Mail/Passwort. „Confirm email“ aus, Sign-ups an (andere Familien dürfen sich anmelden, Daten getrennt).
+- Gemeinsam im Haushalt (`sharedOf`/`applyShared`, Arrays per id zusammengeführt): Vorrat, Einkauf, Plan, Verlauf, Favoriten, Abneigungen, eigene Rezepte (`myRecipes`), Preisverlauf (`priceLog`), Merkliste, Angebote. Coach-Daten sind privat je Person.
+- Edge Function `ai-proxy`: Admin kann Familien seinen KI-Zugang freigeben (`proxyActive()`).
+- **Offen beim Nutzer:** „Allow anonymous sign-ins“ für den Einladungslink – das schaltet nur der Nutzer selbst. Beitritt per Code geht auch so.
+
+## 3. Funktionen (Auszug, nach Version)
+- v20–v31: Saison-Rubrik (Wetter wurde auf Wunsch **komplett entfernt**, nicht wieder einbauen), Dashboard-Diagramme, Schwäbische Küche, 2 Rezeptkarten nebeneinander am Handy, Sorten behalten ihren Namen, „4 Schritte voraus“ + ✨ Claude-Rezepte, Einkaufsliste „für <Gericht>“ + Filter, globale Suche (tippfehlertolerant), Kalender-Export mit 📆-Markierung (nie doppelt, zurücksetzbar), Chat „Frag Claude“, Preise je Laden korrigierbar, „Einkauf abschließen“ und Kassenzettel-Foto. Abhaken = nur „im Wagen“, bucht **nicht** in den Vorrat.
+- v32: Preisverlauf (Bon- und Hand-Preise mit Datum/Laden), „🧾 zuletzt … bezahlt“ in der Liste, Diagramm im Artikel.
+- v33: Kassenzettel erkennt Markenprodukte/andere Bechergrößen (`basis:false`, `packung`) als eigene Stück-Artikel (z. B. Joghurt mit der Ecke).
+- v34: Chat schreibt fehlende Rezepte selbst (`neues_rezept`), Flammkuchen leicht + Schmand/Crème fraîche/Flammkuchenteig im Katalog, nach dem Einkauf automatisch neue Claude-Rezepte (verschiedene Küchen, keine Wiederholungen), „Gekocht“ mit Zutaten abwählen/Mengen, Einkaufsliste nach links wischen = Löschen.
+- v35: Kassenzettel schließt den Einkauf ab; abgehakte Artikel, die nicht auf dem Bon stehen, werden nachgefragt („Auch gekauft?“). Abgewählte Bonzeilen werden komplett ignoriert.
+- v36: Ersatz beim Bon (z. B. Hähnchenbrust statt Putenbrust, Vorauswahl nur bei Fleisch/Fisch) stellt geplante Rezepte um (`plan[].swap`); „Gekocht“: Zutat ersetzen; Chat-Rezeptkarten mit Ansehen / Einplanen / „Fehlendes in den Korb“ (mit Vorrat abgeglichen); Startseite: Woche ganz oben, Coach und Kennzahlen kompakt; Emojis der Oberfläche durch Linien-Icons ersetzt, Produkte als farbige Kacheln je Abteilung.
+
+## 4. Wünsche und Regeln des Nutzers (verbindlich)
+- Familie: kein Schweinefleisch, Fleisch nur mager (Hähnchenbrust, Pute, mageres Rind), nichts mit Knochen/Fett/Sehnen, keine Chicken Wings. Abnehmen. Wählerisches Kind: Nudeln, Nuggets, Tomatensauce, Gemüsesuppe, Maultaschen; Gemüse nicht verstecken. Mix aus veganem Fast Food, Kinderessen, Salaten, schwäbisch.
+- Läden: Edeka, Penny, Netto; günstigsten Laden nennen. Preise sind Schätzungen, außer „✓ bestätigt“ (Kassenzettel/Hand).
+- Bedienung: iPhone zuerst, Apple-Stil, sehr effizient, wenige Tipps, ruhige Animationen, sauberes Einrasten der Karten. Alles soll „intuitiv“ und flexibel sein (abwählen, ersetzen, anpassen).
+- Chat: nie nur nachfragen – zu jedem Gericht sofort ein Rezept mit Knöpfen.
+- Kosten: kostenneutral bauen; KI nur über den Schlüssel der Familie oder die Admin-Freigabe.
+- Sicherheit: nie Secret-/Service-Role-Keys oder KI-Schlüssel ins Repo; keine Supabase-Sicherheitseinstellungen ohne den Nutzer ändern.
+
+## 5. Designregeln (aus Apple HIG, Quelle: github.com/dickwu/apple-design-skill, nur als Referenz gelesen)
+- Interface-Icons: einfach, einheitliche Größe und Strichstärke, Gewicht passend zum Text; Umriss in Listen/Toolbars, gefüllt in der Tab-Leiste; Vektor (SVG).
+- Umsetzung: `IC(name)` aus `js/icons.js`; ein `MutationObserver` (`iconize`) tauscht bekannte UI-Emojis (`UI_ICONS`) automatisch gegen Icons. Neue Icons: Pfad aus Lucide in `icons.js` aufnehmen und in `UI_ICONS` eintragen. In `<option>`/`.no-ic` wird nicht ersetzt.
+- Produkte: `prodIcon(name)` = farbige Kachel je Abteilung (`CAT_STYLE`) mit passendem Symbol (`GLYPH_WORDS`), wie in den iOS-Einstellungen.
+- Farben: iOS-Systemfarben (Grün #34C759, Blau #007AFF, Orange #FF9500, Rot #FF3B30 …), Dark Mode über CSS-Variablen.
+
+## 6. Testen
+- `node --test` (17 Tests in `tests/logic.test.js`).
+- Oberfläche: Playwright-Skripte mit gemocktem Supabase/Claude (lokal `python3 -m http.server 8765`). Beispiele der Abläufe: Chat-Rezept → Korb, Gekocht mit Ersatz, Wischen, Kassenzettel mit Nachfrage/Ersatz, Dashboard, Suche, Android.
+- Nach jedem Push: ~70 s warten, live `sw.js`-Version prüfen.
+
+## 7. Offen / Ideen
+- Rezept-Emojis auf Farbverlauf bleiben als Platzhalter, bis das Foto geladen ist (Fotos sind fest je Rezept; eigene Claude-Rezepte haben nur das Emoji, eigenes Foto möglich).
+- Ersatz beim Kochen bucht nur Vorratsartikel derselben Abteilung; freie Zusatz-Zutaten („+ Zutat“) gibt es noch nicht.
+- Gemüse/andere Abteilungen werden beim Bon nicht automatisch als Ersatz vorgewählt (bewusst, nur Auswahl von Hand).
+- Einladungslink braucht „Allow anonymous sign-ins“ (Nutzer).
+- Angebote/Bestpreise: Claude-Websuche, keine offiziellen Laden-APIs.
+
+## 8. Bekannte Macken
+- Während eines Deploys kann kurz eine halbe Version geladen werden; die Heilung in `index.html` lädt einmal neu.
+- Kassenzettel-Erkennung hängt von Fotoqualität und Claude ab; Vorschau immer prüfen lassen.
+- Diagramm-Ticks bei sehr kleinen Preisänderungen können eng beieinander liegen.
