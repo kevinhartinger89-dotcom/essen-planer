@@ -308,3 +308,30 @@ export async function askClaude({ provider, key }, prompt, { model = 'claude-son
   if (j.stop_reason === 'refusal') throw new Error('Claude hat die Anfrage abgelehnt.');
   return (j.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
 }
+
+// ---------- Chat: Fragen zu Vorrat, Einkauf, Plan und Rezepten ----------
+export function chatSystem(context) {
+  return `Du bist der Assistent im Essensplaner einer Familie. Antworte auf Deutsch, kurz und freundlich (meist 1–4 Sätze, Aufzählungen nur wenn nötig). Nutze NUR die Daten unten; wenn etwas nicht drinsteht, sag das ehrlich.
+Familienregeln: kein Schweinefleisch, abnehmen, Fleisch nur mager, das Kind (4) ist wählerisch.
+Preise in der App sind Schätzungen.
+
+Wenn es passt, schlage am Ende bis zu 3 Aktionen vor, als letzte Zeile genau so:
+AKTIONEN: [{"typ":"rezept","id":"rezept-id"},{"typ":"einplanen","id":"rezept-id","datum":"JJJJ-MM-TT","slot":"Mittag|Abend"},{"typ":"einkauf","name":"Katalogname","menge":1}]
+Nur Rezept-IDs aus der Liste verwenden. Keine Aktionen erfinden, die nicht helfen.
+
+${context}`;
+}
+
+export async function chatClaude({ provider, key }, system, messages, { model = 'claude-sonnet-5-5' } = {}) {
+  if (key ? provider !== 'claude' : !proxy) throw new Error('Der Chat braucht einen Claude-Zugang (Einstellungen > KI).');
+  const m = resolveModel('claude', model);
+  const { url, headers } = await claudeTarget(key);
+  // Die Daten ändern sich zwischen zwei Fragen selten: zwischenspeichern spart Kosten
+  const body = { model: m, max_tokens: 1500, output_config: { effort: 'low' }, system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }], messages };
+  let r = await post(url, { ...headers, 'anthropic-beta': 'server-side-fallback-2026-07-01' }, { ...body, fallbacks: 'default' });
+  if (r.res.status === 400 && /fallback|anthropic-beta|beta/i.test(r.j.error?.message || '')) r = await post(url, headers, body);
+  const { res, j } = r;
+  if (!res.ok) throw new Error(explainError(res.status, j.error?.message));
+  if (j.stop_reason === 'refusal') throw new Error('Claude möchte darauf nicht antworten.');
+  return (j.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
+}

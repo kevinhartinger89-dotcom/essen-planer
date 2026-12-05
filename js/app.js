@@ -2,11 +2,11 @@ import { CATALOG, RECIPES, STORES, COACH_TIPS, KID_TIPS, SEASON_LIST } from './d
 import * as CH from './charts.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v29';
+export const APP_VERSION = 'v30';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
-import { askClaude, customRecipePrompt } from './ai.js';
+import { askClaude, customRecipePrompt, chatSystem, chatClaude } from './ai.js';
 import { PROVIDERS, inventoryPrompt, recipePrompt, analyzePhotos, testConnection, resolveModel, webResearch, extractJson, offersPrompt, watchPrompt } from './ai.js';
 import * as C from './cloud.js';
 const { cloud, cloudEnabled } = C;
@@ -49,8 +49,9 @@ function render() {
   const base = `<section class="screen ${ui.tabChanged ? 'enter' : ''}" data-key="tab-${ui.tab}">${VIEWS[ui.tab]()}</section>`;
   const pushed = ui.stack.map((p, i) => `<section class="screen push ${i === ui.stack.length - 1 && ui.pushed ? '' : 'noanim'}" style="${i === ui.stack.length - 1 && ui.pushed ? '' : 'animation:none'}" data-key="push-${p.type}-${p.id || ''}">${PAGES[p.type](p)}</section>`).join('');
   const openShop = S.shopping.filter((i) => !i.checked).length;
+  const fab = '<button class="chat-fab" data-act="chat" aria-label="Frag Claude">💬</button>';
   const tabbar = `<nav class="tabbar"><div class="brand">🥗 Essensplaner</div>${TABS.map(([k, label]) => `<button data-tab="${k}" class="${ui.tab === k ? 'on' : ''}">${I[k]}<span>${label}</span>${k === 'einkauf' && openShop ? `<i class="dot">${openShop}</i>` : ''}</button>`).join('')}</nav>`;
-  app.innerHTML = base + pushed + tabbar;
+  app.innerHTML = base + pushed + fab + tabbar;
   app.querySelectorAll('.screen[data-key]').forEach((el) => { if (ui.scroll[el.dataset.key] && !(ui.pushed && el.classList.contains('push'))) el.scrollTop = ui.scroll[el.dataset.key]; });
   app.querySelectorAll('.screen[data-key]').forEach((el) => el.querySelectorAll('.hscroll').forEach((h, i) => { const x = hs[`${el.dataset.key}-${i}`]; if (x) h.scrollLeft = x; }));
   enhanceCarousels(app);
@@ -230,6 +231,87 @@ function searchSheet() {
     inp.oninput = () => { ui.lastSearch = inp.value; draw(sh); };
     inp.onkeydown = (e) => { if (e.key === 'Enter') inp.blur(); };
     draw(sh); setTimeout(() => inp.focus(), 50);
+  });
+}
+
+// ---------------- Chat „Frag Claude“ ----------------
+const chatReady = () => (S.settings.ai.provider === 'claude' && !!S.settings.ai.key) || proxyActive();
+/** Kompakter Stand der Familie für Claude (ohne Gewicht oder andere private Angaben). */
+function chatContext() {
+  const d = today();
+  const plan = S.plan.filter((e) => e.date >= d).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 20)
+    .map((e) => `${e.date} ${e.slot}: ${L.recipeById(e.recipeId)?.name || '?'}${e.cooked ? ' (gekocht)' : ''}${e.leftover ? ' (Reste)' : ''}`);
+  const sp = shopPlan(S.shopping);
+  const recipes = RECIPES.filter((r) => !(S.avoid || []).includes(r.id)).map((r) => { const t = L.recipeTags(r);
+    return `${r.id} | ${r.name} | ${r.meal} | ${r.kcal} kcal | ${r.time} Min | ${[t.vegan ? 'vegan' : t.veggie ? 'vegetarisch' : 'Fleisch', r.kid ? 'Kind' : '', r.swabian ? 'schwäbisch' : '', r.reheat ? 'vorkochen' : '', (S.favorites || []).includes(r.id) ? 'Lieblingsgericht' : ''].filter(Boolean).join(', ')} | ${r.ing.map(([n]) => n).join(', ')}`; });
+  return `Heute: ${dayName(d, true)} (${d}), ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr.
+VORRAT (${S.pantry.length}): ${S.pantry.map((i) => `${i.name} ${L.fmtQty(i.qty, i.unit)}`).join('; ') || 'leer'}
+EINKAUFSLISTE offen: ${S.shopping.filter((i) => !i.checked).map((i) => `${i.name} ${L.fmtQty(i.qty, i.unit)}${usesOf(i).length ? ` (für ${usesOf(i).map((id) => L.recipeById(id).name).join(', ')})` : ''}`).join('; ') || 'leer'}. Geschätzt ${eur(sp.total)}, günstigste Läden: ${sp.order.map((k) => STORES[k].name).join(', ')}.
+MERKLISTE: ${(S.watch || []).map((w) => w.name + (w.result?.price ? ` (${eur(w.result.price)} bei ${w.result.store})` : '')).join('; ') || 'leer'}
+WOCHENPLAN ab heute: ${plan.join('; ') || 'nichts geplant'}
+MÖGEN WIR NICHT: ${S.family.dislikes || '-'}
+REZEPTE (id | Name | Art | kcal | Zeit | Merkmale | Zutaten):
+${recipes.join('\n')}`;
+}
+
+function chatActions(text) {
+  const m = /AKTIONEN:\s*(\[[\s\S]*\])\s*$/.exec(text);
+  let acts = [];
+  if (m) { try { acts = JSON.parse(m[1]); } catch { acts = []; } }
+  const clean = (m ? text.slice(0, m.index) : text).trim();
+  acts = (Array.isArray(acts) ? acts : []).filter((a) => (a.typ === 'rezept' || a.typ === 'einplanen') ? L.recipeById(a.id) : a.typ === 'einkauf' ? !!L.findProduct(a.name) || !!a.name : false).slice(0, 3);
+  return { text: clean, acts };
+}
+const mdLite = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
+
+function chatSheet() {
+  ui.chat ||= [];
+  const draw = (sh) => {
+    const box = sh.querySelector('[data-msgs]');
+    box.innerHTML = (ui.chat.length ? '' : `<div class="bubble ai">Hallo! Frag mich alles zu Vorrat, Einkauf, Wochenplan und Rezepten. Zum Beispiel:</div>
+      <div class="chat-sug">${['Wo ist Hummus?', 'Was koche ich heute?', 'Was muss diese Woche weg?', 'Wie viel kostet der Einkauf?'].map((q) => `<button class="chip" data-ask="${esc(q)}">${esc(q)}</button>`).join('')}</div>`)
+      + ui.chat.map((m, i) => m.role === 'user' ? `<div class="bubble me">${esc(m.content)}</div>`
+        : `<div class="bubble ai">${mdLite(m.shown)}${m.acts?.length ? `<div class="chat-acts">${m.acts.map((a, k) => { const r = L.recipeById(a.id);
+          const label = a.typ === 'rezept' ? `${r.emoji} ${r.name}` : a.typ === 'einplanen' ? `📅 ${r.name} ${a.datum ? `am ${dayName(a.datum)}` : ''} ${a.slot || ''}` : `🛒 ${a.name} auf die Liste`;
+          return `<button class="btn small secondary" data-act-i="${i}|${k}" ${a.done ? 'disabled' : ''}>${esc(a.done || label)}</button>`; }).join('')}</div>` : ''}</div>`).join('')
+      + (ui.chatBusy ? '<div class="bubble ai"><span class="spinner"></span></div>' : '');
+    sh.scrollTop = sh.scrollHeight;
+    box.querySelectorAll('[data-ask]').forEach((b) => (b.onclick = () => send(sh, b.dataset.ask)));
+    box.querySelectorAll('[data-act-i]').forEach((b) => (b.onclick = () => {
+      const [i, k] = b.dataset.actI.split('|').map(Number); const a = ui.chat[i].acts[k];
+      if (a.typ === 'rezept') { closeSheet(true); push('rezept', a.id); }
+      if (a.typ === 'einplanen') {
+        const date = /^\d{4}-\d{2}-\d{2}$/.test(a.datum || '') ? a.datum : today(); const slot = a.slot === 'Mittag' ? 'Mittag' : 'Abend';
+        commit((st) => { st.plan = st.plan.filter((e) => !(e.date === date && e.slot === slot)); st.plan.push({ id: L.uid(), date, slot, recipeId: a.id, servings: S.family.servings, cooked: false, ...stamp() }); });
+        a.done = '✓ eingeplant'; b.disabled = true; b.textContent = a.done; toast(`${L.recipeById(a.id).name}: ${dayName(date)} ${slot}`);
+      }
+      if (a.typ === 'einkauf') {
+        const p = L.findProduct(a.name); const name = p ? L.canonicalName(a.name) : a.name;
+        commit((st) => { st.shopping = L.mergeShopping(st.shopping, [{ name, qty: p ? (Number(a.menge) > 10 ? Number(a.menge) : p.pack * (Number(a.menge) || 1)) : 1, unit: p?.unit }], 'sum'); });
+        a.done = '✓ auf der Liste'; b.disabled = true; b.textContent = a.done;
+      }
+    }));
+  };
+  const send = async (sh, q) => {
+    q = String(q || '').trim(); if (!q || ui.chatBusy) return;
+    if (!chatReady()) return errorSheet('Kein KI-Zugang', 'Für den Chat braucht ihr einen Claude-Schlüssel (Einstellungen > KI) oder die Freigabe durch den Admin.');
+    ui.chat.push({ role: 'user', content: q }); ui.chatBusy = true; draw(sh);
+    try {
+      const msgs = ui.chat.slice(-12).map((m) => ({ role: m.role, content: m.content }));
+      const raw = await chatClaude(S.settings.ai, chatSystem(chatContext()), msgs);
+      const { text, acts } = chatActions(raw);
+      ui.chat.push({ role: 'assistant', content: raw, shown: text || '…', acts });
+    } catch (e) { ui.chat.push({ role: 'assistant', content: 'Fehler', shown: `⚠️ ${e.message}`, acts: [] }); ui.chat = ui.chat.filter((m, i, a) => !(m.content === 'Fehler' && i < a.length - 1)); }
+    ui.chatBusy = false;
+    if (document.body.contains(sh)) draw(sh);
+  };
+  sheet(`<div class="hdr"><button data-new style="color:var(--blue)">Neu</button><h3>💬 Frag Claude</h3><button data-close style="color:var(--blue);font-weight:600">Fertig</button></div>
+    <div data-msgs class="chat"></div>
+    <form class="chat-in" data-chatform><input data-q placeholder="Frage stellen …" autocomplete="off" enterkeyhint="send"><button class="btn small" type="submit">Senden</button></form>`, (sh) => {
+    sh.classList.add('chat-sheet');
+    draw(sh);
+    sh.querySelector('[data-new]').onclick = () => { ui.chat = []; draw(sh); };
+    sh.querySelector('[data-chatform]').onsubmit = (e) => { e.preventDefault(); const i = sh.querySelector('[data-q]'); const q = i.value; i.value = ''; send(sh, q); };
   });
 }
 
@@ -546,7 +628,7 @@ VIEWS.einkauf = () => {
     <button data-shopview="laden">Nach Laden</button><button data-shopview="liste">Liste</button></div>`;
   const row = (it, price, offer) => `<div class="row ${it.checked ? 'done' : ''}"><button class="check ${it.checked ? 'on' : ''}" data-check="${it.id}" aria-label="abhaken"></button>
     <button class="main" data-edit-shop="${it.id}" style="text-align:left"><div class="t">${esc(it.name)}</div><div class="s">${L.productOf(it.name) ? `${L.packsFor(it.name, it.qty)}× ${L.fmtQty(L.productOf(it.name).pack, L.productOf(it.name).unit)} · für ${L.fmtQty(it.qty, it.unit)}` : L.fmtQty(it.qty, it.unit)}</div>${forRow(it)}</button>${links(it)}
-    ${price != null ? `<span class="val" style="text-align:right">${eur(price)}${offer ? `<br><span class="badge green" style="font-size:11px">🏷️ ${offerWhen(offer)}</span>` : ''}</span>` : ''}</div>`;
+    ${price != null ? `<span class="val" style="text-align:right">${eur(price)}${it.store && S.settings.priceOverrides[it.name]?.[it.store] != null && !offer ? '<br><span style="font-size:11px;color:var(--tint-dark)">✓ bestätigt</span>' : ''}${offer ? `<br><span class="badge green" style="font-size:11px">🏷️ ${offerWhen(offer)}</span>` : ''}</span>` : ''}</div>`;
   const singles = Object.entries(plan.single).sort((a, b) => a[1] - b[1]);
   return `
   <div class="navbar"><span style="display:flex;gap:18px;align-items:center">${SEARCH_BTN}<button class="action" data-push="merkliste">⭐ Merkliste</button></span><button class="action" data-act="add-shop" style="font-size:28px;line-height:1">＋</button></div>
@@ -991,6 +1073,7 @@ function bind(root) {
 }
 
 const ACT = {
+  chat: () => chatSheet(),
   search: () => searchSheet(),
   ahead: () => aheadSheet(),
   'del-custom': (b) => { const id = b.dataset.id; commit((s) => { s.myRecipes = (s.myRecipes || []).filter((r) => r.id !== id); s.plan = s.plan.filter((e) => e.recipeId !== id); }); L.setCustomRecipes(S.myRecipes); pop(); toast('Rezept entfernt'); },
@@ -1557,12 +1640,25 @@ function emptySheet(id) {
 function editShop(id) {
   const it = S.shopping.find((x) => x.id === id);
   const p = L.productOf(it.name);
-  const prices = p ? L.STORE_KEYS.map((s) => [s, L.priceFor(it.name, s, it.qty, S.settings.priceOverrides)]) : [];
+  const ov = S.settings.priceOverrides[it.name] || {};
+  const packs = p ? L.packsFor(it.name, it.qty) : 1;
+  const rows = p ? L.STORE_KEYS.map((s, k) => ({ s, est: p.p[k], own: ov[s], total: L.priceFor(it.name, s, it.qty, S.settings.priceOverrides) })).sort((a, b) => a.total - b.total) : [];
   sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>${esc(it.name)}</h3><button data-save style="color:var(--blue);font-weight:600">Sichern</button></div>
     <div class="group"><div class="row"><div class="main">Menge</div><input data-qty inputmode="decimal" value="${Math.round(it.qty * 10) / 10}"><span class="val">${it.unit}</span></div></div>
-    ${prices.length ? `<div class="caption">Preisvergleich (Schätzung)</div><div class="group plain">${prices.sort((a, b) => a[1] - b[1]).map(([s, v], i) => `<div class="row"><span class="store-logo" style="background:${STORES[s].color};color:${STORES[s].text}">${STORES[s].name.toUpperCase()}</span><div class="main"></div>${i === 0 ? '<span class="badge green">günstigster</span>' : ''}<span class="val">${eur(v)}</span></div>`).join('')}</div>` : ''}
+    ${rows.length ? `<div class="caption">Preis pro ${L.fmtQty(p.pack, p.unit)} · antippen zum Korrigieren</div><div class="group plain">${rows.map((r, i) => `<div class="row"><span class="store-logo" style="background:${STORES[r.s].color};color:${STORES[r.s].text}">${STORES[r.s].name.toUpperCase()}</span><div class="main" style="font-size:13px;color:var(--label2)">${r.own != null ? '✓ von euch bestätigt' : 'Schätzung'}${i === 0 ? ' · <b style="color:var(--tint-dark)">günstigster</b>' : ''}</div><input data-price="${r.s}" inputmode="decimal" value="${r.own != null ? String(r.own).replace('.', ',') : ''}" placeholder="${r.est.toFixed(2).replace('.', ',')}" style="max-width:74px;text-align:right;background:var(--fill);border-radius:8px;padding:6px 8px"><span class="val">€</span></div>`).join('')}</div>
+    <p class="footnote">${packs > 1 ? `Ihr braucht ${packs} Packungen. ` : ''}Euren echten Preis eintragen, die App merkt ihn sich für diesen Laden. Feld leeren = wieder Schätzung.</p>` : ''}
     <div class="btns"><button class="btn danger" data-del>Entfernen</button></div>`, (sh) => {
-    sh.querySelector('[data-save]').onclick = () => { closeSheet(); commit((s) => { s.shopping.find((x) => x.id === id).qty = Number(sh.querySelector('[data-qty]').value.replace(',', '.')) || it.qty; }); };
+    sh.querySelector('[data-save]').onclick = () => {
+      const prices = {};
+      sh.querySelectorAll('[data-price]').forEach((i) => { const v = parseFloat(i.value.replace(',', '.')); prices[i.dataset.price] = v > 0 ? Math.round(v * 100) / 100 : null; });
+      closeSheet();
+      commit((s) => {
+        s.shopping.find((x) => x.id === id).qty = Number(sh.querySelector('[data-qty]').value.replace(',', '.')) || it.qty;
+        if (p) { const o = { ...(s.settings.priceOverrides[it.name] || {}) }; for (const [k, v] of Object.entries(prices)) { if (v == null) delete o[k]; else o[k] = v; }
+          if (Object.keys(o).length) s.settings.priceOverrides[it.name] = o; else delete s.settings.priceOverrides[it.name]; }
+      });
+      if (Object.values(prices).some((v) => v != null)) toast('Preis gemerkt ✓');
+    };
     sh.querySelector('[data-del]').onclick = () => { closeSheet(); commit((s) => { s.shopping = s.shopping.filter((x) => x.id !== id); }); };
   });
 }

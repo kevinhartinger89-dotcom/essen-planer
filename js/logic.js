@@ -490,7 +490,7 @@ export function cheapestPlan(list, { favorite = 'penny', overrides = {}, enabled
     const cands = prices.filter(([, v]) => Math.abs(v - min) < 0.005).map(([s]) => s);
     const store = cands.includes(favorite) ? favorite : cands[0];
     const offer = offers ? activeOffer(it.name, store, offers, day) : null;
-    byStore[store].items.push({ ...it, price: min, packs: packsFor(it.name, it.qty), offer });
+    byStore[store].items.push({ ...it, store, price: min, packs: packsFor(it.name, it.qty), offer });
     byStore[store].total += min;
     if (offer) { byStore[store].offers++; offerCount++; }
     total += min;

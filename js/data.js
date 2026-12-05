@@ -43,7 +43,7 @@ export const CATALOG = [
   { name: 'Paprika', variants: ['Spitzpaprika'], cat: 'Obst & Gemüse', unit: 'Stk', pack: 3, p: [2.49, 1.99, 1.99], emoji: '🫑', kcal100: 0, alias: ['paprikaschote', 'paprikaschoten', 'spitzpaprika'] },
   { name: 'Champignons', variants: ['Braune Champignons'], cat: 'Obst & Gemüse', unit: 'g', pack: 400, p: [1.99, 1.69, 1.69], emoji: '🍄', kcal100: 22, alias: ['pilze', 'champignon'] },
   { name: 'Brokkoli', cat: 'Obst & Gemüse', unit: 'g', pack: 500, p: [1.79, 1.49, 1.49], emoji: '🥦', kcal100: 35 },
-  { name: 'Gurke', cat: 'Obst & Gemüse', unit: 'Stk', pack: 1, p: [0.79, 0.59, 0.59], emoji: '🥒', kcal100: 0, alias: ['salatgurke', 'schlangengurke', 'gurken', 'minigurke'] },
+  { name: 'Gurke', cat: 'Obst & Gemüse', unit: 'Stk', pack: 1, p: [0.79, 0.66, 0.66], emoji: '🥒', kcal100: 0, alias: ['salatgurke', 'schlangengurke', 'gurken', 'minigurke'] },
   { name: 'Blattsalat', variants: ['Feldsalat', 'Rucola', 'Eisbergsalat', 'Romanasalat', 'Kopfsalat', 'Lollo Rosso'], cat: 'Obst & Gemüse', unit: 'g', pack: 150, p: [1.29, 0.99, 0.99], emoji: '🥬', kcal100: 15, alias: ['salat', 'salat mix', 'eisbergsalat', 'romanasalat', 'kopfsalat', 'feldsalat', 'rucola', 'salatherzen', 'pflücksalat'] },
   { name: 'Tomaten', variants: ['Cherrytomaten', 'Rispentomaten', 'Strauchtomaten'], cat: 'Obst & Gemüse', unit: 'g', pack: 500, p: [1.99, 1.49, 1.49], emoji: '🍅', kcal100: 18, alias: ['tomate', 'cherrytomaten', 'rispentomaten', 'cocktailtomaten', 'strauchtomaten'] },
   { name: 'Bananen', cat: 'Obst & Gemüse', unit: 'g', pack: 1000, p: [1.99, 1.49, 1.49], emoji: '🍌', kcal100: 90, alias: ['banane'] },
