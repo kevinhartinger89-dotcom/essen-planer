@@ -2,7 +2,7 @@ import { CATALOG, RECIPES, STORES, COACH_TIPS, KID_TIPS, SEASON_LIST } from './d
 import * as CH from './charts.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v22';
+export const APP_VERSION = 'v23';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -197,12 +197,15 @@ function freshItems() {
 }
 
 function aheadCard() {
-  const fr = freshItems().slice(0, 4);
+  const fr = freshItems();
   if (!fr.length) return '';
-  const { meals } = L.nextMeals({ pantry: S.pantry, plan: S.plan, servings: S.family.servings, focus: fr.map(({ i }) => i.name), recent: recentIds(), avoid: S.avoid || [] });
+  const { meals } = L.nextMeals({ pantry: S.pantry, plan: S.plan, servings: S.family.servings, focus: fr.slice(0, 4).map(({ i }) => i.name), recent: recentIds(), avoid: S.avoid || [] });
   if (!meals.length) return '';
-  const txt = fr.map(({ i, f }) => `${esc(i.name)}${f.left != null && f.left <= 2 ? ` (${f.left <= 0 ? 'heute verbrauchen' : `noch ${f.left} ${f.left === 1 ? 'Tag' : 'Tage'}`})` : ' (neu)'}`).join(', ');
-  return `<button class="card mt" data-act="ahead" style="display:flex;gap:12px;align-items:center;width:100%;text-align:left"><div style="font-size:30px">🧭</div><div style="flex:1;min-width:0"><b>4 Schritte voraus</b><div class="footnote" style="margin:2px 0 0">${txt}. Ich habe ${meals.length} passende Mahlzeiten vorbereitet.</div></div><span class="row chev" style="padding:0;background:none"></span></button>`;
+  const soon = fr.filter(({ f }) => f.left != null && f.left <= 2).map(({ i }) => i.name);
+  const neu = fr.filter(({ f }) => f.isNew).map(({ i }) => i.name).filter((n) => !soon.includes(n));
+  const list = (a) => a.slice(0, 3).map(esc).join(', ') + (a.length > 3 ? ` +${a.length - 3}` : '');
+  const sub = [soon.length ? `Bald verbrauchen: ${list(soon)}` : '', neu.length ? `Neu: ${list(neu)}` : ''].filter(Boolean).join(' · ');
+  return `<button class="card mt ahead" data-act="ahead"><span class="ahead-ic">🧭</span><span class="ahead-tx"><b>${meals.length} Mahlzeiten vorbereitet</b><small>${sub}</small></span><span class="ahead-go">›</span></button>`;
 }
 
 function aheadSheet(focus = freshItems().map(({ i }) => i.name)) {

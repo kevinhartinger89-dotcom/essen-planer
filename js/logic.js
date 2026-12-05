@@ -249,12 +249,12 @@ export const SHELF = {
   Milch: 5, Naturjoghurt: 7, Magerquark: 7, Feta: 7, Spätzle: 10, 'Gemüse-Maultaschen': 10, Schupfnudeln: 10, Tofu: 7, Hummus: 5, Falafel: 5, Eier: 14,
 };
 const DAY = 864e5;
-/** Für jeden Vorratsartikel: neu (in den letzten 3 Tagen dazugekommen) und Tage bis er verdirbt. */
+/** Für jeden Vorratsartikel: neu (in den letzten 24 Stunden dazugekommen) und Tage bis er verdirbt. */
 export function freshness(item, now = Date.now()) {
   const since = item.touched || item.added || 0;
   const shelf = SHELF[kindOf(item.name)];
   const left = shelf && item.added ? Math.round(shelf - (now - item.added) / DAY) : null;
-  return { isNew: !!since && now - since < 3 * DAY, left };
+  return { isNew: !!since && now - since < DAY, left };
 }
 /** Bonus für ein Rezept: nutzt es Neues oder bald Verderbliches? Liefert auch, welche Artikel. */
 export function freshBoost(r, pantry, now = Date.now()) {
