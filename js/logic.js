@@ -685,13 +685,41 @@ export const catalogForPrompt = () => CATALOG.map((p) => `${p.name} (${p.unit ==
 
 // ---------- Einkauf abschließen / Kassenzettel ----------
 /** Kassenzettel-Zeilen in Vorratsartikel umwandeln. Liefert auch den Stückpreis je Packung für "bestätigte Preise". */
+/** Packungsgröße in g/ml aus "150g", "1,5 l", "0,5kg" … */
+export function packSize(...texts) {
+  for (const t of texts) {
+    if (typeof t === 'number' && t > 0) return t;
+    const m = /(\d+(?:[.,]\d+)?)\s*(kg|g|ml|l)\b/i.exec(String(t || ''));
+    if (m) { const v = Number(m[1].replace(',', '.')); const u = m[2].toLowerCase(); return u === 'kg' || u === 'l' ? v * 1000 : v; }
+  }
+  return null;
+}
+
+const EMOJI_WORDS = [[/schmand|sahne|cr[eè]me|quark|joghurt|milch|kefir|skyr/, '🥛'], [/pizza/, '🍕'], [/apfel|äpfel|apfelmark/, '🍎'], [/locken|chips|flips|cracker|salzstangen|brezel/, '🥨'],
+  [/bier|desperados|radler|pils/, '🍺'], [/wein|sekt|prosecco/, '🍷'], [/saft|limo|cola|wasser|schorle/, '🧃'], [/schoko|keks|riegel|gummi|bonbon|süß/, '🍫'], [/\beis\b|eiscreme/, '🍨'],
+  [/brot|brötchen|toast|baguette/, '🍞'], [/käse/, '🧀'], [/wurst|schinken|salami/, '🥓'], [/hähnchen|pute|huhn|chicken/, '🍗'], [/fisch|lachs|thunfisch/, '🐟'], [/\bei(er)?\b/, '🥚'],
+  [/kaffee/, '☕'], [/tee\b/, '🍵'], [/nudel|pasta|spaghetti/, '🍝'], [/reis\b/, '🍚'], [/kartoffel|pommes/, '🥔'], [/tomate/, '🍅'], [/banane/, '🍌'], [/salat/, '🥬'], [/tuch|papier|spül|seife|shampoo|waschmittel/, '🧴']];
+/** Symbol für einen Artikel: Katalog, sonst nach Stichwort, sonst Einkaufswagen. */
+export function emojiFor(name) {
+  const p = productOf(name); if (p?.emoji) return p.emoji;
+  const n = String(name || '').toLowerCase();
+  for (const [re, e] of EMOJI_WORDS) if (re.test(n)) return e;
+  return '🛒';
+}
+
 export function receiptItems(json) {
   const store = STORE_KEYS.includes(json?.laden) ? json.laden : null;
   const items = (json?.artikel || []).map((a) => {
     const raw = String(a.name || a.bon || '').trim(); if (!raw) return null;
-    const p = findProduct(raw);
-    const name = p ? canonicalName(raw) : raw.charAt(0).toUpperCase() + raw.slice(1);
+    let p = findProduct(raw);
     const n = Number(a.menge) || 1, u = String(a.einheit || '').toLowerCase();
+    // Eigenes Produkt statt Grundzutat: Claude sagt "basis": false (z. B. Joghurt mit der Ecke),
+    // oder die Bechergröße auf dem Bon passt nicht zum Katalogartikel (150 g statt 500 g).
+    const exact = p && keysOf(p).includes(norm(raw));
+    const size = packSize(a.packung, a.bon, raw);
+    if (p && !exact && a.basis === false) p = null;
+    if (p && size && p.unit !== 'Stk' && (size / p.pack < 0.6 || size / p.pack > 1.7)) p = null;
+    const name = p ? canonicalName(raw) : raw.charAt(0).toUpperCase() + raw.slice(1);
     let qty, packs;
     if (p && p.unit !== 'Stk' && (u === 'g' || u === 'ml') && n > 20) { qty = n; packs = qty / p.pack; }
     else if (p) { packs = n; qty = n * p.pack; }

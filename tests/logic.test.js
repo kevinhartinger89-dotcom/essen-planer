@@ -204,3 +204,15 @@ test('Sorten behalten ihren Namen, zählen aber für Rezepte; Neues kommt zuerst
   assert.ok(meals.filter((m) => m.uses.length).length <= 2, 'eine Packung reicht nicht für 4 Salat-Mahlzeiten');
   assert.equal(new Set(meals.map((m) => m.recipe.id)).size, 4);
 });
+
+test('Bon: Joghurt mit der Ecke wird kein Naturjoghurt, Symbole passen', () => {
+  const r = L.receiptItems({ laden: 'penny', artikel: [
+    { bon: 'Müller Ecke 150g', name: 'Joghurt mit der Ecke', menge: 4, einheit: 'Stk', preis_gesamt: 1.32, packung: '150 g', basis: false },
+    { bon: 'JOG.M.D.ECKE', name: 'Joghurt', menge: 2, einheit: 'Stk', preis_gesamt: 0.66, packung: '150 g' },
+    { bon: 'NATURJOGHURT3,5%', name: 'Naturjoghurt', menge: 1, einheit: 'Stk', preis_gesamt: 0.89, packung: '500 g', basis: true }] });
+  assert.equal(r.items[0].name, 'Joghurt mit der Ecke'); assert.equal(r.items[0].qty, 4); assert.equal(r.items[0].unit, 'Stk');
+  assert.equal(r.items[1].unit, 'Stk'); assert.equal(r.items[1].qty, 2);
+  assert.equal(r.items[2].unit, 'g'); assert.equal(r.items[2].qty, 500);
+  assert.equal(L.emojiFor('Desperados Bier'), '🍺'); assert.equal(L.emojiFor('Wagner Pizza'), '🍕'); assert.equal(L.emojiFor('Schmand 24%'), '🥛');
+  assert.equal(L.emojiFor('Erdnusslocken'), '🥨'); assert.equal(L.emojiFor('Apfelmark'), '🍎'); assert.equal(L.emojiFor('Basmatireis'), '🍚');
+});

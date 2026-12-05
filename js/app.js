@@ -2,7 +2,7 @@ import { CATALOG, RECIPES, STORES, COACH_TIPS, KID_TIPS, SEASON_LIST } from './d
 import * as CH from './charts.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v32';
+export const APP_VERSION = 'v33';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -214,7 +214,7 @@ function searchSheet() {
     if (!r) { box.innerHTML = `<p class="footnote center" style="margin-top:16px">Zum Beispiel: Suppe, Nudeln, vegan, schnell, Maultaschen, Feldsalat …</p>`; return; }
     const sec = (title, rows) => (rows.length ? `<div class="caption">${title}</div><div class="group">${rows.join('')}</div>` : '');
     const html = sec(`Rezepte (${r.recipes.length})`, r.recipes.slice(0, 30).map((x) => `<button class="row" data-s-recipe="${x.id}" style="width:100%;text-align:left"><div class="em" style="position:relative;overflow:hidden;width:44px;height:44px;border-radius:10px;display:grid;place-items:center;font-size:22px;flex:none;background:linear-gradient(135deg,${grad(x.id).join(',')})">${x.emoji}<img data-rimg="${x.id}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0"></div><div class="main"><div class="t">${esc(x.name)}</div><div class="s">${x.meal} · ${x.kcal} kcal · ${x.time} Min${x.kid ? ' · ⭐' : ''}</div></div></button>`))
-      + sec('Im Vorrat', r.pantry.map((i) => `<button class="row" data-s-tab="vorrat" style="width:100%;text-align:left"><div class="main"><div class="t">${L.productOf(i.name)?.emoji || '🥫'} ${esc(i.name)}</div></div><span class="val">${L.fmtQty(i.qty, i.unit)}</span></button>`))
+      + sec('Im Vorrat', r.pantry.map((i) => `<button class="row" data-s-tab="vorrat" style="width:100%;text-align:left"><div class="main"><div class="t">${L.emojiFor(i.name)} ${esc(i.name)}</div></div><span class="val">${L.fmtQty(i.qty, i.unit)}</span></button>`))
       + sec('Auf der Einkaufsliste', r.shopping.map((i) => `<button class="row" data-s-tab="einkauf" style="width:100%;text-align:left"><div class="main"><div class="t">🛒 ${esc(i.name)}</div></div><span class="val">${L.fmtQty(i.qty, i.unit)}</span></button>`))
       + sec('Merkliste', r.watch.map((w) => `<button class="row" data-s-push="merkliste" style="width:100%;text-align:left"><div class="main"><div class="t">⭐ ${esc(w.name)}</div></div></button>`));
     box.innerHTML = html || `<p class="footnote center" style="margin-top:16px">Nichts gefunden für „${esc(q)}“.</p>`;
@@ -339,7 +339,7 @@ function finishSheet(items, { store = null, title = 'Einkauf abschließen', date
   const st = items.map((x) => ({ ...x, on: true }));
   const draw = (sh) => {
     sh.querySelector('[data-list]').innerHTML = st.map((it, i) => `<div class="row"><button class="check ${it.on ? 'on' : ''}" data-tog="${i}"></button>
-      <div class="main"><div class="t">${L.productOf(it.name)?.emoji || '🥫'} ${esc(it.name)}</div><div class="s">${it.bon ? `Bon: ${esc(it.bon)}` : ''}${it.price ? `${it.bon ? ' · ' : ''}${eur(it.price)}` : ''}${it.shopId ? (it.bon ? ' · ' : '') + 'von der Liste' : it.bon ? '' : ''}${!it.known && it.known !== undefined ? ' · neu, ohne Preis' : ''}</div></div>
+      <div class="main"><div class="t">${L.emojiFor(it.name)} ${esc(it.name)}</div><div class="s">${it.bon ? `Bon: ${esc(it.bon)}` : ''}${it.price ? `${it.bon ? ' · ' : ''}${eur(it.price)}` : ''}${it.shopId ? (it.bon ? ' · ' : '') + 'von der Liste' : it.bon ? '' : ''}${!it.known && it.known !== undefined ? ' · neu, ohne Preis' : ''}</div></div>
       <input inputmode="decimal" data-q="${i}" value="${Math.round(it.qty * 10) / 10}" style="max-width:66px"><span class="val">${it.unit}</span></div>`).join('');
     sh.querySelectorAll('[data-tog]').forEach((b) => (b.onclick = () => { st[b.dataset.tog].on = !st[b.dataset.tog].on; draw(sh); }));
     sh.querySelectorAll('[data-q]').forEach((i) => (i.onchange = () => { st[i.dataset.q].qty = Number(i.value.replace(',', '.')) || 0; }));
@@ -661,7 +661,7 @@ VIEWS.vorrat = () => {
     <div class="group">${list.sort((a, b) => a.name.localeCompare(b.name)).map((it) => {
       const p = L.productOf(it.name);
       const low = p && it.qty < p.pack * 0.25;
-      return `<div class="row"><button class="ic" style="background:var(--fill)" data-edit-pantry="${it.id}">${p?.emoji || '🥫'}</button>
+      return `<div class="row"><button class="ic" style="background:var(--fill)" data-edit-pantry="${it.id}">${L.emojiFor(it.name)}</button>
         <button class="main" data-edit-pantry="${it.id}" style="text-align:left"><div class="t">${esc(it.name)}</div>${low ? '<div class="s" style="color:var(--orange)">Fast leer</div>' : ''}</button>
         <div class="stepper"><button data-step="${it.id}|-1" aria-label="weniger">−</button><span>${L.fmtQty(it.qty, it.unit)}</span><button data-step="${it.id}|1" aria-label="mehr">+</button></div></div>`;
     }).join('')}</div>`).join('')}
@@ -1577,7 +1577,7 @@ function diffSheet(items) {
     gone: d.gone.map((x) => ({ ...x, on: false })),
   };
   let all = false, toShop = true;
-  const emo = (n) => L.productOf(n)?.emoji || '🥫';
+  const emo = (n) => L.emojiFor(n);
   const qtyInput = (k, i, it) => `<input inputmode="decimal" data-q="${k}|${i}" value="${Math.round(it.qty * 10) / 10}" style="max-width:70px"><span class="val">${it.unit}</span>`;
   const draw = (sh) => {
     const sec = (title, hint, rows) => (rows ? `<div class="caption">${title}</div>${hint ? `<p class="footnote" style="margin:-2px 0 6px">${hint}</p>` : ''}<div class="group">${rows}</div>` : '');
@@ -1636,7 +1636,7 @@ function resultSheet(items, { supplement = false } = {}) {
   const st = items.map((it) => { const have = L.pantryQty(S.pantry, it.name); return { ...it, have, on: !(supplement && have > 0) }; });
   const fresh = st.filter((x) => x.on).length;
   const draw = (sh) => {
-    sh.querySelector('[data-list]').innerHTML = st.map((it, i) => `<div class="row"><button class="check ${it.on ? 'on' : ''}" data-tog="${i}"></button><div class="main"><div class="t">${L.productOf(it.name)?.emoji || '🥫'} ${esc(it.name)}</div>${supplement && it.have > 0 ? `<div class="s">schon im Vorrat: ${L.fmtQty(it.have, it.unit)}</div>` : oddQty(it) ? '<div class="s" style="color:var(--orange)">Menge bitte prüfen</div>' : it.known ? '' : '<div class="s">neu, ohne Preis</div>'}</div><input inputmode="decimal" data-q="${i}" value="${Math.round(it.qty * 10) / 10}" style="max-width:70px"><span class="val">${it.unit}</span></div>`).join('');
+    sh.querySelector('[data-list]').innerHTML = st.map((it, i) => `<div class="row"><button class="check ${it.on ? 'on' : ''}" data-tog="${i}"></button><div class="main"><div class="t">${L.emojiFor(it.name)} ${esc(it.name)}</div>${supplement && it.have > 0 ? `<div class="s">schon im Vorrat: ${L.fmtQty(it.have, it.unit)}</div>` : oddQty(it) ? '<div class="s" style="color:var(--orange)">Menge bitte prüfen</div>' : it.known ? '' : '<div class="s">neu, ohne Preis</div>'}</div><input inputmode="decimal" data-q="${i}" value="${Math.round(it.qty * 10) / 10}" style="max-width:70px"><span class="val">${it.unit}</span></div>`).join('');
     sh.querySelectorAll('[data-tog]').forEach((b) => (b.onclick = () => { st[b.dataset.tog].on = !st[b.dataset.tog].on; draw(sh); }));
     sh.querySelectorAll('[data-q]').forEach((i) => (i.onchange = () => { st[i.dataset.q].qty = Number(i.value.replace(',', '.')) || 0; }));
   };
@@ -1812,7 +1812,7 @@ function shopSuggestSheet(items, title, dishes = 0, haveCount = 0, tips = {}) {
   sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Später</button><h3>Einkaufsvorschlag</h3><span style="width:60px"></span></div>
     <p class="footnote" style="margin:0 0 6px">${esc(title)}: ${haveCount ? `${haveCount} Zutaten habt ihr schon, ` : ''}${list.length} fehlen.${first ? ` Am günstigsten zuerst zu <b>${STORES[first].name}</b>.` : ''}</p>
     ${plan.order.map((s, i) => `<div class="store-h"><span class="store-logo" style="background:${STORES[s].color};color:${STORES[s].text}">${STORES[s].name.toUpperCase()}</span><span class="footnote" style="margin:0">${i + 1}. Stopp${plan.byStore[s].offers ? ` · ${plan.byStore[s].offers} im Angebot` : ''}</span><span class="sum">${eur(plan.byStore[s].total)}</span></div>
-      <div class="group">${plan.byStore[s].items.map((it) => `<button class="row sug ${skip.has(it.name) ? 'off' : ''}" data-sug="${esc(it.name)}" style="width:100%;text-align:left"><span class="check ${skip.has(it.name) ? '' : 'on'}"></span><div class="ic" style="background:var(--fill)">${L.productOf(it.name)?.emoji || '🥫'}</div><div class="main"><div class="t">${esc(it.name)}</div><div class="s">${L.productOf(it.name) ? `${it.packs}× ${L.fmtQty(L.productOf(it.name).pack, L.productOf(it.name).unit)}` : L.fmtQty(it.qty, it.unit)}${it.offer ? ` · 🏷️ ${offerWhen(it.offer)}` : ''}</div>${tipLine(tips[it.name], it)}</div><span class="val">${eur(it.price)}</span></button>`).join('')}</div>`).join('')}
+      <div class="group">${plan.byStore[s].items.map((it) => `<button class="row sug ${skip.has(it.name) ? 'off' : ''}" data-sug="${esc(it.name)}" style="width:100%;text-align:left"><span class="check ${skip.has(it.name) ? '' : 'on'}"></span><div class="ic" style="background:var(--fill)">${L.emojiFor(it.name)}</div><div class="main"><div class="t">${esc(it.name)}</div><div class="s">${L.productOf(it.name) ? `${it.packs}× ${L.fmtQty(L.productOf(it.name).pack, L.productOf(it.name).unit)}` : L.fmtQty(it.qty, it.unit)}${it.offer ? ` · 🏷️ ${offerWhen(it.offer)}` : ''}</div>${tipLine(tips[it.name], it)}</div><span class="val">${eur(it.price)}</span></button>`).join('')}</div>`).join('')}
     ${plan.unknown.length ? `<div class="caption">Ohne Preis</div><div class="group">${plan.unknown.map((it) => `<div class="row"><div class="main">${esc(it.name)}</div><span class="val">${L.fmtQty(it.qty, it.unit)}</span></div>`).join('')}</div>` : ''}
     ${plan.order.length > 1 ? `<p class="footnote">Alles in einem Laden: ${Object.entries(plan.single).sort((a, b) => a[1] - b[1]).map(([s, v]) => `${STORES[s].name} ${eur(v)}`).join(' · ')}</p>` : ''}
     ${Object.keys(tips).length ? '<p class="footnote">Tippe auf eine Zutat, um sie wegzulassen oder doch zu kaufen.</p>' : ''}

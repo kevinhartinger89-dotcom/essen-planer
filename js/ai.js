@@ -339,8 +339,8 @@ export async function chatClaude({ provider, key }, system, messages, { model = 
 // ---------- Kassenzettel lesen ----------
 export const RECEIPT_PROMPT = `Das ist ein Kassenzettel aus einem deutschen Supermarkt. Lies alle gekauften Artikel.
 Antworte nur mit JSON:
-{"laden":"penny|edeka|netto|anderer","datum":"JJJJ-MM-TT","artikel":[{"bon":"Text wie auf dem Bon","name":"verständlicher deutscher Produktname, z. B. Gurke, Spätzle, Hummus, Champignons braun","menge":1,"einheit":"Stk|g|ml","preis_gesamt":0.66,"preis_stueck":0.66}]}
-Regeln: Pfand, Tüten und Rabattzeilen weglassen (Rabatt vom Artikelpreis abziehen). "2 x 0,66" heißt menge 2. Bei Gewichtsware (z. B. 0,512 kg) menge in g. Nichts erfinden; Unleserliches weglassen.`;
+{"laden":"penny|edeka|netto|anderer","datum":"JJJJ-MM-TT","artikel":[{"bon":"Text wie auf dem Bon","name":"verständlicher deutscher Produktname, z. B. Gurke, Spätzle, Hummus, Champignons braun","menge":1,"einheit":"Stk|g|ml","preis_gesamt":0.66,"preis_stueck":0.66,"packung":"150 g","basis":true}]}
+Regeln: Pfand, Tüten und Rabattzeilen weglassen (Rabatt vom Artikelpreis abziehen). "2 x 0,66" heißt menge 2. Bei Gewichtsware (z. B. 0,512 kg) menge in g. "packung" = Größe einer Packung laut Bon, falls erkennbar (z. B. "150 g", "1 l"), sonst leer. "basis": true nur bei einer schlichten Grundzutat (Naturjoghurt, Gurke, Mehl, Hähnchenbrust); false bei einem bestimmten Fertig- oder Markenprodukt (z. B. Fruchtjoghurt "Joghurt mit der Ecke", Tiefkühlpizza, Snacks, Getränke) – dann "name" genau benennen, z. B. "Joghurt mit der Ecke", nicht nur "Joghurt". Gleiche Bonzeilen zusammenfassen und menge = Anzahl Packungen. Nichts erfinden; Unleserliches weglassen.`;
 
 export async function readReceipt(blob, { provider, key }) {
   if (key ? provider !== 'claude' : !proxy) throw new Error('Den Kassenzettel liest Claude. Dafür braucht ihr einen Claude-Schlüssel (Einstellungen > KI) oder die Freigabe.');
