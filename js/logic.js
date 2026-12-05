@@ -682,3 +682,23 @@ export function parseCustomRecipes(json, now = Date.now()) {
 
 /** Katalog als Liste für den Auftrag an Claude ("Hähnchenbrust (g)"). */
 export const catalogForPrompt = () => CATALOG.map((p) => `${p.name} (${p.unit === 'Stk' ? 'Stück' : p.unit})`).join(', ');
+
+// ---------- Einkauf abschließen / Kassenzettel ----------
+/** Kassenzettel-Zeilen in Vorratsartikel umwandeln. Liefert auch den Stückpreis je Packung für "bestätigte Preise". */
+export function receiptItems(json) {
+  const store = STORE_KEYS.includes(json?.laden) ? json.laden : null;
+  const items = (json?.artikel || []).map((a) => {
+    const raw = String(a.name || a.bon || '').trim(); if (!raw) return null;
+    const p = findProduct(raw);
+    const name = p ? canonicalName(raw) : raw.charAt(0).toUpperCase() + raw.slice(1);
+    const n = Number(a.menge) || 1, u = String(a.einheit || '').toLowerCase();
+    let qty, packs;
+    if (p && p.unit !== 'Stk' && (u === 'g' || u === 'ml') && n > 20) { qty = n; packs = qty / p.pack; }
+    else if (p) { packs = n; qty = n * p.pack; }
+    else { qty = n; packs = n; }
+    const total = Number(a.preis_gesamt) || (Number(a.preis_stueck) || 0) * n;
+    const perPack = p && total > 0 && packs > 0 ? Math.round((total / Math.max(1, Math.round(packs))) * 100) / 100 : null;
+    return { name, qty: Math.round(qty * 100) / 100, unit: p ? p.unit : (u === 'g' || u === 'ml' ? u : 'Stk'), price: total || null, perPack, known: !!p, bon: a.bon || '' };
+  }).filter(Boolean);
+  return { store, date: json?.datum || null, items };
+}

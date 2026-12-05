@@ -2,11 +2,11 @@ import { CATALOG, RECIPES, STORES, COACH_TIPS, KID_TIPS, SEASON_LIST } from './d
 import * as CH from './charts.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v30';
+export const APP_VERSION = 'v31';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
-import { askClaude, customRecipePrompt, chatSystem, chatClaude } from './ai.js';
+import { askClaude, customRecipePrompt, chatSystem, chatClaude, readReceipt } from './ai.js';
 import { PROVIDERS, inventoryPrompt, recipePrompt, analyzePhotos, testConnection, resolveModel, webResearch, extractJson, offersPrompt, watchPrompt } from './ai.js';
 import * as C from './cloud.js';
 const { cloud, cloudEnabled } = C;
@@ -313,6 +313,54 @@ function chatSheet() {
     sh.querySelector('[data-new]').onclick = () => { ui.chat = []; draw(sh); };
     sh.querySelector('[data-chatform]').onsubmit = (e) => { e.preventDefault(); const i = sh.querySelector('[data-q]'); const q = i.value; i.value = ''; send(sh, q); };
   });
+}
+
+// ---------------- Einkauf abschließen / Kassenzettel ----------------
+/** Vorschau: jeder Artikel einzeln an/aus, Menge anpassbar. Erst "Buchen" ändert Vorrat, Liste und (beim Bon) die bestätigten Preise. */
+function finishSheet(items, { store = null, title = 'Einkauf abschließen' } = {}) {
+  const st = items.map((x) => ({ ...x, on: true }));
+  const draw = (sh) => {
+    sh.querySelector('[data-list]').innerHTML = st.map((it, i) => `<div class="row"><button class="check ${it.on ? 'on' : ''}" data-tog="${i}"></button>
+      <div class="main"><div class="t">${L.productOf(it.name)?.emoji || '🥫'} ${esc(it.name)}</div><div class="s">${it.bon ? `Bon: ${esc(it.bon)}` : ''}${it.price ? `${it.bon ? ' · ' : ''}${eur(it.price)}` : ''}${it.shopId ? (it.bon ? ' · ' : '') + 'von der Liste' : it.bon ? '' : ''}${!it.known && it.known !== undefined ? ' · neu, ohne Preis' : ''}</div></div>
+      <input inputmode="decimal" data-q="${i}" value="${Math.round(it.qty * 10) / 10}" style="max-width:66px"><span class="val">${it.unit}</span></div>`).join('');
+    sh.querySelectorAll('[data-tog]').forEach((b) => (b.onclick = () => { st[b.dataset.tog].on = !st[b.dataset.tog].on; draw(sh); }));
+    sh.querySelectorAll('[data-q]').forEach((i) => (i.onchange = () => { st[i.dataset.q].qty = Number(i.value.replace(',', '.')) || 0; }));
+    sh.querySelector('[data-book]').textContent = `${st.filter((x) => x.on).length} Artikel in den Vorrat`;
+  };
+  const sum = items.reduce((a, x) => a + (x.price || 0), 0);
+  sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>${title}</h3><span style="width:70px"></span></div>
+    ${store || sum ? `<p class="footnote" style="margin:0 0 8px">${store ? `${STORES[store].name}` : ''}${sum ? `${store ? ' · ' : ''}Summe ${eur(sum)}` : ''}${store ? ' · Preise werden als „von euch bestätigt“ gespeichert' : ''}</p>` : ''}
+    <div class="group" data-list></div>
+    <p class="footnote">Antippen nimmt einen Artikel raus. Mengen sind änderbar. Was gebucht wird, verschwindet von der Einkaufsliste.</p>
+    <div class="btns"><button class="btn" data-book></button></div>`, (sh) => {
+    draw(sh);
+    sh.querySelector('[data-book]').onclick = () => {
+      const chosen = st.filter((x) => x.on && x.qty > 0);
+      if (!chosen.length) return toast('Nichts ausgewählt');
+      closeSheet(true);
+      const kinds = new Set(chosen.map((x) => L.kindOf(x.name)));
+      const ids = new Set(chosen.map((x) => x.shopId).filter(Boolean));
+      commit((s) => {
+        s.pantry = L.addToPantry(s.pantry, chosen.map(({ name, qty, unit }) => ({ name, qty, unit })));
+        // Von der Liste: genau diese Einträge; vom Bon: passende Artikel (auch Sorten, z. B. Feldsalat für Blattsalat)
+        s.shopping = s.shopping.filter((i) => !(ids.has(i.id) || (!ids.size && kinds.has(L.kindOf(i.name)))));
+        if (store) for (const x of chosen) if (x.perPack && L.productOf(x.name)) s.settings.priceOverrides[x.name] = { ...(s.settings.priceOverrides[x.name] || {}), [store]: x.perPack };
+      });
+      toast(`${chosen.length} Artikel im Vorrat ✓`);
+      afterAdd(chosen.map((x) => x.name));
+    };
+  });
+}
+
+async function receiptFlow(file) {
+  if (!chatReady()) return errorSheet('Kein KI-Zugang', 'Den Kassenzettel liest Claude. Dafür braucht ihr einen Claude-Schlüssel (Einstellungen > KI) oder die Freigabe durch den Admin.');
+  toast('🧾 Claude liest den Kassenzettel …');
+  try {
+    const j = await readReceipt(file, S.settings.ai);
+    const r = L.receiptItems(j);
+    if (!r.items.length) throw new Error('Auf dem Foto wurden keine Artikel erkannt. Bitte den Bon gerade und ganz aufs Bild nehmen.');
+    finishSheet(r.items, { store: r.store, title: `🧾 ${r.items.length} Artikel erkannt` });
+  } catch (e) { errorSheet('Kassenzettel nicht gelesen', e.message); }
 }
 
 // ---------------- 4 Schritte voraus ----------------
@@ -649,7 +697,9 @@ VIEWS.einkauf = () => {
     <p class="footnote">🏷️ = Angebot, das Claude im Netz gefunden hat, mit Quelle (tippen zeigt sie). Alle anderen Preise sind Schätzungen aus typischen Prospekt- und Regalpreisen, keine Live-Preise. Eigene Preise unter Einstellungen > Preise.</p>` : ''}
   ` : `${L.aisleGroups(open).map(([cat, items]) => `<div class="caption">${esc(cat)}</div><div class="group">${items.map((it) => row(it, null)).join('')}</div>`).join('')}`}
   ${done.length ? `<div class="caption">Erledigt</div><div class="group">${done.map((it) => row(it, null)).join('')}</div>
-    <div class="btns two"><button class="btn" data-act="shop-to-pantry">In Vorrat übernehmen</button><button class="btn secondary" data-act="clear-done">Löschen</button></div>` : ''}`;
+    <p class="footnote">Abgehakt = im Wagen. In den Vorrat kommt es erst beim Abschließen.</p>` : ''}
+  ${S.shopping.length ? `<div class="btns two"><button class="btn" data-act="finish-shop">✅ Einkauf abschließen</button><label class="btn secondary" style="display:flex;align-items:center;justify-content:center;gap:6px">🧾 Kassenzettel<input type="file" accept="image/*" data-receipt hidden></label></div>
+    <p class="footnote center">Kassenzettel: Claude liest Artikel und echte Preise, du bestätigst vor dem Buchen.</p>` : ''}`;
 };
 
 /** Preisplan der Einkaufsliste inkl. gefundener Angebote. */
@@ -1041,6 +1091,7 @@ function bind(root) {
   })));
   root.querySelectorAll('[data-shopview]').forEach((b) => (b.onclick = () => { ui.shopView = b.dataset.shopview; render(); }));
   root.querySelectorAll('[data-shopfor]').forEach((b) => (b.onclick = () => { ui.shopFor = b.dataset.shopfor || null; render(); }));
+  root.querySelectorAll('[data-receipt]').forEach((i) => (i.onchange = () => { const f = i.files?.[0]; i.value = ''; if (f) receiptFlow(f); }));
   root.querySelectorAll('[data-check]').forEach((b) => (b.onclick = () => commit((s) => { const it = s.shopping.find((x) => x.id === b.dataset.check); it.checked = !it.checked; })));
   root.querySelectorAll('[data-edit-shop]').forEach((b) => (b.onclick = () => editShop(b.dataset.editShop)));
   root.querySelectorAll('[data-edit-pantry]').forEach((b) => (b.onclick = () => editPantry(b.dataset.editPantry)));
@@ -1073,6 +1124,7 @@ function bind(root) {
 }
 
 const ACT = {
+  'finish-shop': () => { const done = S.shopping.filter((i) => i.checked); if (!done.length) return toast('Noch nichts abgehakt. Hake ab, was im Wagen ist, oder nimm den Kassenzettel.'); finishSheet(done.map((i) => { const p = L.productOf(i.name); return { name: i.name, qty: p ? L.packsFor(i.name, i.qty) * p.pack : i.qty, unit: i.unit, shopId: i.id }; }), {}); },
   chat: () => chatSheet(),
   search: () => searchSheet(),
   ahead: () => aheadSheet(),

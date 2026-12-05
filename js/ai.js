@@ -335,3 +335,23 @@ export async function chatClaude({ provider, key }, system, messages, { model = 
   if (j.stop_reason === 'refusal') throw new Error('Claude möchte darauf nicht antworten.');
   return (j.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
 }
+
+// ---------- Kassenzettel lesen ----------
+export const RECEIPT_PROMPT = `Das ist ein Kassenzettel aus einem deutschen Supermarkt. Lies alle gekauften Artikel.
+Antworte nur mit JSON:
+{"laden":"penny|edeka|netto|anderer","datum":"JJJJ-MM-TT","artikel":[{"bon":"Text wie auf dem Bon","name":"verständlicher deutscher Produktname, z. B. Gurke, Spätzle, Hummus, Champignons braun","menge":1,"einheit":"Stk|g|ml","preis_gesamt":0.66,"preis_stueck":0.66}]}
+Regeln: Pfand, Tüten und Rabattzeilen weglassen (Rabatt vom Artikelpreis abziehen). "2 x 0,66" heißt menge 2. Bei Gewichtsware (z. B. 0,512 kg) menge in g. Nichts erfinden; Unleserliches weglassen.`;
+
+export async function readReceipt(blob, { provider, key }) {
+  if (key ? provider !== 'claude' : !proxy) throw new Error('Den Kassenzettel liest Claude. Dafür braucht ihr einen Claude-Schlüssel (Einstellungen > KI) oder die Freigabe.');
+  const data = await imageToBase64(blob, 1800);
+  const { url, headers } = await claudeTarget(key);
+  const body = { model: resolveModel('claude', 'claude-sonnet-5-5'), max_tokens: 4000, output_config: { effort: 'low' },
+    messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } }, { type: 'text', text: RECEIPT_PROMPT }] }] };
+  let r = await post(url, { ...headers, 'anthropic-beta': 'server-side-fallback-2026-07-01' }, { ...body, fallbacks: 'default' });
+  if (r.res.status === 400 && /fallback|anthropic-beta|beta/i.test(r.j.error?.message || '')) r = await post(url, headers, body);
+  const { res, j } = r;
+  if (!res.ok) throw new Error(explainError(res.status, j.error?.message));
+  if (j.stop_reason === 'refusal') throw new Error('Claude konnte den Bon nicht lesen. Bitte ein schärferes Foto versuchen.');
+  return extractJson((j.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(''), 'artikel');
+}

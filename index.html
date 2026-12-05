@@ -20,5 +20,12 @@
   <div id="app"></div>
   <noscript>Bitte JavaScript aktivieren.</noscript>
   <script type="module" src="js/app.js"></script>
+  <script>
+    // Während eines Updates kann kurz eine halbe Version geladen werden (leere Seite). Dann einmal frisch neu laden.
+    addEventListener('error', function (e) { if (/does not provide an export|Failed to fetch dynamically|Importing a module script failed/i.test(e.message || '')) heal(); });
+    setTimeout(function () { if (!document.getElementById('app').children.length) heal(); }, 6000);
+    function heal() { var k = 'essen-heal', t = +sessionStorage.getItem(k) || 0; if (Date.now() - t < 60000) return; sessionStorage.setItem(k, Date.now());
+      (caches && caches.keys ? caches.keys().then(function (ks) { return Promise.all(ks.map(function (x) { return caches.delete(x); })); }) : Promise.resolve()).then(function () { location.reload(); }); }
+  </script>
 </body>
 </html>
