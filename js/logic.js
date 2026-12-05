@@ -430,12 +430,15 @@ export function recipeKcal(recipe) {
 }
 
 /** Bedarf für geplante (noch nicht gekochte) Rezepte minus Vorrat. */
+/** Zutaten eines Plan-Eintrags, mit Ersatz (z. B. Hähnchenbrust statt Putenbrust). */
+export const ingOf = (r, e) => (e?.swap ? r.ing.map(([n, q]) => [e.swap[n] || n, q]) : r.ing);
+
 export function missingForPlan(plan, pantry) {
   const need = {}, uses = {};
   for (const e of plan.filter((x) => !x.cooked && !x.leftover)) {
     const r = recipeById(e.recipeId);
     if (!r) continue;
-    for (const [name, q] of r.ing) { need[name] = (need[name] || 0) + needQty(name, q, e.servings); (uses[name] ||= new Set()).add(r.id); }
+    for (const [name, q] of ingOf(r, e)) { need[name] = (need[name] || 0) + needQty(name, q, e.servings); (uses[name] ||= new Set()).add(r.id); }
   }
   return Object.entries(need)
     .map(([name, q]) => ({ name, qty: q - pantryQty(pantry, name), for: [...uses[name]] }))
