@@ -76,7 +76,8 @@ test('Spracheingabe: frei gesprochene Liste wird erkannt', () => {
 test('Zuordnung ist streng, Gewicht bei Stück-Artikeln wird umgerechnet', () => {
   const name = (n) => L.findProduct(n)?.name || null;
   assert.equal(name('Gewürzgurken'), null);
-  assert.equal(name('Mehl'), null);
+  assert.equal(name('Speisestärke'), null);
+  assert.equal(name('Weizenmehl'), 'Mehl');
   assert.equal(name('Frischkäse'), null);
   assert.equal(name('Kokosmilch') === 'Milch', false);
   assert.equal(name('Salatgurke'), 'Gurke');
@@ -110,7 +111,7 @@ test('Filter: vegetarisch, vegan, viel Eiweiß, One-Pot; kein Fleisch am Knochen
   assert.equal(tag('haehnchen-reis-pfanne').veggie, false);
   assert.equal(tag('linsen-bolognese').vegan, true);
   assert.equal(tag('puten-geschnetzeltes').highProtein, true);
-  assert.ok(!RECIPES.some((r) => /wings|schenkel|keule|rind|hack/i.test(JSON.stringify(r.ing)) && r.id !== 'chili-con-carne'), 'Rinderhack nur im ausdrücklich gewünschten Chili con Carne');
+  assert.ok(!RECIPES.some((r) => /wings|schenkel|keule|rind|hack/i.test(JSON.stringify(r.ing)) && !['chili-con-carne', 'zwiebelrostbraten-spaetzle'].includes(r.id)), 'Rind nur mager und ausdrücklich gewünscht (Chili, Rostbraten aus Hüftsteak)');
   assert.ok(RECIPES.filter((r) => r.salad).length >= 3);
   assert.ok(RECIPES.filter((r) => L.recipeTags(r).vegan).length >= 6);
 });

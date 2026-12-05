@@ -156,6 +156,10 @@ VIEWS.start = () => {
   <p class="footnote" style="margin:-4px 4px 8px">${mood === 'kalt' ? 'Suppen, Eintöpfe und Gerichte zum Aufwärmen.' : 'Salate und leichte Gerichte für warme Tage.'}</p>
   <div class="hscroll">${fits.map((x) => recipeCard(x)).join('')}</div>` : ''}
 
+  <div class="section-h"><h2>Schwäbische Küche</h2><button class="link" data-push="rezepte" data-filter="schwaebisch">Alle</button></div>
+  <p class="footnote" style="margin:-4px 4px 8px">Maultaschen, Spätzle und Bratensoße, leichter gekocht.</p>
+  <div class="hscroll">${L.rankRecipes(S.pantry, S.family.servings, { recent: recentIds(), favs: S.favorites || [], mood }).filter((x) => x.recipe.swabian && !(S.avoid || []).includes(x.recipe.id)).map((x) => recipeCard(x)).join('')}</div>
+
   <div class="section-h"><h2>Jetzt Saison im ${new Date().toLocaleDateString('de-DE', { month: 'long' })}</h2></div>
   <div class="season">${SEASON_LIST.filter(([, , ms]) => ms.includes(new Date().getMonth() + 1) && ms.length < 12).map(([n, e]) => `<span>${e} ${esc(n)}</span>`).join('')}</div>
   <p class="footnote" style="margin:4px 4px 0">Regional aus Deutschland, frisch oder vom Lager. Rezepte mit 🍂 passen zur Saison.</p>
@@ -196,7 +200,7 @@ function wxCard(mood) {
   return `<div class="wx mt ${mood || ''}">
     <div class="wx-top"><div class="e">${e}</div><div style="flex:1"><div class="t">${w.temp}°</div><div class="s">${esc(txt)} · ${esc(w.place)} · ${w.tmin}° / ${w.tmax}°</div></div></div>
     <div class="wx-hint">${hint}</div>
-    <div class="wx-days">${w.days.slice(1, 6).map((d) => `<div><b>${wd(d.date)}</b>${wxText(d.code)[0]}<br>${d.tmax}° <span style="opacity:.75">${d.tmin}°</span>${d.rain >= 50 ? `<br>💧${d.rain}%` : ''}</div>`).join('')}</div>
+    <div class="wx-days">${w.days.slice(1, 6).map((d) => `<div><b>${wd(d.date)}</b>${wxText(d.code)[0]}${d.code === 45 || d.code === 48 ? '<small style="display:block;font-size:11px;opacity:.85">Nebel</small>' : '<br>'}${d.tmax}° <span style="opacity:.75">${d.tmin}°</span>${d.rain >= 50 ? `<br>💧${d.rain}%` : ''}</div>`).join('')}</div>
   </div>`;
 }
 
@@ -533,7 +537,7 @@ async function refreshAccess() {
 }
 PAGES.rezepte = () => {
   const f = ui.recipeFilter;
-  const filters = [['alle', 'Alle'], ['passt', '✓ Passt jetzt'], ['veggie', '🥦 Vegetarisch'], ['vegan', '🌱 Vegan'], ['protein', '💪 Viel Eiweiß'], ['salat', '🥗 Salate'], ['fav', '♥ Favoriten'], ['schnell', '⚡ Schnell'], ['vorkochen', '🔁 Vorkochen'], ['fastfood', '🍔 Fast Food'], ['onepot', '🍲 One-Pot'], ['kind', '⭐ Kind isst mit'], ['leicht', '🔥 Unter 400 kcal'], ['Suppe', '🥣 Suppen'], ['Frühstück', '🥐 Frühstück']];
+  const filters = [['alle', 'Alle'], ['passt', '✓ Passt jetzt'], ['veggie', '🥦 Vegetarisch'], ['vegan', '🌱 Vegan'], ['protein', '💪 Viel Eiweiß'], ['salat', '🥗 Salate'], ['fav', '♥ Favoriten'], ['schnell', '⚡ Schnell'], ['vorkochen', '🔁 Vorkochen'], ['fastfood', '🍔 Fast Food'], ['schwaebisch', '🥨 Schwäbisch'], ['onepot', '🍲 One-Pot'], ['kind', '⭐ Kind isst mit'], ['leicht', '🔥 Unter 400 kcal'], ['Suppe', '🥣 Suppen'], ['Frühstück', '🥐 Frühstück']];
   let list = L.rankRecipes(S.pantry, S.family.servings, { recent: recentIds() });
   if (f === 'passt') list = list.filter((x) => x.score >= 0.6);
   if (f === 'kind') list = list.filter((x) => x.recipe.kid);
@@ -546,6 +550,7 @@ PAGES.rezepte = () => {
   if (f === 'schnell') list = list.filter((x) => x.recipe.time <= 20);
   if (f === 'vorkochen') list = list.filter((x) => x.recipe.reheat);
   if (f === 'fastfood') list = list.filter((x) => x.recipe.fastfood);
+  if (f === 'schwaebisch') list = list.filter((x) => x.recipe.swabian);
   if (f === 'salat') list = list.filter((x) => x.recipe.salad);
   if (f === 'Suppe' || f === 'Frühstück') list = list.filter((x) => x.recipe.meal === f);
   return `<div class="navbar"><button class="back" data-back>Zurück</button><button class="action" data-act="ai-recipes">Mit KI ✨</button></div>

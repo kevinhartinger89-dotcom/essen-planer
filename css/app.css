@@ -367,3 +367,16 @@ textarea { width: 100%; min-height: 130px; border-radius: 12px; border: 0; backg
 .season { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 0 4px; }
 .season::-webkit-scrollbar { display: none; }
 .season span { flex: none; background: var(--bg2); box-shadow: var(--shadow); border-radius: 16px; padding: 6px 12px; font-size: 14px; }
+
+/* ---------- Handy: mindestens zwei Gerichte nebeneinander ---------- */
+@media (max-width: 999px) {
+  .hscroll { gap: 10px; }
+  .hscroll .rcard { flex: 0 0 calc((100% - 20px) / 2.12); max-width: none; border-radius: 16px; }
+  .hscroll .rimg { aspect-ratio: 4/3; font-size: 40px; }
+  .hscroll .rbody { padding: 9px 10px 11px; }
+  .hscroll .rbody .t { font-size: 14px; line-height: 1.25; }
+  .hscroll .meta { font-size: 11.5px; gap: 4px 8px; margin-top: 4px; }
+  .hscroll .rimg .badge { top: 7px; left: 7px; font-size: 10.5px; padding: 2px 7px; }
+  .hscroll .rimg .match { font-size: 11px; padding: 3px 7px; right: 7px; bottom: 7px; }
+}
+@media (min-width: 600px) and (max-width: 999px) { .hscroll .rcard { flex-basis: calc((100% - 30px) / 3.12); } }

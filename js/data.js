@@ -65,6 +65,10 @@ export const CATALOG = [
   { name: 'Falafel', cat: 'Kühlregal', unit: 'g', pack: 200, p: [2.49, 1.99, 1.99], emoji: '🧆', kcal100: 230, alias: ['falafelbällchen', 'falafel bällchen'] },
   { name: 'Hummus', cat: 'Kühlregal', unit: 'g', pack: 200, p: [1.99, 1.49, 1.49], emoji: '🫘', kcal100: 300, alias: ['humus', 'hummus natur', 'kichererbsenpüree'] },
   { name: 'Gemüse-Maultaschen', cat: 'Kühlregal', unit: 'g', pack: 360, p: [2.49, 1.99, 1.99], emoji: '🥟', kcal100: 200, alias: ['vegetarische maultaschen', 'maultaschen vegetarisch', 'gemüsemaultaschen', 'veggie maultaschen'] },
+  { name: 'Bratensoße', cat: 'Trocken', unit: 'g', pack: 34, p: [0.99, 0.69, 0.69], emoji: '🥫', kcal100: 350, alias: ['bratensauce', 'soßenpulver', 'braune soße', 'soße zu braten'] },
+  { name: 'Schupfnudeln', cat: 'Kühlregal', unit: 'g', pack: 500, p: [1.99, 1.49, 1.49], emoji: '🥔', kcal100: 170, alias: ['bubespitzle', 'fingernudeln'] },
+  { name: 'Sauerkraut', cat: 'Konserven', unit: 'g', pack: 520, p: [1.29, 0.89, 0.89], emoji: '🥬', kcal100: 20, alias: ['weinsauerkraut'] },
+  { name: 'Mehl', cat: 'Trocken', unit: 'g', pack: 1000, p: [0.89, 0.69, 0.69], emoji: '🌾', kcal100: 340, alias: ['weizenmehl', 'mehl type 405'] },
 ];
 
 // Ungefähre kcal je Stück für Stück-Artikel
@@ -78,7 +82,7 @@ export const PROTEIN = {
 };
 // Für die Filter "vegetarisch" und "vegan"
 export const MEAT = ['Hähnchenbrust', 'Hähnchenschenkel', 'Putenbrust', 'Rindfleisch (Steak)', 'Geflügelwiener', 'Chicken Nuggets', 'Rinderhackfleisch', 'Lachs (TK)'];
-export const ANIMAL = ['Eier', 'Milch', 'Butter', 'Magerquark', 'Naturjoghurt', 'Reibekäse', 'Feta', 'Spätzle', 'Gemüse-Maultaschen'];
+export const ANIMAL = ['Eier', 'Milch', 'Butter', 'Magerquark', 'Naturjoghurt', 'Reibekäse', 'Feta', 'Spätzle', 'Gemüse-Maultaschen', 'Schupfnudeln'];
 
 // Ungefähres Gewicht je Stück in Gramm, zum Umrechnen von Gewichtsangaben bei Stück-Artikeln.
 export const PIECE_GRAMS = { Eier: 60, Paprika: 160, Knoblauch: 5, Gurke: 400, 'Vollkorn-Wraps': 60, Burgerbrötchen: 60, 'Vegane Burger-Patties': 113 };
@@ -100,7 +104,7 @@ export const RECIPES = [
   },
   {
     id: 'ofen-nuggets', name: 'Knusprige Ofen-Nuggets mit Kartoffelspalten', kcal: 480, time: 35, kid: true, meal: 'Hauptgericht',
-    photo: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/68/Impossible_chicken_nuggets_1.jpg/960px-Impossible_chicken_nuggets_1.jpg', credit: { by: 'Mx. Granger, CC0 (Wikimedia Commons)', url: 'https://commons.wikimedia.org/wiki/File:Impossible_chicken_nuggets_1.jpg' }, emoji: '🍗',
+    photo: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/78/Papas_fritas_caseras_y_nuggets_de_pollo_en_platos_con_papel_madera.jpg/960px-Papas_fritas_caseras_y_nuggets_de_pollo_en_platos_con_papel_madera.jpg', credit: { by: 'Horacio Cambeiro', license: 'CC BY-SA 3.0', url: 'https://commons.wikimedia.org/wiki/File:Papas_fritas_caseras_y_nuggets_de_pollo_en_platos_con_papel_madera.jpg' }, emoji: '🍗',
     kidTip: 'Wie gekaufte Nuggets, nur mit viel weniger Fett. Tomatensauce zum Dippen, ein paar Gurkensticks daneben.',
     device: 'Airfryer: Nuggets 12 Minuten bei 200 °C, Kartoffelspalten 18 Minuten bei 190 °C, je einmal schütteln.',
     ing: [['Hähnchenbrust', 150], ['Paniermehl', 25], ['Eier', 0.5], ['Kartoffeln', 200], ['Olivenöl', 5]],
@@ -187,7 +191,7 @@ export const RECIPES = [
     steps: ['Nudeln kochen.', 'Hähnchenwürfel anbraten, Erbsen dazu.', 'Milch angießen, Käse einrühren, kurz einköcheln und mit den Nudeln mischen.'],
   },
   {
-    id: 'linsen-spaetzle', reheat: true, fav: true, name: 'Linsen mit Spätzle (leicht, mit Geflügelwienern)', kcal: 530, time: 40, kid: true, meal: 'Hauptgericht',
+    id: 'linsen-spaetzle', swabian: true, reheat: true, fav: true, name: 'Linsen mit Spätzle (leicht, mit Geflügelwienern)', kcal: 530, time: 40, kid: true, meal: 'Hauptgericht',
     photo: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d5/Linsen_Spaetzle_20060212.jpg/960px-Linsen_Spaetzle_20060212.jpg', credit: { by: 'K. + B. Jähne', license: 'CC BY-SA 3.0', url: 'https://commons.wikimedia.org/wiki/File:Linsen_Spaetzle_20060212.jpg' }, emoji: '🫘',
     kidTip: 'Spätzle sind wie Nudeln: für das Kind pur mit etwas Sauce, ein Löffel Linsen zum Probieren daneben.',
     device: 'Thermomix: Zwiebel und Karotte 5 Sek./Stufe 5, andünsten, Linsen mit 350 ml Wasser je Portion 30 Min./100 °C/Linkslauf/Stufe 1.',
@@ -195,7 +199,7 @@ export const RECIPES = [
     steps: ['Zwiebel und Karotte fein würfeln und andünsten.', 'Linsen mit 350 ml Wasser je Portion und Brühe dazu, 30 Minuten weich köcheln.', 'Mit einem Schuss Essig, Salz und Pfeffer abschmecken, Wiener in Scheiben darin erwärmen.', 'Spätzle in der Pfanne oder in heißem Wasser erwärmen und dazu servieren.'],
   },
   {
-    id: 'kaesspaetzle-leicht', fav: true, name: 'Kässpätzle leicht mit Gurkensalat', kcal: 490, time: 20, kid: true, meal: 'Hauptgericht',
+    id: 'kaesspaetzle-leicht', swabian: true, fav: true, name: 'Kässpätzle leicht mit Gurkensalat', kcal: 490, time: 20, kid: true, meal: 'Hauptgericht',
     photo: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e2/2015_0718_K%C3%A4sesp%C3%A4tzle_S%C3%B6lden.jpg/960px-2015_0718_K%C3%A4sesp%C3%A4tzle_S%C3%B6lden.jpg', credit: { by: 'Takeaway', license: 'CC BY-SA 4.0', url: 'https://commons.wikimedia.org/wiki/File:2015_0718_K%C3%A4sesp%C3%A4tzle_S%C3%B6lden.jpg' }, emoji: '🧀',
     kidTip: 'Geht meistens wie Käsenudeln durch. Zwiebeln für das Kind weglassen, Gurkenscheiben daneben.',
     ing: [['Spätzle', 150], ['Reibekäse', 40], ['Zwiebeln', 60], ['Olivenöl', 5], ['Gurke', 0.25], ['Naturjoghurt', 30]],
@@ -303,12 +307,57 @@ export const RECIPES = [
     steps: ['Falafel im Ofen oder Airfryer erwärmen.', 'Tomate und Gurke würfeln, Salat zupfen.', 'Wrap kurz in der trockenen Pfanne erwärmen, mit Hummus bestreichen.', 'Falafel und Gemüse drauf, fest einrollen und halbieren.'],
   },
   {
-    id: 'maultaschen-bruehe', name: 'Gemüse-Maultaschen in Brühe', kcal: 420, time: 15, kid: true, onepot: true, reheat: true, meal: 'Suppe',
+    id: 'maultaschen-bruehe', swabian: true, name: 'Gemüse-Maultaschen in Brühe', kcal: 420, time: 15, kid: true, onepot: true, reheat: true, meal: 'Suppe',
     photo: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4e/Maultaschen_suppe.jpg/960px-Maultaschen_suppe.jpg', credit: { by: 'Roland Geider, gemeinfrei (Wikimedia Commons)', url: 'https://commons.wikimedia.org/wiki/File:Maultaschen_suppe.jpg' }, emoji: '🥟',
     kidTip: 'Maultaschen mag sie. Ihre Portion in Streifen schneiden, Brühe extra. Karotten liegen sichtbar daneben, nichts versteckt.',
     device: 'Thermomix: 1 l Wasser mit Brühe und Karotten 10 Min./100 °C/Linkslauf, Maultaschen in den Varoma und die letzten 8 Minuten mitgaren.',
     ing: [['Gemüse-Maultaschen', 180], ['Gemüsebrühe', 6], ['Karotten', 60], ['Zwiebeln', 20]],
     steps: ['Zwiebel und Karotten klein schneiden, in 350 ml Wasser je Portion mit Brühe 5 Minuten kochen.', 'Hitze reduzieren, Maultaschen hineinlegen und 8–10 Minuten ziehen lassen (nicht sprudelnd kochen).', 'Mit Schnittlauch oder Petersilie servieren.'],
+  },
+
+  // ---- Schwäbische Küche (Wunsch: Maultaschen, Spätzle, Bratensoße) ----
+  {
+    id: 'maultaschen-bratensosse', swabian: true, name: 'Maultaschen mit Bratensoße und Kartoffelsalat', kcal: 560, time: 30, kid: true, reheat: true, meal: 'Hauptgericht',
+    photo: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/81/Schw%C3%A4bischer_Kartoffelsalat_mit_Maultaschen.JPG/960px-Schw%C3%A4bischer_Kartoffelsalat_mit_Maultaschen.JPG', credit: { by: 'Brücke-Osteuropa', license: 'CC0', url: 'https://commons.wikimedia.org/wiki/File:Schw%C3%A4bischer_Kartoffelsalat_mit_Maultaschen.JPG' }, emoji: '🥟',
+    kidTip: 'Maultasche in Streifen schneiden und in die Soße tunken lassen. Kartoffelsalat ohne Zwiebeln für das Kind.',
+    ing: [['Gemüse-Maultaschen', 150], ['Bratensoße', 8], ['Kartoffeln', 200], ['Zwiebeln', 30], ['Gemüsebrühe', 3], ['Olivenöl', 8], ['Gurke', 0.15]],
+    steps: ['Kartoffeln mit Schale 20 Minuten kochen, pellen und warm in Scheiben schneiden.', 'Zwiebel fein würfeln, mit 150 ml heißer Brühe, Essig, Öl, Salz und Pfeffer über die Kartoffeln geben, ziehen lassen. Gurkenscheiben unterheben.', 'Bratensoße nach Packung mit Wasser aufkochen.', 'Maultaschen in einer Pfanne mit wenig Öl von beiden Seiten anbraten oder 5 Minuten in Brühe ziehen lassen.', 'Maultaschen in die Soße legen, Kartoffelsalat daneben.'],
+  },
+  {
+    id: 'geschmaelzte-maultaschen', swabian: true, name: 'Geschmälzte Maultaschen mit Röstzwiebeln und Kartoffelsalat', kcal: 580, time: 30, kid: true, meal: 'Hauptgericht',
+    photo: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/29/Schw%C3%A4bischer_Kartoffelsalat.JPG/960px-Schw%C3%A4bischer_Kartoffelsalat.JPG', credit: { by: 'Brücke-Osteuropa', license: 'CC0', url: 'https://commons.wikimedia.org/wiki/File:Schw%C3%A4bischer_Kartoffelsalat.JPG' }, emoji: '🥟',
+    kidTip: 'Ohne Röstzwiebeln servieren, dafür ein Klecks Tomatensauce zum Dippen.',
+    ing: [['Gemüse-Maultaschen', 150], ['Zwiebeln', 60], ['Butter', 8], ['Kartoffeln', 200], ['Gemüsebrühe', 3], ['Olivenöl', 6], ['Blattsalat', 0.15]],
+    steps: ['Schwäbischen Kartoffelsalat zubereiten: Kartoffeln kochen, pellen, in Scheiben, mit heißer Brühe, Essig, Öl, Salz, Pfeffer und feinen Zwiebelwürfeln anmachen.', 'Restliche Zwiebeln in Ringe schneiden und in Butter langsam goldbraun „schmälzen“.', 'Maultaschen 5 Minuten in Salzwasser ziehen lassen, abtropfen.', 'Mit den Zwiebeln und der Butter übergießen, Salat dazu.'],
+  },
+  {
+    id: 'zwiebelrostbraten-spaetzle', swabian: true, name: 'Zwiebelrostbraten mit Spätzle und Bratensoße', kcal: 530, time: 35, meal: 'Hauptgericht',
+    photo: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/96/Zwiebelrostbraten_mit_Sp%C3%A4tzle.JPG/960px-Zwiebelrostbraten_mit_Sp%C3%A4tzle.JPG', credit: { by: '4028mdk09', license: 'CC BY-SA 3.0', url: 'https://commons.wikimedia.org/wiki/File:Zwiebelrostbraten_mit_Sp%C3%A4tzle.JPG' }, emoji: '🥩',
+    kidTip: 'Für das Kind Spätzle mit Soße, ein paar dünne Fleischstreifen ohne Rand dazu.',
+    ing: [['Rindfleisch (Steak)', 130], ['Spätzle', 150], ['Zwiebeln', 80], ['Bratensoße', 8], ['Olivenöl', 6], ['Mehl', 5]],
+    steps: ['Mageres Steak (Hüfte) flach klopfen, Fettrand entfernen, salzen und pfeffern.', 'Zwiebeln in Ringe schneiden, leicht mehlieren und in wenig Öl knusprig braten, herausnehmen.', 'Steak 2 Minuten je Seite scharf anbraten, ruhen lassen.', 'Bratensoße im Bratensatz mit Wasser aufkochen, Spätzle in der Pfanne erwärmen.', 'Fleisch mit Röstzwiebeln belegen, Soße und Spätzle dazu.'],
+  },
+  {
+    id: 'schupfnudeln-sauerkraut', swabian: true, name: 'Schupfnudeln mit Sauerkraut', kcal: 470, time: 20, onepot: true, reheat: true, meal: 'Hauptgericht',
+    photo: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7c/Schupfnudeln_mit_Sauerkraut.jpg/960px-Schupfnudeln_mit_Sauerkraut.jpg', credit: { by: 'MarkusHagenlocher', license: 'CC BY-SA 3.0', url: 'https://commons.wikimedia.org/wiki/File:Schupfnudeln_mit_Sauerkraut.jpg' }, emoji: '🥔',
+    kidTip: 'Schupfnudeln vorher separat abnehmen und mit etwas Butter anbraten, Sauerkraut zum Probieren daneben.',
+    ing: [['Schupfnudeln', 200], ['Sauerkraut', 150], ['Zwiebeln', 50], ['Olivenöl', 8], ['Gemüsebrühe', 2]],
+    steps: ['Zwiebel in Streifen schneiden und in einer großen Pfanne in Öl glasig braten.', 'Schupfnudeln dazugeben und rundum goldbraun braten.', 'Abgetropftes Sauerkraut und einen Schluck Brühe zugeben, 5 Minuten mitbraten.', 'Mit Pfeffer und etwas Kümmel abschmecken.'],
+  },
+  {
+    id: 'nuggets-pueree-sosse', name: 'Chicken Nuggets mit Kartoffelpüree, Erbsen und Soße', kcal: 600, time: 30, kid: true, meal: 'Hauptgericht',
+    photo: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d5/Chicken_nuggets.jpg/960px-Chicken_nuggets.jpg', credit: { by: 'Horacio Cambeiro', license: 'CC BY 4.0', url: 'https://commons.wikimedia.org/wiki/File:Chicken_nuggets.jpg' }, emoji: '🍗',
+    kidTip: 'Klassiker für Kinder: Püree mit Soßen-See. Ein paar Erbsen zum „Fischen“ in die Soße legen.',
+    device: 'Airfryer: Nuggets 10–12 Minuten bei 200 °C.',
+    ing: [['Hähnchenbrust', 140], ['Paniermehl', 25], ['Eier', 0.5], ['Kartoffeln', 220], ['Milch', 60], ['Butter', 5], ['Erbsen (TK)', 80], ['Bratensoße', 6]],
+    steps: ['Kartoffeln schälen, in Salzwasser 20 Minuten weich kochen.', 'Hähnchen in Stücke schneiden, durch Ei und Paniermehl ziehen, im Ofen (220 °C) oder Airfryer 12 Minuten knusprig backen.', 'Erbsen 4 Minuten kochen. Bratensoße nach Packung aufkochen.', 'Kartoffeln mit warmer Milch und Butter stampfen, salzen, mit Muskat würzen.', 'Püree mit Mulde für die Soße anrichten, Nuggets und Erbsen dazu.'],
+  },
+  {
+    id: 'flaedlesuppe', swabian: true, name: 'Flädlesuppe', kcal: 320, time: 25, kid: true, reheat: true, meal: 'Suppe',
+    photo: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c7/Caf%C3%A9_Sperl_08.jpg/960px-Caf%C3%A9_Sperl_08.jpg', credit: { by: 'Geolina163', license: 'CC BY-SA 4.0', url: 'https://commons.wikimedia.org/wiki/File:Caf%C3%A9_Sperl_08.jpg' }, emoji: '🥣',
+    kidTip: 'Die Pfannkuchen-Streifen kann das Kind selbst in die Brühe legen. Karottenstücke dürfen sichtbar bleiben.',
+    ing: [['Mehl', 40], ['Eier', 1], ['Milch', 80], ['Gemüsebrühe', 8], ['Karotten', 60], ['Olivenöl', 4]],
+    steps: ['Mehl, Eier, Milch und eine Prise Salz zu einem glatten Teig rühren, 10 Minuten ruhen lassen.', 'In wenig Öl dünne Pfannkuchen backen, aufrollen und in feine Streifen schneiden.', 'Brühe mit klein geschnittenen Karotten 10 Minuten köcheln.', 'Flädle in Teller geben, heiße Brühe darüber, mit Schnittlauch bestreuen.'],
   },
   {
     id: 'ruehrei-pilze', name: 'Rührei mit Pilzen & Vollkornbrot', kcal: 320, time: 10, kid: true, meal: 'Frühstück',

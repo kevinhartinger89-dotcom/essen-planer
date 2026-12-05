@@ -33,7 +33,8 @@ export function wxText(code) {
   if (code === 0) return ['☀️', 'Sonnig'];
   if (code <= 2) return ['🌤️', 'Leicht bewölkt'];
   if (code === 3) return ['☁️', 'Bewölkt'];
-  if (code <= 48) return ['🌫️', 'Nebel'];
+  // Das Nebel-Symbol sieht auf dem iPhone wie ein graues Kästchen aus, daher Wolke + Wort
+  if (code <= 48) return ['☁️', 'Nebel'];
   if (code <= 57) return ['🌦️', 'Nieselregen'];
   if (code <= 67) return ['🌧️', 'Regen'];
   if (code <= 77) return ['❄️', 'Schnee'];
