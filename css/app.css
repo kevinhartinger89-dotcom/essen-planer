@@ -376,3 +376,8 @@ textarea { width: 100%; min-height: 130px; border-radius: 12px; border: 0; backg
 .ahead-tx b { font-size: 16px; }
 .ahead-tx small { font-size: 13px; color: var(--label2); line-height: 1.35; }
 .ahead-go { flex: none; font-size: 24px; color: var(--label3); }
+
+/* ---------- Einkauf: wofür gebraucht ---------- */
+.chips.shopfor { margin: 0 -16px 10px; padding: 0 16px; }
+.row .s.for { color: var(--blue); font-size: 13px; }
+.rlink { flex: none; width: 34px; height: 34px; border-radius: 10px; background: var(--fill); display: grid; place-items: center; font-size: 18px; margin-left: 4px; }

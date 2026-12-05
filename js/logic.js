@@ -431,14 +431,14 @@ export function recipeKcal(recipe) {
 
 /** Bedarf für geplante (noch nicht gekochte) Rezepte minus Vorrat. */
 export function missingForPlan(plan, pantry) {
-  const need = {};
+  const need = {}, uses = {};
   for (const e of plan.filter((x) => !x.cooked && !x.leftover)) {
     const r = recipeById(e.recipeId);
     if (!r) continue;
-    for (const [name, q] of r.ing) need[name] = (need[name] || 0) + needQty(name, q, e.servings);
+    for (const [name, q] of r.ing) { need[name] = (need[name] || 0) + needQty(name, q, e.servings); (uses[name] ||= new Set()).add(r.id); }
   }
   return Object.entries(need)
-    .map(([name, q]) => ({ name, qty: q - pantryQty(pantry, name) }))
+    .map(([name, q]) => ({ name, qty: q - pantryQty(pantry, name), for: [...uses[name]] }))
     .filter((x) => x.qty > 0.0001);
 }
 
@@ -452,8 +452,8 @@ export function mergeShopping(list, items, source = '') {
   const out = list.map((i) => ({ ...i }));
   for (const it of items) {
     const ex = out.find((i) => i.name === it.name && !i.checked);
-    if (ex) ex.qty = source === 'sum' ? ex.qty + it.qty : Math.max(ex.qty, it.qty);
-    else out.push({ id: uid(), name: it.name, qty: it.qty, unit: it.unit || unitOf(it.name), checked: false, source: source === 'sum' ? 'plan' : source });
+    if (ex) { ex.qty = source === 'sum' ? ex.qty + it.qty : Math.max(ex.qty, it.qty); if (it.for?.length) ex.for = [...new Set([...(ex.for || []), ...it.for])]; }
+    else out.push({ id: uid(), name: it.name, qty: it.qty, unit: it.unit || unitOf(it.name), checked: false, source: source === 'sum' ? 'plan' : source, ...(it.for?.length ? { for: [...it.for] } : {}) });
   }
   return out;
 }
@@ -642,7 +642,7 @@ export function shoppingDelta(plan, pantry, shopping, names = null) {
   for (const i of shopping.filter((x) => !x.checked)) onList[i.name] = (onList[i.name] || 0) + i.qty;
   return missingForPlan(plan, pantry)
     .filter((x) => !names || names.includes(x.name))
-    .map((x) => ({ name: x.name, qty: x.qty - (onList[x.name] || 0), unit: x.unit }))
+    .map((x) => ({ name: x.name, qty: x.qty - (onList[x.name] || 0), unit: x.unit, for: x.for }))
     .filter((x) => x.qty > 1e-9);
 }
 
