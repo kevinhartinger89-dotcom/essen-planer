@@ -250,11 +250,13 @@ export const SHELF = {
 };
 const DAY = 864e5;
 /** Für jeden Vorratsartikel: neu (in den letzten 24 Stunden dazugekommen) und Tage bis er verdirbt. */
-export function freshness(item, now = Date.now()) {
+export function freshness(item, now = Date.now(), pantry = null) {
   const since = item.touched || item.added || 0;
+  // Große Bestandsaufnahme (6+ Artikel innerhalb von 2 Minuten, z. B. Kühlschrank-Foto) zählt nicht als "neu"
+  const bulk = pantry && pantry.filter((x) => Math.abs((x.touched || x.added || 0) - since) < 12e4).length >= 6;
   const shelf = SHELF[kindOf(item.name)];
   const left = shelf && item.added ? Math.round(shelf - (now - item.added) / DAY) : null;
-  return { isNew: !!since && now - since < DAY, left };
+  return { isNew: !!since && !bulk && now - since < DAY, left };
 }
 /** Bonus für ein Rezept: nutzt es Neues oder bald Verderbliches? Liefert auch, welche Artikel. */
 export function freshBoost(r, pantry, now = Date.now()) {
@@ -262,7 +264,7 @@ export function freshBoost(r, pantry, now = Date.now()) {
   for (const [n] of r.ing) {
     const items = pantry.filter((i) => i.name === n || kindOf(i.name) === n);
     for (const it of items) {
-      const f = freshness(it, now);
+      const f = freshness(it, now, pantry);
       const b = (f.isNew ? 0.12 : 0) + (f.left != null && f.left <= 2 ? 0.18 : 0);
       if (b > 0) { boost += b; uses.push(it.name); break; }
     }

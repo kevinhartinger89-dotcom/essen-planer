@@ -2,7 +2,7 @@ import { CATALOG, RECIPES, STORES, COACH_TIPS, KID_TIPS, SEASON_LIST } from './d
 import * as CH from './charts.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v23';
+export const APP_VERSION = 'v24';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -192,7 +192,7 @@ function afterAdd(names) {
 
 /** Was ist neu oder muss bald weg? */
 function freshItems() {
-  return S.pantry.map((i) => ({ i, f: L.freshness(i) })).filter(({ f }) => f.isNew || (f.left != null && f.left <= 2))
+  return S.pantry.map((i) => ({ i, f: L.freshness(i, Date.now(), S.pantry) })).filter(({ f }) => f.isNew || (f.left != null && f.left <= 2))
     .sort((a, b) => (a.f.left ?? 99) - (b.f.left ?? 99));
 }
 
