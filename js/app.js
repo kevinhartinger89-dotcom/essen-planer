@@ -3,7 +3,7 @@ import * as CH from './charts.js';
 import { I as IC } from './icons.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v43';
+export const APP_VERSION = 'v44';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -24,6 +24,7 @@ const commit = (fn) => { fn(S); persist(); render(); };
 const member = () => S.family.members.find((m) => m.id === S.activeMember) || S.family.members[0];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const eur = (x) => (x ?? 0).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
+const priceOpts = () => ({ overrides: S.settings.priceOverrides || {}, enabled: S.settings.stores?.length ? S.settings.stores : undefined });
 const today = () => L.isoDate();
 const dayName = (iso, long = false) => new Date(iso + 'T12:00').toLocaleDateString('de-DE', long ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'short', day: 'numeric', month: 'numeric' });
 const GRADS = [['#ffecd2', '#fcb69f'], ['#a1ffce', '#faffd1'], ['#fbc2eb', '#a6c1ee'], ['#fddb92', '#d1fdff'], ['#c2e9fb', '#a1c4fd'], ['#fdfbfb', '#ebedee'], ['#ffd1a9', '#ff9a8b']];
@@ -171,6 +172,7 @@ VIEWS.start = () => {
     <button data-tab="vorrat"><span class="sb-ic" style="--c:#34c759">🧺</span><b>${S.pantry.length}</b><small>im Vorrat</small></button>
     <button data-tab="einkauf"><span class="sb-ic" style="--c:#007aff">🛒</span><b>${S.shopping.filter((i) => !i.checked).length}</b><small>${plan.total ? `≈ ${eur(plan.total)}` : 'einkaufen'}</small></button>
   </div>
+  ${saveCard()}
   </div>
 
   ${cheatCard()}
@@ -421,11 +423,11 @@ function chatSheet() {
 }
 
 // ---------------- Preisverlauf ----------------
-function logPrice(s, name, store, price, date, src) {
+function logPrice(s, name, store, price, date, src, extra = {}) {
   s.priceLog ||= [];
   // gleicher Tag + Laden: nur den neuesten Preis behalten
   s.priceLog = s.priceLog.filter((x) => !(x.name === name && x.store === store && x.date === date));
-  s.priceLog.push({ name, store, price, date: date || today(), src });
+  s.priceLog.push({ name, store, price, date: date || today(), src, ...(extra.n > 1 ? { n: extra.n } : {}), ...(extra.save > 0 ? { save: extra.save } : {}) });
 }
 const priceHist = (name) => (S.priceLog || []).filter((x) => x.name === name || L.kindOf(x.name) === L.kindOf(name)).sort((a, b) => a.date.localeCompare(b.date));
 function lastPaid(name) { const h = priceHist(name).filter((x) => x.src === 'bon'); return h[h.length - 1] || null; }
@@ -487,7 +489,7 @@ function finishSheet(items, { store = null, title = 'Einkauf abschließen', date
         s.pantry = L.addToPantry(s.pantry, chosen.map(({ name, qty, unit }) => ({ name, qty, unit })));
         // Von der Liste: genau diese Einträge; vom Bon: passende Artikel (auch Sorten, z. B. Feldsalat für Blattsalat)
         s.shopping = s.shopping.filter((i) => !(ids.has(i.id) || (!ids.size && kinds.has(L.kindOf(i.name)))));
-        if (store) for (const x of chosen) if (x.perPack && L.productOf(x.name)) { s.settings.priceOverrides[x.name] = { ...(s.settings.priceOverrides[x.name] || {}), [store]: x.perPack }; logPrice(s, x.name, store, x.perPack, date, 'bon'); }
+        if (store) for (const x of chosen) if (x.perPack && L.productOf(x.name)) { s.settings.priceOverrides[x.name] = { ...(s.settings.priceOverrides[x.name] || {}), [store]: x.perPack }; logPrice(s, x.name, store, x.perPack, date, 'bon', { n: x.packs, save: x.save }); }
       });
       toast(`${chosen.length} Artikel im Vorrat ✓`);
       // Neu Gekauftes: Claude schreibt gleich frische Rezeptideen dazu (keine Wiederholungen)
@@ -1054,7 +1056,8 @@ PAGES.rezept = ({ id }) => {
   <div class="caption">Zubereitung</div>
   <ol class="group steps">${r.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
   <div class="btns">
-    <button class="btn" data-act="plan-recipe" data-id="${id}">📅 In den Wochenplan</button>
+    <button class="btn ck-start" data-act="cook-mode" data-id="${id}"><span>▶</span> Kochmodus starten</button>
+    <button class="btn secondary" data-act="plan-recipe" data-id="${id}">📅 In den Wochenplan</button>
     <div class="btns two" style="margin-top:0"><button class="btn secondary" data-act="toggle-fav" data-id="${id}">${(S.favorites || []).includes(id) ? '♥ Lieblingsgericht' : '♡ Lieblingsgericht'}</button><button class="btn secondary" data-act="toggle-dislike" data-id="${id}">${(S.avoid || []).includes(id) ? '🚫 Nicht mehr vorschlagen' : '👎 Mögen wir nicht'}</button></div>
     ${r.custom ? `<p class="footnote center">✨ Von Claude für euch geschrieben${r.created ? ` am ${new Date(r.created).toLocaleDateString('de-DE')}` : ''}. <button class="link" data-act="del-custom" data-id="${id}" style="color:var(--red)">Aus der Sammlung entfernen</button></p>` : ''}
     <button class="btn blue" data-act="cook-now" data-id="${id}">🍳 Heute gekocht – Vorrat abziehen</button>
@@ -1406,7 +1409,7 @@ function toast(msg, undo = null) {
   navigator.vibrate?.(10);
 }
 /** Änderung mit „Rückgängig“ im Hinweis: vorher Stand merken, bei Tipp zurückholen. Gegen Fehlbedienung. */
-const UNDO_KEYS = ['pantry', 'shopping', 'plan', 'watch', 'swipes', 'history', 'family'];
+const UNDO_KEYS = ['pantry', 'shopping', 'plan', 'watch', 'swipes', 'history', 'family', 'saveLog'];
 function undoable(msg, fn) {
   const snap = structuredClone(Object.fromEntries(UNDO_KEYS.map((k) => [k, S[k]])));
   commit(fn);
@@ -1468,7 +1471,7 @@ function bind(root) {
     try { await C.setFamilyName(i.value.trim().slice(0, 60)); cloud.household.name = i.value.trim().slice(0, 60); toast('Gespeichert'); } catch (e) { toast(e.message); }
   }));
   root.querySelectorAll('[data-filter-set]').forEach((b) => (b.onclick = () => { ui.recipeFilter = b.dataset.filterSet; render(); }));
-  root.querySelectorAll('[data-act]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); ACT[b.dataset.act]?.(b); }));
+  root.querySelectorAll('[data-act]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); if (b.parentElement?.closest('[data-open-recipe],[data-act]')) e.stopPropagation(); ACT[b.dataset.act]?.(b); }));
   root.querySelectorAll('[data-start-as]').forEach((b) => (b.onclick = () => commit((s) => { s.activeMember = b.dataset.startAs; s.onboarded = true; })));
   root.querySelectorAll('[data-member-name]').forEach((i) => (i.onchange = () => { S.family.members.find((m) => m.id === i.dataset.memberName).name = i.value.trim() || (i.dataset.memberName === 'p1' ? 'Ich' : 'Partnerin'); persist(); }));
   root.querySelectorAll('[data-family]').forEach((i) => (i.onchange = () => { S.family[i.dataset.family] = i.value.trim(); persist(); }));
@@ -1655,6 +1658,21 @@ const ACT = {
   'cook-now': (b) => cookSheet(b.dataset.id, ui.servings?.[b.dataset.id] ?? S.family.servings, null, ui.recipeSwap?.[b.dataset.id]),
   'ing-alt': (b) => ingAltSheet(b.dataset.id, b.dataset.name),
   'tg-new': () => composer(),
+  'tg-cook': (b) => tgPlan(b.dataset.id, true),
+  'cook-mode': (b) => cookNow(b.dataset.id, { entryId: b.dataset.entry || null }),
+  'save-month': (b) => { const ym = L.monthShift(ui.saveYm || curYm(), Number(b.dataset.d)); if (ym <= curYm()) { ui.saveYm = ym; render(); } },
+  'save-goto': (b) => { ui.saveYm = b.dataset.ym; render(); },
+  'save-share': async () => {
+    const rp = saveReport(ui.saveYm || curYm());
+    const blob = await saveShareImage(rp);
+    const file = new File([blob], `sparbericht-${rp.ym}.png`, { type: 'image/png' });
+    const canWir = cloudEnabled && cloud.user && C.social?.status === 'active';
+    sheet(`<h3 class="center" style="margin-top:8px">Sparbericht teilen</h3><img src="${URL.createObjectURL(blob)}" alt="" style="width:62%;display:block;margin:8px auto 4px;border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.2)">
+      <div class="btns">${canWir ? '<button class="btn" data-wir>🍲 Bei „Wir“ posten</button>' : ''}${navigator.canShare?.({ files: [file] }) ? `<button class="btn ${canWir ? 'secondary' : ''}" data-sys>Teilen …</button>` : ''}<button class="btn secondary" data-close>Abbrechen</button></div>`, (sh) => {
+      sh.querySelector('[data-wir]')?.addEventListener('click', () => { closeSheet(true); composer({ images: [blob], text: `Diesen ${L.monthName(rp.ym)} haben wir ${eur(rp.total)} gespart 💶` }); });
+      sh.querySelector('[data-sys]')?.addEventListener('click', async () => { try { await navigator.share({ files: [file], title: 'Unser Sparbericht' }); closeSheet(); } catch { /* abgebrochen */ } });
+    });
+  },
   'tg-post-recipe': (b) => composer({ recipe: recipeSnap(L.recipeById(b.dataset.id), ui.recipeSwap?.[b.dataset.id]), kind: 'recipe' }),
   'tg-like': (b) => tgLike(b.dataset.id),
   'tg-reels': (b) => openReels(b.dataset.id || null),
@@ -2122,6 +2140,7 @@ function editPantry(id, preset = null) {
   const targets = swapTargets(it);
   const opts = [{ k: 'used', t: 'Verbraucht', s: 'wird vom Vorrat abgezogen' },
     ...targets.map((x, i) => ({ k: `swap${i}`, t: `Statt ${x.cur} verwendet`, s: `für ${x.r.name} (${slotWhen(x.e)})` })),
+    { k: 'waste', t: 'Weggeworfen', s: 'abgelaufen oder verdorben, zählt im Sparbericht' },
     { k: 'wrong', t: 'War falsch, löschen', s: 'z. B. von der Foto-Analyse falsch erkannt' }];
   let pick = preset || null, rebuy = false;
   const amountFor = (k) => (k?.startsWith('swap') ? Math.min(it.qty, targets[Number(k.slice(4))].need) : it.qty);
@@ -2150,8 +2169,13 @@ function editPantry(id, preset = null) {
       const amt = Math.max(0, Number(sh.querySelector('[data-amt]').value.replace(',', '.')) || 0);
       const tg = pick.startsWith('swap') ? targets[Number(pick.slice(4))] : null;
       const p = L.productOf(it.name);
+      const waste = pick === 'waste';
+      const wasteEur = waste ? L.valueOf(it.name, amt, priceOpts()) : 0;
+      const rescued = waste ? [] : L.rescuedFrom([it], [[it.name, amt]], { opts: priceOpts(), date: today() });
       closeSheet();
       commit((s) => {
+        if (waste && amt > 0) s.saveLog = [...(s.saveLog || []), { id: L.uid(), kind: 'waste', date: today(), name: it.name, qty: amt, unit: it.unit, eur: wasteEur }].slice(-500);
+        if (rescued.length) s.saveLog = [...(s.saveLog || []), ...rescued].slice(-500);
         const x = s.pantry.find((y) => y.id === id);
         x.qty = Math.max(0, x.qty - amt);
         s.pantry = s.pantry.filter((y) => y.qty > 0);
@@ -2163,7 +2187,7 @@ function editPantry(id, preset = null) {
         }
         if (rebuy) s.shopping = L.mergeShopping(s.shopping, [{ name: it.name, qty: p ? p.pack : it.qty, unit: it.unit }], 'nachkaufen');
       });
-      toast(tg ? `${tg.r.name}: jetzt mit ${it.name}${rebuy ? ', nachkaufen gemerkt' : ''}` : `${it.name}: ${L.fmtQty(amt, it.unit)} gebucht${rebuy ? ', auf der Einkaufsliste' : ''}`);
+      toast(waste ? `${it.name} als weggeworfen gebucht${wasteEur ? ` (${eur(wasteEur)})` : ''}${rebuy ? ', auf der Einkaufsliste' : ''}` : tg ? `${tg.r.name}: jetzt mit ${it.name}${rebuy ? ', nachkaufen gemerkt' : ''}` : `${it.name}: ${L.fmtQty(amt, it.unit)} gebucht${rescued.length ? ', vor dem Verderben gerettet' : ''}${rebuy ? ', auf der Einkaufsliste' : ''}`);
     };
   });
 }
@@ -2311,7 +2335,9 @@ function tgGate() {
   if (!cloudEnabled) return '<div class="empty-state"><div class="e">🍲</div>„Wir“ braucht das Familien-Konto. Bitte in den Einstellungen anmelden.</div>';
   if (!cloud.user) return '<div class="empty-state"><div class="e">🍲</div>Bitte zuerst anmelden.<div class="btns"><button class="btn" data-push="settings">Zu den Einstellungen</button></div></div>';
   if (!TG.ready) { setTimeout(tgInit, 0); return '<div class="center mt"><span class="spinner dark"></span></div>'; }
-  if (TG.err && !C.social.status) return `<div class="empty-state"><div class="e">⚠️</div>${esc(TG.err)}<p class="footnote">Ist „Wir“ in Supabase schon eingerichtet?</p></div>`;
+  if (TG.err && !C.social.status) return /could not find|does not exist|PGRST20|schema cache|404|not found/i.test(TG.err)
+    ? `<div class="card mt center tg-hello"><div style="font-size:52px">🚧</div><h2>„Wir“ startet in Kürze</h2><p>Hier entsteht euer gemeinsamer Treffpunkt für alle Familien: Fotos, Videos, Rezepte und Umfragen. Der Admin schaltet ihn gerade frei.</p>${ui.access?.admin ? '<p class="footnote">Admin: In Supabase fehlt noch die Einrichtung (social.sql und die Funktion „push“).</p>' : ''}<button class="btn secondary" data-act="tg-recheck">Nochmal prüfen</button></div>`
+    : `<div class="empty-state"><div class="e">⚠️</div>${esc(TG.err)}<p class="footnote">Bitte später nochmal versuchen.</p><div class="btns"><button class="btn secondary" data-act="tg-recheck">Nochmal prüfen</button></div></div>`;
   if (C.social.status === 'blocked') return '<div class="empty-state"><div class="e">🔒</div>Dein Zugang zu „Wir“ ist gerade gesperrt.<br>Bitte beim Admin melden.</div>';
   if (!C.social.me) return `<div class="card mt center tg-hello"><div style="font-size:52px">👋</div><h2>Willkommen bei „Wir“</h2><p>Euer gemeinsamer Treffpunkt: Fotos, Videos, Umfragen und Rezepte von allen Familien. Rezepte holt ihr mit einem Tipp samt Zutaten in euren Wochenplan.</p><p class="footnote">Zuerst brauchst du einen Nickname. Den sehen alle, deinen echten Namen nicht.</p><button class="btn" data-act="tg-edit-profile">Nickname wählen</button></div>`;
   if (C.social.status === 'pending') return `<div class="card mt center tg-hello"><div style="font-size:52px">⏳</div><h2>Fast geschafft, @${esc(C.social.me.nickname)}</h2><p>Der Admin muss dich einmal freischalten. Danach siehst du hier alle Posts.</p><button class="btn secondary" data-act="tg-recheck">Nochmal prüfen</button></div>`;
@@ -2366,7 +2392,7 @@ function postCard(p) {
     ${p.text ? `<div class="tg-text ${long ? 'clamp' : ''}">${linkify(p.text)}</div>${long ? '<button class="tg-mehr" data-tg-mehr>mehr</button>' : ''}` : ''}
     ${p.poll ? pollHtml(p) : ''}
     ${r ? `<div class="tg-recipe"><div class="tg-r-ic">${esc(r.emoji || '🍽️')}</div><div class="main"><b>${esc(r.name)}</b><small>${[r.kcal ? `${r.kcal} kcal` : '', r.time ? `${r.time} Min` : '', `${(r.ing || []).length + (r.extra || []).length} Zutaten`].filter(Boolean).join(' · ')}</small></div>
-      <button class="btn small" data-act="tg-plan" data-id="${p.id}">📅 Einplanen</button></div>
+      <span class="tg-rbtns"><button class="btn small secondary" data-act="tg-plan" data-id="${p.id}">📅 Planen</button><button class="btn small" data-act="tg-cook" data-id="${p.id}">▶ Kochen</button></span></div>
       <button class="tg-link" data-act="tg-recipe" data-id="${p.id}">Rezept ansehen</button>` : ''}
     ${p.comments ? `<button class="tg-link" data-act="tg-comments" data-id="${p.id}">${p.comments === 1 ? '1 Kommentar ansehen' : `Alle ${p.comments} Kommentare ansehen`}</button>` : `<button class="tg-link" data-act="tg-comments" data-id="${p.id}">Kommentieren …</button>`}
     ${mine ? '' : ''}
@@ -2425,7 +2451,7 @@ async function tgLike(id) {
 }
 
 /** Rezept eines Posts in den eigenen Wochenplan holen (mit Vorratsabgleich und Einkaufsvorschlag). */
-function tgPlan(id) {
+function tgPlan(id, now = false) {
   const p = tgPost(id); const r = p?.recipe; if (!r) return;
   let rid = r.id && L.recipeById(r.id) && !r.own ? r.id : null;
   if (!rid) {
@@ -2437,7 +2463,7 @@ function tgPlan(id) {
       L.setCustomRecipes(S.myRecipes);
     }
   }
-  planRecipeSheet(rid);
+  if (now) cookNow(rid); else planRecipeSheet(rid);
 }
 
 function tgRecipeSheet(id) {
@@ -2675,7 +2701,7 @@ function profileSheet() {
 const recipeSnap = (r, swap) => { const x = L.withSwap(r, swap); return { id: r.id, name: x.name, emoji: x.emoji, kcal: x.kcal, time: x.time, meal: x.meal, ing: x.ing, steps: x.steps, kidTip: x.kidTip || '', own: !!(swap && Object.keys(swap).length) || !!r.custom, extra: r.extra || [] }; };
 
 function composer(pre = {}) {
-  const st = { media: [], text: pre.text || '', recipe: pre.recipe || null, kind: pre.kind || 'free', busy: false, poll: pre.poll || null };
+  const st = { media: (pre.images || []).map((b) => ({ blob: b, url: URL.createObjectURL(b), src: b })), text: pre.text || '', recipe: pre.recipe || null, kind: pre.kind || 'free', busy: false, poll: pre.poll || null };
   document.querySelector('.tg-compose')?.remove();
   const el = document.createElement('div'); el.className = 'tg-compose'; document.body.append(el);
   const close = () => { st.media.forEach((m) => URL.revokeObjectURL(m.url)); el.classList.add('out'); setTimeout(() => el.remove(), 240); };
@@ -2925,13 +2951,14 @@ function openStory(groupId, idx = 0) {
       ${imgBox(r, 'st-media')}
       <div class="st-tap l" data-prev></div><div class="st-tap r" data-next></div>
       <div class="st-info"><h2>${esc(r.name)}</h2><div class="st-meta">🔥 ${r.kcal} kcal · ⏱ ${r.time} Min${perPortion(r) ? ` · ≈ ${eur(perPortion(r))}` : ''}</div><p class="st-why">${esc(it.why)}</p>
-        <div class="st-act"><button class="btn secondary" data-open>Rezept ansehen</button><button class="btn" data-plan>📅 Einplanen</button></div></div>`;
+        <div class="st-act"><button class="btn secondary" data-open>Rezept</button><button class="btn secondary" data-plan>📅 Einplanen</button><button class="btn" data-cook>▶ Kochen</button></div></div>`;
     hydrateImages(el);
     el.querySelector('[data-x]').onclick = close;
     el.querySelector('[data-prev]').onclick = () => go(-1);
     el.querySelector('[data-next]').onclick = () => go(1);
     el.querySelector('[data-open]').onclick = () => { clearTimeout(timer); el.remove(); push('rezept', r.id); };
-    el.querySelector('[data-plan]').onclick = () => { quickPlan(r.id, true); go(1); };
+    el.querySelector('[data-plan]').onclick = () => { clearTimeout(timer); el.remove(); planRecipeSheet(r.id); };
+    el.querySelector('[data-cook]').onclick = () => { clearTimeout(timer); el.remove(); cookNow(r.id); };
     run(6000);
   };
   // Gedrückt halten = Pause, nach unten ziehen = schließen
@@ -2976,9 +3003,11 @@ function openSwipe() {
     if (i >= deck.length) {
       el.innerHTML = `<div class="sw-head"><span></span><b>Für dich</b><button class="st-x" data-x aria-label="Schließen">✕</button></div>
         <div class="sw-done"><div style="font-size:56px">${planned.length ? '🎉' : '👍'}</div><h2>${planned.length ? `${planned.length} ${planned.length === 1 ? 'Gericht' : 'Gerichte'} eingeplant` : 'Fertig für heute'}</h2>
-        <p>${planned.map((p) => `${esc(L.recipeById(p.id).name)}: ${esc(p.when)}`).join('<br>') || 'Die App merkt sich, was ihr weggewischt habt, und schlägt öfter vor, was zu euch passt.'}</p>
+        ${planned.length ? `<div class="sw-plist">${planned.map((p, n) => `<div class="sw-pl"><div><b>${esc(L.recipeById(p.id).name)}</b><small>${esc(p.when)}</small></div><button data-move="${n}">Tag ändern</button><button class="go" data-cooknow="${n}" aria-label="Jetzt kochen">▶</button></div>`).join('')}</div>` : '<p>Die App merkt sich, was ihr weggewischt habt, und schlägt öfter vor, was zu euch passt.</p>'}
         ${planned.length ? '<button class="btn" data-shop>🛒 Fehlendes auf die Einkaufsliste</button>' : ''}<button class="btn secondary" data-x2>Fertig</button></div>`;
       el.querySelector('[data-x]').onclick = close; el.querySelector('[data-x2]').onclick = close;
+      el.querySelectorAll('[data-move]').forEach((b) => (b.onclick = () => { const p = planned[Number(b.dataset.move)]; commit((st) => { st.plan = st.plan.filter((e) => e.id !== p.entryId); }); el.remove(); planRecipeSheet(p.id); }));
+      el.querySelectorAll('[data-cooknow]').forEach((b) => (b.onclick = () => { const p = planned[Number(b.dataset.cooknow)]; commit((st) => { const e = st.plan.find((x) => x.id === p.entryId); if (e) { const sl = new Date().getHours() < 15 ? 'Mittag' : 'Abend'; st.plan = st.plan.filter((x) => x.id === e.id || !(x.date === today() && x.slot === sl)); e.date = today(); e.slot = sl; } }); el.remove(); cookNow(p.id, { entryId: p.entryId }); }));
       const sb = el.querySelector('[data-shop]');
       if (sb) sb.onclick = () => { const names = [...new Set(planned.flatMap((p) => L.recipeById(p.id).ing.map(([n]) => n)))]; const delta = L.shoppingDelta(S.plan.filter((e) => e.date >= today()), S.pantry, S.shopping, names); commit((st) => { st.shopping = L.mergeShopping(st.shopping, delta.map((d) => ({ name: d.name, qty: d.qty }))); }); toast(delta.length ? `${delta.length} Artikel auf der Einkaufsliste` : 'Alles schon da ✓'); close(); };
       return;
@@ -3109,7 +3138,8 @@ function planEntrySheet(entryId) {
       ${e.by || e.at ? `<p class="footnote" style="text-align:center;margin-top:-6px">Eingetragen${e.by ? ` von ${esc(e.by)}` : ''}${e.at ? `, ${whenText(e.at)}` : ''}${e.auto ? ' (automatisch geplant)' : ''}</p>` : ''}
       ${e.leftover ? '<p class="footnote">Reste vom Vorabend: Die Zutaten wurden schon beim Kochen abgezogen.</p>' : ''}
       ${e.double ? '<p class="footnote">Doppelte Menge kochen: Die Hälfte gibt es morgen Mittag aufgewärmt.</p>' : ''}
-      ${e.cooked ? '' : e.leftover ? '<button class="btn blue" data-a="eaten">✓ Gegessen</button>' : '<button class="btn blue" data-a="cook">🍳 Gekocht – Vorrat abziehen</button>'}
+      ${e.cooked || e.leftover ? '' : '<button class="btn ck-start" data-a="cookmode"><span>▶</span> Kochmodus starten</button>'}
+      ${e.cooked ? '' : e.leftover ? '<button class="btn blue" data-a="eaten">✓ Gegessen</button>' : '<button class="btn secondary" data-a="cook">🍳 Gekocht – Vorrat abziehen</button>'}
       <button class="btn secondary" data-a="open">Rezept ansehen</button>
       ${cloudEnabled && cloud.user && !e.leftover ? '<button class="btn secondary" data-a="post">🍲 Bei „Wir“ posten</button>' : ''}
       ${e.cal ? `<p class="footnote" style="text-align:center">📆 Im Kalender seit ${whenText(e.cal)}</p><button class="btn secondary" data-a="uncal">Kalender-Markierung zurücksetzen</button>` : ''}
@@ -3120,6 +3150,7 @@ function planEntrySheet(entryId) {
       closeSheet();
       const a = b.dataset.a;
       if (a === 'cook') setTimeout(() => cookSheet(r.id, e.servings, entryId), 300);
+      if (a === 'cookmode') setTimeout(() => cookNow(r.id, { entryId }), 300);
       if (a === 'eaten') commit((s) => { s.plan.find((x) => x.id === entryId).cooked = true; });
       if (a === 'open') push('rezept', r.id);
       if (a === 'post') setTimeout(() => composer({ recipe: recipeSnap(r, e.swap), kind: 'plan', text: `${e.date === today() ? 'Heute' : dayName(e.date)} gibt es bei uns ${L.withSwap(r, e.swap).name} 😋` }), 300);
@@ -3162,6 +3193,7 @@ function nextMealCard() {
   const [c1, c2] = grad(r.id);
   return `<div class="nextmeal">
     <button class="rimg" data-open-recipe="${r.id}" style="--c1:${c1};--c2:${c2};width:100%"><span>${r.emoji}</span><img data-rimg="${r.id}" alt=""><span class="scrim"></span>
+      <span class="nm-play" data-act="cook-mode" data-id="${r.id}"${e ? ` data-entry="${e.id}"` : ''} role="button" aria-label="Kochmodus starten">▶ Kochen</span>
       <span class="nm-top"><span class="nm-when">${esc(when)}${e?.leftover ? ' · Reste von gestern' : ''}</span>${(() => { const [main, sub] = r.name.split(/\s*\((.*)\)\s*$/); return `<span class="nm-title" style="display:block">${esc(main)}</span>${sub ? `<span class="nm-sub">${esc(sub)}</span>` : ''}`; })()}</span></button>
     <div class="nm-body">
       <div class="nm-facts"><span><b>${r.time} Min</b></span><span><b>${r.kcal}</b> kcal</span>${cost ? `<span class="cost"><b>${eur(cost)}</b> pro Portion</span>` : ''}${m.missing.length ? `<span class="miss">${m.missing.length} ${m.missing.length === 1 ? 'Zutat fehlt' : 'Zutaten fehlen'}</span>` : '<span class="ok">Alles da</span>'}</div>
@@ -3249,8 +3281,12 @@ function cookSheet(recipeId, servings, entryId, swap = null) {
 function cook(recipeId, servings, entryId, ing = null) {
   const r = L.recipeById(recipeId);
   const res = ing ? L.consumeRecipe(S.pantry, { ...r, ing }, 1) : L.consumeRecipe(S.pantry, r, servings);
-  undoable('Guten Appetit! Vorrat aktualisiert', (s) => {
+  const used = ing || r.ing.map(([n, q]) => [n, L.needQty(n, q, servings)]);
+  const saved = L.rescuedFrom(S.pantry, used, { opts: priceOpts(), recipeId, date: today() });
+  const savedEur = saved.reduce((t, x) => t + x.eur, 0);
+  undoable(savedEur >= 0.1 ? `Guten Appetit! ${eur(savedEur)} vor dem Verderben gerettet` : 'Guten Appetit! Vorrat aktualisiert', (s) => {
     s.pantry = res.pantry;
+    if (saved.length) s.saveLog = [...(s.saveLog || []), ...saved].slice(-500);
     s.history.push({ date: today(), recipeId });
     if (entryId) s.plan.find((x) => x.id === entryId).cooked = true;
     else if (!s.plan.some((x) => x.date === today() && x.recipeId === recipeId)) {
@@ -3278,6 +3314,324 @@ function rebuySheet(items) {
   });
 }
 
+// ---------------- Sparbericht ----------------
+const SAVE_COL = { offer: '#6ee7a0', rescue: '#ffb340', less: '#5ac8fa', waste: '#ff3b30' };
+const curYm = () => today().slice(0, 7);
+const saveReport = (ym = curYm()) => L.savingsReport({ priceLog: S.priceLog || [], saveLog: S.saveLog || [] }, ym);
+const storeName = (k) => STORES[k]?.name || k;
+
+/** Kleine Karte auf Start: Gespart im Monat, mit Mini-Balken der letzten Monate. */
+function saveCard() {
+  const rp = saveReport();
+  const max = Math.max(...rp.hist.map((h) => h.total), 0.01);
+  const anyData = (S.priceLog || []).some((x) => x.src === 'bon') || (S.saveLog || []).length;
+  if (!anyData) return `<button class="savecard empty" data-push="sparen"><span class="sv-ic">💶</span><span class="sv-main"><b>Sparbericht</b><small>Seht jeden Monat, was ihr durch Angebote und weniger Wegwerfen spart</small></span><span class="sv-chev">›</span></button>`;
+  return `<button class="savecard" data-push="sparen"><span class="sv-main"><small>Gespart im ${esc(L.monthName(rp.ym))}</small><b class="sv-num">${eur(rp.total)}</b>${rp.wasteEur ? `<small class="sv-w">${eur(rp.wasteEur)} weggeworfen</small>` : rp.rescueEur ? `<small>davon ${eur(rp.rescueEur)} gerettet</small>` : ''}</span>
+    <span class="sv-bars" aria-hidden="true">${rp.hist.map((h, i) => `<i style="height:${Math.max(6, Math.round(h.total / max * 100))}%;${i === rp.hist.length - 1 ? 'background:#fff' : ''}"></i>`).join('')}</span><span class="sv-chev">›</span></button>`;
+}
+
+function donut(parts, size = 168, stroke = 18) {
+  const r = (size - stroke) / 2, c = 2 * Math.PI * r;
+  const sum = parts.reduce((t, p) => t + p.v, 0);
+  let off = 0;
+  const gap = parts.filter((p) => p.v > 0).length > 1 ? 4 : 0;
+  const segs = sum > 0 ? parts.filter((p) => p.v > 0).map((p) => { const len = Math.max(0, p.v / sum * c - gap); const s = `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${p.c}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${len} ${c - len}" stroke-dashoffset="${-off}" class="dn-seg"/>`; off += p.v / sum * c; return s; }).join('') : '';
+  return `<svg class="donut" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" style="transform:rotate(-90deg)"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="${stroke}"/>${segs}</svg>`;
+}
+
+PAGES.sparen = () => {
+  const ym = ui.saveYm || curYm();
+  const rp = saveReport(ym);
+  const isNow = ym === curYm();
+  const max = Math.max(...rp.hist.map((h) => h.total), 0.01);
+  const top = (() => { const cnt = {}; for (const h of S.history || []) if (h.recipeId) cnt[h.recipeId] = (cnt[h.recipeId] || 0) + 1; const id = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0]; return id ? L.recipeById(id) : L.recipeById('nudeln-tomate') || null; })();
+  const pp = top ? L.recipeCost(top, 1, priceOpts()).perPortion : 0;
+  const equiv = top && pp > 0.3 && rp.total >= pp ? `Das sind etwa <b>${Math.floor(rp.total / pp)} Portionen ${esc(top.name.replace(/\s*\(.*\)\s*$/, ''))}</b>.` : '';
+  const parts = [{ k: 'offer', t: 'Angebote & Rabatte', s: 'laut Kassenzettel', v: rp.offerEur, c: SAVE_COL.offer }, { k: 'rescue', t: 'Gerettet', s: 'Bald-Verderbliches verbraucht', v: rp.rescueEur, c: SAVE_COL.rescue }, { k: 'less', t: 'Weniger weggeworfen', s: rp.hasPrev ? `als im ${L.monthName(L.monthShift(ym, -1))}` : 'ab dem 2. Monat', v: rp.lessWaste, c: SAVE_COL.less }];
+  const row = (ic, t, s, val, cls = '') => `<div class="row"><div class="ic">${ic}</div><div class="main"><div class="t">${t}</div>${s ? `<div class="s">${s}</div>` : ''}</div><span class="val sv-val ${cls}">${val}</span></div>`;
+  const wasteTrend = rp.hasPrev ? (rp.wasteEur < rp.prevWasteEur ? `<span class="sv-good">↓ ${eur(rp.prevWasteEur - rp.wasteEur)} weniger als im ${esc(L.monthName(L.monthShift(ym, -1)))}</span>` : rp.wasteEur > rp.prevWasteEur ? `<span class="sv-bad">↑ ${eur(rp.wasteEur - rp.prevWasteEur)} mehr als im ${esc(L.monthName(L.monthShift(ym, -1)))}</span>` : 'Genauso viel wie im Vormonat') : '';
+  return `<div class="navbar"><button class="back" data-back>Zurück</button><span class="title">Sparbericht</span><button class="action" data-act="save-share" aria-label="Teilen"><svg viewBox="0 0 24 24" class="i"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+  <section class="svhero">
+    <div class="sv-month"><button data-act="save-month" data-d="-1" aria-label="Vormonat">‹</button><span>${esc(L.monthName(ym, true))}</span><button data-act="save-month" data-d="1" ${isNow ? 'disabled' : ''} aria-label="Nächster Monat">›</button></div>
+    <div class="sv-ring">${donut(parts.map((p) => ({ v: p.v, c: p.c })))}<div class="sv-center"><small>${isNow ? 'bisher gespart' : 'gespart'}</small><b class="sv-count" data-to="${rp.total}">${eur(rp.total)}</b></div></div>
+    ${equiv ? `<p class="sv-equiv">${equiv}</p>` : rp.empty ? '<p class="sv-equiv">Noch nichts gebucht in diesem Monat.</p>' : ''}
+    <div class="sv-legend">${parts.map((p) => `<div><i style="background:${p.c}"></i><span>${p.t}<small>${esc(p.s)}</small></span><b>${eur(p.v)}</b></div>`).join('')}</div>
+  </section>
+  <div class="caption">Letzte 6 Monate</div>
+  <div class="card sv-chart">${rp.hist.map((h) => `<button data-act="save-goto" data-ym="${h.ym}" class="${h.ym === ym ? 'on' : ''}"><span class="sv-amt">${h.total >= 1 ? Math.round(h.total) + ' €' : h.total > 0 ? eur(h.total) : ''}</span><span class="sv-col"><i style="height:${Math.max(3, Math.round(h.total / max * 100))}%"></i></span><small>${esc(L.monthName(h.ym).slice(0, 3))}</small></button>`).join('')}</div>
+  <p class="footnote center">Dieses Jahr bisher: <b>${eur(rp.yearTotal)}</b> gespart</p>
+
+  ${rp.offers.length ? `<div class="caption">Beste Schnäppchen</div><div class="group">${rp.offers.slice(0, 8).map((x) => row(prodIcon(x.name, true), esc(x.name), `${esc(storeName(x.store))} · ${x.n > 1 ? `${x.n}× ` : ''}${eur(x.paid)}${x.ref ? ` statt ${eur(x.ref)}` : ''}${x.how === 'rabatt' ? ' · Rabatt' : ''}`, `−${eur(x.eur)}`, 'good')).join('')}${rp.offers.length > 8 ? `<div class="row"><div class="main s">und ${rp.offers.length - 8} weitere</div></div>` : ''}</div>` : ''}
+
+  ${rp.rescued.length ? `<div class="caption">Vor dem Verderben gerettet</div><div class="group">${rp.rescued.slice(0, 8).map((x) => { const r = x.recipeId && L.recipeById(x.recipeId); return row(prodIcon(x.name, true), esc(x.name), `${L.fmtQty(x.qty, x.unit)}${r ? ` für ${esc(r.name)}` : ''}${x.left != null ? ` · ${x.left <= 0 ? 'war schon fällig' : x.left === 1 ? 'noch 1 Tag' : `noch ${x.left} Tage`}` : ''}`, `+${eur(x.eur)}`, 'warm'); }).join('')}</div>` : ''}
+
+  <div class="caption">Weggeworfen</div>
+  ${rp.wasted.length ? `<div class="group">${rp.wasted.slice(0, 8).map((x) => row(prodIcon(x.name, true), esc(x.name), `${L.fmtQty(x.qty, x.unit)} · ${fmtDay(x.date)}`, eur(x.eur), 'bad')).join('')}<div class="row"><div class="main"><div class="t">Zusammen ${eur(rp.wasteEur)}</div><div class="s">${wasteTrend}</div></div></div></div>`
+    : `<div class="card sv-none"><b>${rp.hasPrev && rp.prevWasteEur ? 'Nichts weggeworfen 👏' : 'Nichts gebucht'}</b><p>Wenn mal etwas schlecht wird: im Vorrat antippen und „Weggeworfen“ wählen. So seht ihr, ob es weniger wird.</p></div>`}
+  ${rp.oftenWasted.length ? `<div class="card sv-tip"><b>💡 ${esc(rp.oftenWasted[0].name)} landet öfter im Müll</b><p>${rp.oftenWasted[0].n}× weggeworfen. Kleinere Packung kaufen oder in den ersten zwei Tagen nach dem Einkauf einplanen. Die App schlägt Gerichte mit Bald-Verderblichem automatisch weiter oben vor.</p></div>` : ''}
+
+  ${rp.empty && isNow ? `<div class="caption">So füllt sich der Bericht</div><div class="group">
+    <button class="row chev" data-tab="einkauf"><div class="ic">🧾</div><div class="main"><div class="t">Kassenzettel fotografieren</div><div class="s">Rabatte und Preise unter Normalpreis zählen als Ersparnis</div></div></button>
+    <button class="row chev" data-tab="vorrat"><div class="ic">⏳</div><div class="main"><div class="t">Bald-Verderbliches kochen</div><div class="s">Was kurz vor dem Ablauf verbraucht wird, gilt als gerettet</div></div></button>
+    <button class="row chev" data-tab="vorrat"><div class="ic">🗑️</div><div class="main"><div class="t">Weggeworfenes buchen</div><div class="s">Im Vorrat antippen, „Weggeworfen“ wählen</div></div></button></div>` : ''}
+  <details class="sv-how"><summary>So rechnet die App</summary><p><b>Angebote:</b> Rabattzeilen vom Kassenzettel zählen genau. Ohne Rabattzeile zählt, was mindestens 8 % unter dem üblichen Ladenpreis lag (Schätzpreise der App). <b>Gerettet:</b> Wert der Zutaten, die höchstens 2 Tage vor dem Verderben gekocht oder verbraucht wurden. <b>Weniger weggeworfen:</b> Unterschied zum Vormonat, wenn es weniger war. Werte in Euro sind Schätzungen über den günstigsten eurer Läden.</p></details>`;
+};
+
+/** Teilbild (1080×1350) fürs Handy: Monat, Summe, drei Teile. */
+async function saveShareImage(rp) {
+  const W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#0f5132'); bg.addColorStop(1, '#1f8a52'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(255,255,255,.06)'; for (let i = 0; i < 6; i++) { g.beginPath(); g.arc(W - 120 + i * 10, 160 + i * 40, 260 - i * 30, 0, 7); g.fill(); }
+  const font = (w, s) => `${w} ${s}px ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif`;
+  g.fillStyle = 'rgba(255,255,255,.75)'; g.font = font(600, 44); g.fillText(`Unser Sparbericht · ${L.monthName(rp.ym, true)}`, 80, 150);
+  g.fillStyle = '#fff'; g.font = font(800, 190); g.fillText(eur(rp.total), 72, 380);
+  g.font = font(600, 52); g.fillStyle = 'rgba(255,255,255,.9)'; g.fillText('gespart mit dem Essensplaner', 80, 470);
+  const parts = [['Angebote & Rabatte', rp.offerEur, '#7ee2a8'], ['Gerettet', rp.rescueEur, '#ffc46b'], ['Weniger weggeworfen', rp.lessWaste, '#8cc8ff']];
+  const sum = parts.reduce((t, p) => t + p[1], 0) || 1;
+  let x = 80; const bw = W - 160;
+  for (const [, v, c] of parts) { const w = v / sum * bw; g.fillStyle = c; g.beginPath(); g.roundRect(x, 560, Math.max(0, w - 6), 46, 23); g.fill(); x += w; }
+  parts.forEach(([t, v, c], i) => { const y = 720 + i * 130; g.fillStyle = c; g.beginPath(); g.arc(104, y - 18, 22, 0, 7); g.fill(); g.fillStyle = '#fff'; g.font = font(600, 50); g.fillText(t, 150, y); g.font = font(800, 56); const s = eur(v); g.fillText(s, W - 80 - g.measureText(s).width, y); });
+  g.fillStyle = 'rgba(255,255,255,.7)'; g.font = font(500, 40); g.fillText(`Dieses Jahr: ${eur(rp.yearTotal)}`, 80, H - 110);
+  return new Promise((res) => cv.toBlob((b) => res(b), 'image/png'));
+}
+
+// ---------------- Kochmodus ----------------
+const SPK_ON = '<svg viewBox="0 0 24 24" class="i"><path d="M11 5 6 9H3v6h3l5 4V5z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>', SPK_OFF = '<svg viewBox="0 0 24 24" class="i"><path d="M11 5 6 9H3v6h3l5 4V5z" fill="currentColor"/><path d="m16 9 5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>', MIC_I = '<svg viewBox="0 0 24 24" class="i"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const CK = { timers: [], tick: 0, audio: null, alarmOn: false };
+const fmtClock = (s) => { s = Math.max(0, Math.ceil(s)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`; };
+const fmtDur = (sec) => sec >= 3600 ? `${String(Math.round(sec / 360) / 10).replace('.', ',')} Std` : sec >= 60 ? `${Math.round(sec / 60)} Min` : `${sec} Sek`;
+
+function beep() {
+  try {
+    CK.audio ||= new (window.AudioContext || window.webkitAudioContext)();
+    const a = CK.audio, t = a.currentTime;
+    [0, 0.22, 0.44].forEach((d, i) => { const o = a.createOscillator(), v = a.createGain(); o.type = 'sine'; o.frequency.value = i === 2 ? 1175 : 880; v.gain.setValueAtTime(0.0001, t + d); v.gain.exponentialRampToValueAtTime(0.5, t + d + 0.02); v.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.18); o.connect(v).connect(a.destination); o.start(t + d); o.stop(t + d + 0.2); });
+  } catch { /* ohne Ton */ }
+}
+
+/** „Jetzt kochen“: fehlt etwas, erst fragen (Alternativen oder trotzdem), sonst gleich in den Kochmodus. */
+function cookNow(recipeId, { entryId = null } = {}) {
+  const e = entryId ? S.plan.find((x) => x.id === entryId) : null;
+  const r0 = L.recipeById(recipeId); if (!r0) return;
+  const swap = e?.swap || ui.recipeSwap?.[recipeId] || null;
+  const sv = e?.servings || ui.servings?.[recipeId] || S.family.servings;
+  const m = L.recipeMatch(L.withSwap(r0, swap), S.pantry, sv);
+  if (!m.missing.length) return openCook(recipeId, { servings: sv, entryId, swap });
+  sheet(`<h3 class="center" style="margin-top:8px">${esc(r0.emoji)} ${esc(r0.name)}</h3>
+    <p class="footnote center" style="margin-top:0">${m.missing.length === 1 ? 'Eine Zutat fehlt' : `${m.missing.length} Zutaten fehlen`}:</p>
+    <div class="group">${m.missing.map((x) => `<button class="row chev" data-alt="${esc(x.name)}"><div class="ic">${prodIcon(x.name, true)}</div><div class="main"><div class="t">${esc(x.name)}</div><div class="s">${L.altsFor(r0, x.name, S.pantry).alts.some((a) => a.have) ? 'Ersatz im Vorrat, antippen' : 'Alternativen ansehen'}</div></div><span class="val miss">${x.have ? 'zu wenig' : 'fehlt'}</span></button>`).join('')}</div>
+    <div class="btns"><button class="btn" data-go>▶ Trotzdem kochen</button><button class="btn secondary" data-close>Abbrechen</button></div>`, (sh) => {
+    sh.querySelector('[data-go]').onclick = () => { closeSheet(true); openCook(recipeId, { servings: sv, entryId, swap }); };
+    sh.querySelectorAll('[data-alt]').forEach((b) => (b.onclick = () => { closeSheet(true); push('rezept', recipeId); setTimeout(() => ACT['ing-alt']?.({ dataset: { id: recipeId, name: b.dataset.alt } }), 350); }));
+  });
+}
+
+function openCook(recipeId, { servings = null, entryId = null, swap = null } = {}) {
+  const entry = entryId ? S.plan.find((x) => x.id === entryId) : null;
+  const sw = swap || entry?.swap || ui.recipeSwap?.[recipeId] || null;
+  const r = L.withSwap(L.recipeById(recipeId), sw);
+  if (!r) return;
+  const st = { i: 0, sv: servings || entry?.servings || ui.servings?.[recipeId] || S.family.servings, got: new Set(), listen: false, speak: false, rec: null, lock: null, vid: null, heard: '', lastCmd: 0, expanded: null };
+  const pages = r.steps.length + 2; // Bereitlegen, Schritte, Fertig
+  const kidStep = r.steps.findIndex((s) => /kind/i.test(s));
+  document.querySelector('.ck')?.remove();
+  const el = document.createElement('div'); el.className = 'ck'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', `Kochmodus ${r.name}`);
+  document.body.append(el);
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const [c1, c2] = grad(r.id);
+
+  const ingList = () => L.ingOf(r, null).map(([n, q]) => ({ name: n, qty: L.needQty(n, q, st.sv), unit: L.unitOf(n) }));
+  const stepHtml = (s, k) => {
+    const timers = L.stepTimers(s), ings = L.stepIngredients(s, r.ing, st.sv);
+    return `<section class="ck-page ck-step" data-p="${k + 1}"><div class="ck-in">
+      <div class="ck-no">Schritt ${k + 1} <span>von ${r.steps.length}</span></div>
+      <p class="ck-text">${esc(s)}</p>
+      ${ings.length ? `<div class="ck-ings">${ings.map((x) => `<span>${prodIcon(x.name)}<b>${L.fmtQty(x.qty, x.unit)}</b> ${esc(x.name)}</span>`).join('')}</div>` : ''}
+      ${timers.map((t) => `<button class="ck-tbtn" data-start="${t.sec}" data-label="${esc(t.label)}"><span class="ck-tic">⏱</span><span><b>${fmtDur(t.sec)}</b> ${esc(t.label)}</span><span class="ck-go">Start</span></button>`).join('')}
+      ${k === kidStep ? `<div class="ck-kid">⭐ ${esc(r.kidTip || '')}</div>` : ''}
+    </div></section>`;
+  };
+  const introHtml = () => `<section class="ck-page ck-intro" data-p="0"><div class="ck-in">
+      <div class="ck-hero" style="--c1:${c1};--c2:${c2}"><span>${r.emoji}</span><img data-rimg="${r.id}" alt=""></div>
+      <h2 class="ck-name">${esc(r.name)}</h2>
+      <div class="ck-facts"><span>⏱ ${r.time} Min</span><span>🔥 ${r.kcal} kcal</span><span>${r.steps.length} Schritte</span></div>
+      <div class="ck-serv"><span>Portionen</span><div class="stepper"><button data-sv="-0.5" aria-label="weniger">−</button><span>${String(st.sv).replace('.', ',')}</span><button data-sv="0.5" aria-label="mehr">+</button></div></div>
+      <div class="ck-sub">Bereitlegen <small>antippen zum Abhaken</small></div>
+      <div class="ck-mise">${ingList().map((x) => `<button class="${st.got.has(x.name) ? 'on' : ''}" data-got="${esc(x.name)}"><span class="ck-chk"></span>${prodIcon(x.name)}<span class="ck-mn">${esc(x.name)}</span><b>${L.fmtQty(x.qty, x.unit)}</b></button>`).join('')}</div>
+      ${r.device ? `<div class="ck-note">🔧 ${esc(r.device)}</div>` : ''}
+      ${SR ? '<div class="ck-note">🎙️ Tipp: Mikrofon oben antippen und mit „weiter“, „zurück“, „nochmal“ oder „Timer“ steuern. Hände bleiben sauber.</div>' : ''}
+    </div></section>`;
+  const endHtml = () => `<section class="ck-page ck-end" data-p="${pages - 1}"><div class="ck-in">
+      <div class="ck-burst" aria-hidden="true">${[...Array(14)].map((_, i) => `<i style="--a:${i * 360 / 14}deg;--d:${(i % 3) * 60}ms;--c:${['#ffd60a', '#ff9f0a', '#30d158', '#64d2ff', '#ff375f'][i % 5]}"></i>`).join('')}</div>
+      <div class="ck-done">🍽️</div><h2>Fertig!</h2><p>Guten Appetit${S.family.kidName && S.family.kidName !== 'Kind' ? `, auch an ${esc(S.family.kidName)}` : ''}!</p>
+      <button class="btn" data-ck="booked">Gekocht – Vorrat abziehen</button>
+      ${cloudEnabled && cloud.user && C.social?.status === 'active' ? '<button class="btn secondary ck-sec" data-ck="post">📷 Foto bei „Wir“ posten</button>' : ''}
+      <button class="btn secondary ck-sec" data-ck="close">Schließen</button>
+    </div></section>`;
+
+  const timerDock = () => CK.timers.map((t) => {
+    const left = t.paused ? t.left : (t.end - Date.now()) / 1000;
+    const p = Math.max(0, Math.min(1, 1 - left / t.total));
+    return `<div class="ck-timer ${t.done ? 'done' : ''} ${t.paused ? 'paused' : ''}" data-tid="${t.id}"><button class="ck-tmain" data-tt="${t.id}" style="--p:${p * 360}deg"><span class="ck-ring"></span><span class="ck-tl"><b>${t.done ? 'Fertig!' : fmtClock(left)}</b><small>${esc(t.label)}</small></span></button>
+      ${st.expanded === t.id || t.done ? `<span class="ck-tact">${t.done ? `<button data-tstop="${t.id}">Aus</button>` : `<button data-tplus="${t.id}">+1</button><button data-tpause="${t.id}">${t.paused ? '▶' : '❚❚'}</button><button data-tstop="${t.id}" aria-label="Timer löschen">✕</button>`}</span>` : ''}</div>`;
+  }).join('');
+
+  const draw = () => {
+    el.innerHTML = `<div class="ck-bg" style="--c1:${c1};--c2:${c2}"></div>
+    <div class="ck-top"><div class="ck-prog">${[...Array(pages)].map((_, i) => `<i class="${i < st.i ? 'done' : i === st.i ? 'cur' : ''}"></i>`).join('')}</div>
+      <div class="ck-bar"><button class="ck-x" data-ck="x" aria-label="Kochmodus schließen">✕</button><span class="ck-title">${esc(r.name)}</span>
+      <span class="ck-tools"><button class="ck-tool ${st.speak ? 'on' : ''}" data-ck="speak" aria-label="Vorlesen" aria-pressed="${st.speak}">${st.speak ? SPK_ON : SPK_OFF}</button>${SR ? `<button class="ck-tool ${st.listen ? 'on rec' : ''}" data-ck="mic" aria-label="Sprachsteuerung" aria-pressed="${st.listen}">${MIC_I}</button>` : ''}</span></div></div>
+    <div class="ck-track">${introHtml()}${r.steps.map(stepHtml).join('')}${endHtml()}</div>
+    <div class="ck-heard ${st.listen ? 'show' : ''}">${st.listen ? `<span class="ck-wave"><i></i><i></i><i></i></span>${st.heard ? `„${esc(st.heard)}“` : 'Ich höre zu: „weiter“, „zurück“, „nochmal“, „Timer“'}` : ''}</div>
+    <div class="ck-dock">${timerDock()}</div>
+    <div class="ck-nav ${st.i === 0 ? 'first' : st.i === pages - 1 ? 'last' : ''}"><button class="ck-prev" data-ck="prev" ${st.i === 0 ? 'disabled' : ''}>‹ Zurück</button><button class="ck-next" data-ck="next">${st.i === 0 ? 'Los geht’s' : st.i === pages - 2 ? 'Fertig' : st.i === pages - 1 ? 'Schließen' : 'Weiter ›'}</button></div>`;
+    hydrateImages(el);
+    const tr = el.querySelector('.ck-track');
+    tr.scrollLeft = st.i * tr.clientWidth;
+    let t0;
+    tr.onscroll = () => { clearTimeout(t0); t0 = setTimeout(() => { const i = Math.round(tr.scrollLeft / tr.clientWidth); if (i !== st.i) setStep(i, false); }, 90); };
+    wire();
+  };
+  const softDraw = () => { // nur Kopf, Leiste, Dock und Höre-Zeile, ohne die Seiten neu zu bauen (Scroll bleibt)
+    el.querySelectorAll('.ck-prog i').forEach((x, i) => (x.className = i < st.i ? 'done' : i === st.i ? 'cur' : ''));
+    const nx = el.querySelector('.ck-next'); if (nx) nx.textContent = st.i === 0 ? 'Los geht’s' : st.i === pages - 2 ? 'Fertig' : st.i === pages - 1 ? 'Schließen' : 'Weiter ›';
+    const pv = el.querySelector('.ck-prev'); if (pv) pv.disabled = st.i === 0;
+    el.querySelector('.ck-nav')?.classList.toggle('first', st.i === 0);
+    el.querySelector('.ck-nav')?.classList.toggle('last', st.i === pages - 1);
+    dock();
+  };
+  const dock = () => { const d = el.querySelector('.ck-dock'); if (d) { d.innerHTML = timerDock(); wireDock(); } };
+  const heard = () => { const h = el.querySelector('.ck-heard'); if (h) { h.className = `ck-heard ${st.listen ? 'show' : ''}`; h.innerHTML = st.listen ? `<span class="ck-wave"><i></i><i></i><i></i></span>${st.heard ? `„${esc(st.heard)}“` : 'Ich höre zu: „weiter“, „zurück“, „nochmal“, „Timer“'}` : ''; } };
+
+  const say = (text) => {
+    if (!('speechSynthesis' in window)) return;
+    try {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text); u.lang = 'de-DE'; u.rate = 1;
+      const v = speechSynthesis.getVoices().find((x) => x.lang?.startsWith('de')); if (v) u.voice = v;
+      if (st.rec) { st.pausedForSpeech = true; try { st.rec.abort(); } catch { /* */ } }
+      u.onend = u.onerror = () => { st.pausedForSpeech = false; if (st.listen) startRec(); };
+      speechSynthesis.speak(u);
+    } catch { /* ohne Vorlesen */ }
+  };
+  const readStep = () => {
+    if (st.i === 0) say(`${r.name}. Legt bereit: ${ingList().map((x) => `${L.fmtQty(x.qty, x.unit).replace('Stk', 'Stück')} ${x.name}`).join(', ')}.`);
+    else if (st.i === pages - 1) say('Fertig! Guten Appetit.');
+    else say(`Schritt ${st.i}. ${r.steps[st.i - 1]}`);
+  };
+  const setStep = (i, scroll = true) => {
+    i = Math.max(0, Math.min(pages - 1, i));
+    const changed = i !== st.i; st.i = i;
+    if (scroll) { const tr = el.querySelector('.ck-track'); tr.scrollTo({ left: i * tr.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+    softDraw();
+    if (changed && (st.speak || st.listen)) readStep();
+    if (changed && i === pages - 1) { el.querySelector('.ck-end')?.classList.remove('go'); requestAnimationFrame(() => el.querySelector('.ck-end')?.classList.add('go')); navigator.vibrate?.([30, 40, 30]); }
+  };
+
+  // Timer
+  const addTimer = (sec, label) => {
+    CK.audio ||= (() => { try { return new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; } })();
+    CK.audio?.resume?.();
+    const t = { id: L.uid(), label, total: sec, end: Date.now() + sec * 1000, done: false, paused: false, left: sec };
+    CK.timers.push(t); dock(); toast(`⏱ ${fmtDur(sec)} ${label} läuft`);
+    runTick();
+  };
+  const runTick = () => {
+    if (CK.tick) return;
+    CK.tick = setInterval(() => {
+      let ring = false;
+      for (const t of CK.timers) if (!t.done && !t.paused && t.end <= Date.now()) { t.done = true; ring = true; say(`${t.label} ist fertig.`); navigator.vibrate?.([300, 120, 300, 120, 300]); }
+      if (CK.timers.some((t) => t.done)) { if (ring || Date.now() % 2000 < 260) beep(); }
+      if (!document.body.contains(el) || !CK.timers.length) { clearInterval(CK.tick); CK.tick = 0; return; }
+      // nur Zeiten aktualisieren
+      for (const t of CK.timers) { const b = el.querySelector(`[data-tt="${t.id}"]`); if (!b) { dock(); break; } const left = t.paused ? t.left : (t.end - Date.now()) / 1000; b.style.setProperty('--p', `${Math.max(0, Math.min(1, 1 - left / t.total)) * 360}deg`); b.querySelector('b').textContent = t.done ? 'Fertig!' : fmtClock(left); if (t.done && !b.parentElement.classList.contains('done')) dock(); }
+    }, 250);
+  };
+  const stopAlarm = () => { const n = CK.timers.length; CK.timers = CK.timers.filter((t) => !t.done); if (n !== CK.timers.length) dock(); };
+  const wireDock = () => {
+    el.querySelectorAll('[data-tt]').forEach((b) => (b.onclick = () => { const t = CK.timers.find((x) => x.id === b.dataset.tt); if (t?.done) return stopAlarm(); st.expanded = st.expanded === b.dataset.tt ? null : b.dataset.tt; dock(); }));
+    el.querySelectorAll('[data-tplus]').forEach((b) => (b.onclick = () => { const t = CK.timers.find((x) => x.id === b.dataset.tplus); if (!t) return; if (t.paused) t.left += 60; else t.end += 60000; t.total += 60; dock(); }));
+    el.querySelectorAll('[data-tpause]').forEach((b) => (b.onclick = () => { const t = CK.timers.find((x) => x.id === b.dataset.tpause); if (!t) return; if (t.paused) { t.end = Date.now() + t.left * 1000; t.paused = false; } else { t.left = (t.end - Date.now()) / 1000; t.paused = true; } dock(); }));
+    el.querySelectorAll('[data-tstop]').forEach((b) => (b.onclick = () => { CK.timers = CK.timers.filter((x) => x.id !== b.dataset.tstop); st.expanded = null; dock(); }));
+  };
+
+  // Sprache
+  const COMMANDS = [
+    [/\b(stopp?|stop|ruhe|alarm aus|aus)\b/, () => { if (CK.timers.some((t) => t.done)) { stopAlarm(); return true; } return false; }],
+    [/\b(weiter|nächste[rnms]?|vorwärts|next|okay weiter)\b/, () => { if (st.i < pages - 1) setStep(st.i + 1); return true; }],
+    [/\b(zurück|vorherige[rnms]?|davor)\b/, () => { setStep(st.i - 1); return true; }],
+    [/\b(timer|wecker|stell|starte)\b/, () => { const s = st.i > 0 && st.i < pages - 1 ? L.stepTimers(r.steps[st.i - 1])[0] : null; if (s) addTimer(s.sec, s.label); else say('In diesem Schritt gibt es keine Zeit.'); return true; }],
+    [/\b(zutaten|was brauch)/, () => { const ings = st.i > 0 && st.i < pages - 1 ? L.stepIngredients(r.steps[st.i - 1], r.ing, st.sv) : ingList(); say(ings.length ? ings.map((x) => `${L.fmtQty(x.qty, x.unit).replace('Stk', 'Stück')} ${x.name}`).join(', ') : 'Keine Zutaten in diesem Schritt.'); return true; }],
+    [/\b(nochmal|noch mal|wiederhol|vorlesen|lies)/, () => { readStep(); return true; }],
+  ];
+  const onSpeech = (text, final) => {
+    const t = text.toLowerCase().trim(); if (!t) return;
+    st.heard = text.trim().split(' ').slice(-6).join(' '); heard();
+    if (Date.now() - st.lastCmd < 1400) return;
+    for (const [re, fn] of COMMANDS) if (re.test(t) && fn()) { st.lastCmd = Date.now(); navigator.vibrate?.(15); el.querySelector('.ck-heard')?.classList.add('hit'); setTimeout(() => el.querySelector('.ck-heard')?.classList.remove('hit'), 500); try { st.rec?.abort(); } catch { /* */ } return; }
+    if (final) setTimeout(() => { if (st.heard === text.trim().split(' ').slice(-6).join(' ')) { st.heard = ''; heard(); } }, 2500);
+  };
+  const startRec = () => {
+    if (!SR || !st.listen || st.pausedForSpeech || !document.body.contains(el)) return;
+    try {
+      const rec = new SR(); st.rec = rec;
+      rec.lang = 'de-DE'; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
+      rec.onresult = (e) => { const res = e.results[e.results.length - 1]; onSpeech(res[0].transcript, res.isFinal); };
+      rec.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { st.listen = false; st.rec = null; toast('Mikrofon nicht erlaubt. In den iPhone-Einstellungen bei Safari erlauben.'); draw(); } };
+      rec.onend = () => { if (st.rec === rec) st.rec = null; if (st.listen && !st.pausedForSpeech) setTimeout(startRec, 250); };
+      rec.start();
+    } catch { setTimeout(startRec, 600); }
+  };
+
+  // Bildschirm anlassen: Wake Lock, sonst ein stummes Mini-Video in Schleife (älteres iOS)
+  const keepAwake = async () => {
+    try { if ('wakeLock' in navigator) { st.lock = await navigator.wakeLock.request('screen'); return; } } catch { /* Fallback */ }
+    if (!st.vid) { const v = document.createElement('video'); v.src = 'assets/wach.mp4'; v.muted = true; v.loop = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;bottom:0;left:0'; el.append(v); st.vid = v; }
+    st.vid.play().catch(() => {});
+  };
+  const onVis = () => { if (document.visibilityState === 'visible' && document.body.contains(el)) keepAwake(); };
+  document.addEventListener('visibilitychange', onVis);
+
+  const close = (force = false) => {
+    if (!force && CK.timers.some((t) => !t.done)) {
+      return sheet(`<h3 class="center" style="margin-top:8px">Timer laufen noch</h3><p class="footnote center">Beim Schließen werden ${CK.timers.length === 1 ? 'der Timer' : `${CK.timers.length} Timer`} beendet.</p><div class="btns"><button class="btn danger" data-ok>Schließen und Timer beenden</button><button class="btn secondary" data-close>Weiterkochen</button></div>`, (s2) => { s2.querySelector('[data-ok]').onclick = () => { closeSheet(true); close(true); }; });
+    }
+    st.listen = false; try { st.rec?.abort(); } catch { /* */ }
+    try { speechSynthesis.cancel(); } catch { /* */ }
+    try { st.lock?.release(); } catch { /* */ }
+    st.vid?.pause();
+    CK.timers = []; clearInterval(CK.tick); CK.tick = 0;
+    document.removeEventListener('visibilitychange', onVis);
+    document.removeEventListener('keydown', onKey);
+    el.classList.add('out'); setTimeout(() => el.remove(), 260);
+  };
+  const onKey = (e) => { if (e.key === 'ArrowRight') setStep(st.i + 1); else if (e.key === 'ArrowLeft') setStep(st.i - 1); else if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+
+  const wire = () => {
+    el.querySelectorAll('[data-ck]').forEach((b) => (b.onclick = () => {
+      const k = b.dataset.ck;
+      if (k === 'x' || k === 'close') close();
+      else if (k === 'prev') setStep(st.i - 1);
+      else if (k === 'next') { if (st.i === pages - 1) close(); else setStep(st.i + 1); }
+      else if (k === 'speak') { st.speak = !st.speak; b.classList.toggle('on', st.speak); b.innerHTML = st.speak ? SPK_ON : SPK_OFF; b.setAttribute('aria-pressed', st.speak); if (st.speak) readStep(); else try { speechSynthesis.cancel(); } catch { /* */ } }
+      else if (k === 'mic') { st.listen = !st.listen; b.classList.toggle('on', st.listen); b.classList.toggle('rec', st.listen); b.setAttribute('aria-pressed', st.listen); st.heard = ''; heard(); if (st.listen) { CK.audio ||= (() => { try { return new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; } })(); CK.audio?.resume?.(); startRec(); } else try { st.rec?.abort(); } catch { /* */ } }
+      else if (k === 'booked') { if (CK.timers.some((t) => !t.done)) return toast('Erst die Timer beenden oder abwarten'); close(true); setTimeout(() => cookSheet(recipeId, st.sv, entryId, sw), 280); }
+      else if (k === 'post') { close(true); setTimeout(() => composer({ recipe: recipeSnap(L.recipeById(recipeId), sw), kind: 'recipe' }), 280); }
+    }));
+    el.querySelectorAll('[data-sv]').forEach((b) => (b.onclick = () => { st.sv = Math.max(0.5, Math.min(12, st.sv + Number(b.dataset.sv))); draw(); }));
+    el.querySelectorAll('[data-got]').forEach((b) => (b.onclick = () => { const n = b.dataset.got; st.got.has(n) ? st.got.delete(n) : st.got.add(n); b.classList.toggle('on', st.got.has(n)); navigator.vibrate?.(8); }));
+    el.querySelectorAll('[data-start]').forEach((b) => (b.onclick = () => { if (b.classList.contains('on')) return; b.classList.add('on'); b.querySelector('.ck-go').textContent = 'Läuft'; addTimer(Number(b.dataset.start), b.dataset.label); }));
+    wireDock();
+  };
+
+  draw();
+  requestAnimationFrame(() => el.classList.add('in'));
+  keepAwake();
+  if (CK.timers.length) runTick();
+}
+
 // ---------------- Familien-Konto (Cloud) ----------------
 const UID_KEY = 'essen-cloud-uid';
 const INVITE_KEY = 'essen-einladung';   // Einladungscode aus dem Link, bis der Beitritt erledigt ist
@@ -3295,14 +3649,14 @@ function readInviteFromUrl() {
 const COACH_FIELDS = ['sex', 'age', 'height', 'weight', 'goal', 'start', 'activity', 'log', 'avatar', 'meals'];
 const coachOf = (m) => Object.fromEntries(COACH_FIELDS.map((k) => [k, m[k] ?? null]));
 const sharedOf = (st) => ({
-  pantry: st.pantry, shopping: st.shopping, plan: st.plan, history: st.history.slice(-200), favorites: st.favorites, avoid: st.avoid || [], swipes: (st.swipes || []).slice(-400), myRecipes: st.myRecipes || [], priceLog: (st.priceLog || []).slice(-600), offers: st.offers, watch: st.watch, watchRun: st.watchRun || 0,
+  pantry: st.pantry, shopping: st.shopping, plan: st.plan, history: st.history.slice(-200), favorites: st.favorites, avoid: st.avoid || [], swipes: (st.swipes || []).slice(-400), saveLog: (st.saveLog || []).slice(-500), myRecipes: st.myRecipes || [], priceLog: (st.priceLog || []).slice(-600), offers: st.offers, watch: st.watch, watchRun: st.watchRun || 0,
   family: { kidName: st.family.kidName, servings: st.family.servings, dislikes: st.family.dislikes, cuisines: st.family.cuisines ?? null, cuisineNote: st.family.cuisineNote || '' },
   settings: { shopDays: st.settings.shopDays, favorite: st.settings.favorite, stores: st.settings.stores, priceOverrides: st.settings.priceOverrides, plz: st.settings.plz, searchModel: st.settings.searchModel, clever: st.settings.clever, cheatDay: st.settings.cheatDay ?? '' },
 });
 
 function applyShared(doc, ai) {
   if (doc && Object.keys(doc).length) {
-    for (const k of ['pantry', 'shopping', 'plan', 'history', 'favorites', 'avoid', 'swipes', 'watch', 'myRecipes', 'priceLog']) if (Array.isArray(doc[k])) S[k] = doc[k];
+    for (const k of ['pantry', 'shopping', 'plan', 'history', 'favorites', 'avoid', 'swipes', 'saveLog', 'watch', 'myRecipes', 'priceLog']) if (Array.isArray(doc[k])) S[k] = doc[k];
     if (doc.watchRun) S.watchRun = Math.max(S.watchRun || 0, doc.watchRun);
     if (doc.offers && typeof doc.offers === 'object') S.offers = { checked: 0, plz: '', hint: '', items: [], ...doc.offers };
     cleanState();
