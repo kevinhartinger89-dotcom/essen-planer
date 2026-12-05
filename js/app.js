@@ -2,7 +2,7 @@ import { CATALOG, RECIPES, STORES, COACH_TIPS, KID_TIPS, SEASON_LIST } from './d
 import * as CH from './charts.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v25';
+export const APP_VERSION = 'v26';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -124,7 +124,7 @@ VIEWS.start = () => {
   const tip = COACH_TIPS[Math.floor(Date.now() / 864e5) % COACH_TIPS.length];
   const lastPhoto = photoList.find((p) => p.kind === 'vorrat');
   return `
-  <div class="navbar"><button class="action" data-push="settings" aria-label="Einstellungen">${I.gear}</button><button class="avatar" data-act="switch-member" aria-label="Konto">${avatarInner(m)}</button></div>
+  <div class="navbar"><span style="display:flex;gap:18px;align-items:center"><button class="action" data-push="settings" aria-label="Einstellungen">${I.gear}</button>${SEARCH_BTN}</span><button class="avatar" data-act="switch-member" aria-label="Konto">${avatarInner(m)}</button></div>
   <h1 class="largetitle">${greet}${m.name && m.name !== 'Ich' ? `, ${esc(m.name)}` : ''}</h1>
   <p class="subtitle">${dayName(today(), true)}</p>
   <div class="stagger">
@@ -181,6 +181,55 @@ VIEWS.start = () => {
   <div class="tipcard"><div class="e">💡</div><div>${esc(tip)}</div></div>
   <p class="footnote center mt">Bilder dienen als Inspiration. Nachweise unter Einstellungen. · Version ${APP_VERSION}</p>`;
 };
+
+// ---------------- Globale Suche ----------------
+const SEARCH_BTN = '<button class="action" data-act="search" aria-label="Suchen"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></button>';
+const nrm = (t) => String(t || '').toLowerCase().normalize('NFC').replace(/ß/g, 'ss');
+/** Sucht in Rezepten (Name, Zutaten, Art, Filter), Vorrat, Einkaufsliste und Merkliste. */
+function searchAll(q) {
+  const words = nrm(q).split(/\s+/).filter(Boolean);
+  if (!words.length) return null;
+  const hit = (text) => words.every((w) => text.includes(w));
+  const recipes = RECIPES.filter((r) => {
+    const t = L.recipeTags(r);
+    const text = nrm([r.name, r.meal, r.ing.map(([n]) => n).join(' '), t.vegan ? 'vegan' : '', t.veggie ? 'vegetarisch veggie' : 'fleisch', t.salad ? 'salat' : '', t.onepot ? 'one-pot eintopf' : '', t.quick ? 'schnell' : '',
+      r.fastfood ? 'fast food burger' : '', r.swabian ? 'schwäbisch schwaebisch' : '', r.kid ? 'kind kinder' : '', r.reheat ? 'vorkochen aufwärmen' : '', r.meal === 'Suppe' ? 'suppe suppen eintopf' : '', r.custom ? 'claude eigenes' : ''].join(' '));
+    return hit(text);
+  }).filter((r) => !(S.avoid || []).includes(r.id));
+  return {
+    recipes,
+    pantry: S.pantry.filter((i) => hit(nrm(i.name + ' ' + L.kindOf(i.name)))),
+    shopping: S.shopping.filter((i) => !i.checked && hit(nrm(i.name + ' ' + L.kindOf(i.name)))),
+    watch: (S.watch || []).filter((w) => hit(nrm(w.name))),
+  };
+}
+function searchSheet() {
+  const draw = (sh) => {
+    const q = sh.querySelector('[data-q]').value;
+    const r = searchAll(q);
+    const box = sh.querySelector('[data-res]');
+    if (!r) { box.innerHTML = `<p class="footnote center" style="margin-top:16px">Zum Beispiel: Suppe, Nudeln, vegan, schnell, Maultaschen, Feldsalat …</p>`; return; }
+    const sec = (title, rows) => (rows.length ? `<div class="caption">${title}</div><div class="group">${rows.join('')}</div>` : '');
+    const html = sec(`Rezepte (${r.recipes.length})`, r.recipes.slice(0, 30).map((x) => `<button class="row" data-s-recipe="${x.id}" style="width:100%;text-align:left"><div class="em" style="position:relative;overflow:hidden;width:44px;height:44px;border-radius:10px;display:grid;place-items:center;font-size:22px;flex:none;background:linear-gradient(135deg,${grad(x.id).join(',')})">${x.emoji}<img data-rimg="${x.id}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0"></div><div class="main"><div class="t">${esc(x.name)}</div><div class="s">${x.meal} · ${x.kcal} kcal · ${x.time} Min${x.kid ? ' · ⭐' : ''}</div></div></button>`))
+      + sec('Im Vorrat', r.pantry.map((i) => `<button class="row" data-s-tab="vorrat" style="width:100%;text-align:left"><div class="main"><div class="t">${L.productOf(i.name)?.emoji || '🥫'} ${esc(i.name)}</div></div><span class="val">${L.fmtQty(i.qty, i.unit)}</span></button>`))
+      + sec('Auf der Einkaufsliste', r.shopping.map((i) => `<button class="row" data-s-tab="einkauf" style="width:100%;text-align:left"><div class="main"><div class="t">🛒 ${esc(i.name)}</div></div><span class="val">${L.fmtQty(i.qty, i.unit)}</span></button>`))
+      + sec('Merkliste', r.watch.map((w) => `<button class="row" data-s-push="merkliste" style="width:100%;text-align:left"><div class="main"><div class="t">⭐ ${esc(w.name)}</div></div></button>`));
+    box.innerHTML = html || `<p class="footnote center" style="margin-top:16px">Nichts gefunden für „${esc(q)}“.</p>`;
+    hydrateImages(box);
+    box.querySelectorAll('[data-s-recipe]').forEach((b) => (b.onclick = () => { closeSheet(true); push('rezept', b.dataset.sRecipe); }));
+    box.querySelectorAll('[data-s-tab]').forEach((b) => (b.onclick = () => { closeSheet(true); go(b.dataset.sTab); }));
+    box.querySelectorAll('[data-s-push]').forEach((b) => (b.onclick = () => { closeSheet(true); push(b.dataset.sPush); }));
+  };
+  sheet(`<div class="hdr"><span style="width:70px"></span><h3>Suchen</h3><button data-close style="color:var(--blue);font-weight:600">Fertig</button></div>
+    <div class="group"><div class="row"><input data-q type="search" enterkeyhint="search" placeholder="Rezepte, Vorrat, Einkauf …" style="text-align:left;font-size:17px" autocomplete="off"></div></div>
+    <div data-res></div>`, (sh) => {
+    const inp = sh.querySelector('[data-q]');
+    inp.value = ui.lastSearch || '';
+    inp.oninput = () => { ui.lastSearch = inp.value; draw(sh); };
+    inp.onkeydown = (e) => { if (e.key === 'Enter') inp.blur(); };
+    draw(sh); setTimeout(() => inp.focus(), 50);
+  });
+}
 
 // ---------------- 4 Schritte voraus ----------------
 /** Nach dem Eintragen: passende nächste Mahlzeiten zeigen (nur wenn gerade kein anderes Fenster offen ist). */
@@ -372,7 +421,7 @@ VIEWS.plan = () => {
   const soon = L.missingForPlan(S.plan.filter((e) => nextDays().includes(e.date)), S.pantry);
   const n = S.settings.shopDays;
   return `
-  <div class="navbar"><span></span><button class="action" data-act="autofill">Automatisch füllen</button></div>
+  <div class="navbar">${SEARCH_BTN}<button class="action" data-act="autofill">Automatisch füllen</button></div>
   <h1 class="largetitle">Wochenplan</h1>
   <button class="chip ${S.settings.clever === false ? '' : 'on'}" data-act="toggle-clever" style="margin-bottom:10px">🧠 Clever kochen ${S.settings.clever === false ? 'aus' : 'an'}</button>
   ${S.settings.clever === false ? '' : '<p class="footnote" style="margin:-4px 0 10px">Mittags schnell (⚡ bis 20 Min.). Jeden zweiten Abend doppelt kochen, am nächsten Mittag aufwärmen. Jeden Tag ist etwas für das Kind dabei (⭐).</p>'}
@@ -412,7 +461,7 @@ VIEWS.fotos = () => {
   const auto = aiReady();
   const todo = analyzeTargets().length;
   return `
-  <div class="navbar"><span></span>${list.length ? `<button class="action" data-act="select-all">${sel === list.length ? 'Keine' : 'Alle'} auswählen</button>` : ''}</div>
+  <div class="navbar">${SEARCH_BTN}${list.length ? `<button class="action" data-act="select-all">${sel === list.length ? 'Keine' : 'Alle'} auswählen</button>` : ''}</div>
   <h1 class="largetitle">Fotos</h1>
   <p class="subtitle">Kühlschrank, Vorratsschrank, Gefrierfach. Daraus wird euer Vorrat.</p>
   <div class="dropzone" id="drop">
@@ -446,7 +495,7 @@ VIEWS.vorrat = () => {
   const groups = {};
   for (const it of items) { const c = L.productOf(it.name)?.cat || 'Sonstiges'; (groups[c] ||= []).push(it); }
   return `
-  <div class="navbar"><span></span><span style="display:flex;gap:14px;align-items:center"><button class="action" data-act="voice" aria-label="Ansagen" style="font-size:22px;line-height:1">🎙️</button><button class="action" data-act="add-pantry" aria-label="Hinzufügen" style="font-size:28px;line-height:1">＋</button></span></div>
+  <div class="navbar">${SEARCH_BTN}<span style="display:flex;gap:14px;align-items:center"><button class="action" data-act="voice" aria-label="Ansagen" style="font-size:22px;line-height:1">🎙️</button><button class="action" data-act="add-pantry" aria-label="Hinzufügen" style="font-size:28px;line-height:1">＋</button></span></div>
   <h1 class="largetitle">Vorrat</h1>
   <input class="row" style="background:var(--fill);border-radius:10px;min-height:38px;border:0;outline:none" placeholder="🔍 Suchen" value="${esc(ui.pantryQuery)}" data-search>
   ${!S.pantry.length ? `<div class="empty-state"><div class="e">🧺</div>Der Vorrat ist leer.<br>Füge Fotos hinzu oder trage Lebensmittel ein.<div class="btns"><button class="btn" data-tab="fotos">Fotos analysieren</button><button class="btn secondary" data-act="voice">🎙️ Ansagen</button><button class="btn secondary" data-act="add-pantry">Lebensmittel hinzufügen</button></div></div>` : ''}
@@ -491,7 +540,7 @@ VIEWS.einkauf = () => {
     ${price != null ? `<span class="val" style="text-align:right">${eur(price)}${offer ? `<br><span class="badge green" style="font-size:11px">🏷️ ${offerWhen(offer)}</span>` : ''}</span>` : ''}</div>`;
   const singles = Object.entries(plan.single).sort((a, b) => a[1] - b[1]);
   return `
-  <div class="navbar"><button class="action" data-push="merkliste">⭐ Merkliste</button><button class="action" data-act="add-shop" style="font-size:28px;line-height:1">＋</button></div>
+  <div class="navbar"><span style="display:flex;gap:18px;align-items:center">${SEARCH_BTN}<button class="action" data-push="merkliste">⭐ Merkliste</button></span><button class="action" data-act="add-shop" style="font-size:28px;line-height:1">＋</button></div>
   <h1 class="largetitle">Einkaufsliste</h1>
   ${dishes.length ? `<div class="chips shopfor"><button class="chip ${ui.shopFor ? '' : 'on'}" data-shopfor="">Alles</button>${dishes.map((id) => { const r = L.recipeById(id); return `<button class="chip ${ui.shopFor === id ? 'on' : ''}" data-shopfor="${id}">${r.emoji} ${esc(shortName(r))}</button>`; }).join('')}</div>
   ${ui.shopFor ? `<p class="footnote" style="margin:-2px 4px 10px">Nur für <button class="link" data-open-recipe="${ui.shopFor}">${esc(L.recipeById(ui.shopFor).name)}</button>: ${open.length} Artikel. Der Rest bleibt auf der Liste.</p>` : ''}` : ''}
@@ -629,7 +678,7 @@ PAGES.rezepte = () => {
   if (f === 'schwaebisch') list = list.filter((x) => x.recipe.swabian);
   if (f === 'salat') list = list.filter((x) => x.recipe.salad);
   if (f === 'Suppe' || f === 'Frühstück') list = list.filter((x) => x.recipe.meal === f);
-  return `<div class="navbar"><button class="back" data-back>Zurück</button><button class="action" data-act="ai-recipes">Mit KI ✨</button></div>
+  return `<div class="navbar"><button class="back" data-back>Zurück</button><span style="display:flex;gap:18px;align-items:center">${SEARCH_BTN}<button class="action" data-act="ai-recipes">Mit KI ✨</button></span></div>
   <h1 class="largetitle">Rezepte</h1>
   <div class="chips">${filters.map(([k, l]) => `<button class="chip ${f === k ? 'on' : ''}" data-filter-set="${k}">${l}</button>`).join('')}</div>
   <div class="rgrid stagger mt">${list.map((x) => recipeCard(x)).join('') || '<div class="empty-state"><div class="e">🍽</div>Nichts gefunden.</div>'}</div>
@@ -933,6 +982,7 @@ function bind(root) {
 }
 
 const ACT = {
+  search: () => searchSheet(),
   ahead: () => aheadSheet(),
   'del-custom': (b) => { const id = b.dataset.id; commit((s) => { s.myRecipes = (s.myRecipes || []).filter((r) => r.id !== id); s.plan = s.plan.filter((e) => e.recipeId !== id); }); L.setCustomRecipes(S.myRecipes); pop(); toast('Rezept entfernt'); },
   'switch-member': () => (cloudEnabled && cloud.user ? accountSheet() : ACT['switch-member-local']()),
@@ -2083,3 +2133,9 @@ setInterval(() => {
 CH.wireCharts();
 
 export { S as state };
+
+// Am PC: "/" oder Strg/Cmd+K öffnet die Suche
+document.addEventListener('keydown', (e) => {
+  if (document.querySelector('.sheet') || /input|textarea|select/i.test(e.target.tagName)) return;
+  if (e.key === '/' || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k')) { e.preventDefault(); searchSheet(); }
+});
