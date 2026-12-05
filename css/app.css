@@ -78,7 +78,7 @@ img { display: block; max-width: 100%; }
 .tile .v small { font-size: 14px; color: var(--label2); font-weight: 500; }
 
 /* Rezeptkarten */
-.hscroll { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -16px; padding: 4px 16px 12px; scrollbar-width: none; }
+.hscroll { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 16px; overscroll-behavior-x: contain; margin: 0 -16px; padding: 4px 16px 12px; scrollbar-width: none; }
 .hscroll::-webkit-scrollbar { display: none; }
 .rcard { flex: 0 0 74%; max-width: 320px; scroll-snap-align: start; scroll-snap-stop: always; contain: paint; transform: translateZ(0); background: var(--bg2); border-radius: 20px; overflow: hidden; box-shadow: var(--shadow); text-align: left; transition: transform .25s var(--spring); }
 .tile:active, .btn:active, .chip:active { transform: scale(.97); }
