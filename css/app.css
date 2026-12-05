@@ -351,19 +351,7 @@ textarea { width: 100%; min-height: 130px; border-radius: 12px; border: 0; backg
 .chart-table th, .chart-table td { padding: 3px 4px; text-align: center; border-bottom: 1px solid var(--sep); }
 @media (min-width: 1000px) { .charts { grid-template-columns: repeat(2, 1fr); } }
 
-/* ---------- Wetter & Saison ---------- */
-.wx { display: grid; gap: 12px; padding: 16px; border-radius: 20px; color: #fff; box-shadow: var(--shadow);
-  background: linear-gradient(140deg, #3a7bd5, #6aa8e8); }
-.wx.kalt { background: linear-gradient(140deg, #34495e, #5d7fa3); }
-.wx.warm { background: linear-gradient(140deg, #f39c12, #f7c948); color: #3a2400; }
-.wx-top { display: flex; align-items: center; gap: 12px; }
-.wx-top .e { font-size: 46px; line-height: 1; }
-.wx-top .t { font-size: 34px; font-weight: 700; letter-spacing: -.5px; }
-.wx-top .s { font-size: 14px; opacity: .9; }
-.wx-days { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; text-align: center; font-size: 12px; }
-.wx-days div { background: rgba(255,255,255,.16); border-radius: 10px; padding: 6px 2px; }
-.wx-days b { display: block; font-size: 13px; }
-.wx-hint { font-size: 14px; background: rgba(255,255,255,.18); border-radius: 12px; padding: 8px 10px; }
+/* ---------- Saison ---------- */
 .season { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 0 4px; }
 .season::-webkit-scrollbar { display: none; }
 .season span { flex: none; background: var(--bg2); box-shadow: var(--shadow); border-radius: 16px; padding: 6px 12px; font-size: 14px; }

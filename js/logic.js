@@ -312,21 +312,7 @@ export function seasonFit(r, month = new Date().getMonth() + 1) {
   return { fresh: fresh.length, out, ok: fresh.length >= 2 && !out.length };
 }
 
-/** Wetter-Stimmung: kalt/nass -> Suppe, Eintopf, Aufwärmbares; warm -> Salat. */
-export function weatherMood(wx) {
-  if (!wx) return null;
-  if (wx.tmax >= 22) return 'warm';
-  if (wx.tmax < 8 || wx.rain >= 60) return 'kalt';
-  return 'mild';
-}
-export function weatherFit(r, mood) {
-  if (!mood || mood === 'mild') return 0;
-  const cosy = r.meal === 'Suppe' || r.onepot || r.reheat;
-  if (mood === 'kalt') return (cosy ? 0.1 : 0) - (r.salad ? 0.06 : 0);
-  return (r.salad ? 0.1 : 0) - (r.meal === 'Suppe' ? 0.06 : 0);
-}
-
-export function rankRecipes(pantry, servings, { meal, kidOnly, recent = [], favs = [], month = new Date().getMonth() + 1, mood = null } = {}) {
+export function rankRecipes(pantry, servings, { meal, kidOnly, recent = [], favs = [], month = new Date().getMonth() + 1 } = {}) {
   return RECIPES
     .filter((r) => (!meal || r.meal === meal || (meal === 'Hauptgericht' && r.meal === 'Suppe')) && (!kidOnly || r.kid))
     .map((r) => {
@@ -336,7 +322,7 @@ export function rankRecipes(pantry, servings, { meal, kidOnly, recent = [], favs
       const t = recipeTags(r);
       const taste = (t.veggie ? 0.04 : 0) + (t.highProtein ? 0.03 : 0) + (t.salad ? 0.02 : 0);
       const sf = seasonFit(r, month);
-      return { recipe: r, ...m, season: sf.ok, rank: m.score - penalty - sf.out.length * 0.05 + (sf.ok ? 0.03 : 0) + weatherFit(r, mood) + (r.kid ? 0.05 : 0) + (r.fav ? 0.06 : 0) + (favs.includes(r.id) ? 0.15 : 0) + taste - r.kcal / 20000 };
+      return { recipe: r, ...m, season: sf.ok, rank: m.score - penalty - sf.out.length * 0.05 + (sf.ok ? 0.03 : 0) + (r.kid ? 0.05 : 0) + (r.fav ? 0.06 : 0) + (favs.includes(r.id) ? 0.15 : 0) + taste - r.kcal / 20000 };
     })
     .sort((a, b) => b.rank - a.rank);
 }

@@ -1,5 +1,4 @@
 import { CATALOG, RECIPES, STORES, COACH_TIPS, KID_TIPS, SEASON_LIST } from './data.js';
-import { getWeather, wxText } from './weather.js';
 import * as CH from './charts.js';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
@@ -10,7 +9,7 @@ const { cloud, cloudEnabled } = C;
 
 // ---------------- Zustand ----------------
 let S = load();
-const ui = { tab: 'start', stack: [], pushed: false, selected: new Set(), shopView: 'laden', recipeFilter: 'alle', weekOffset: 0, pantryQuery: '', scroll: {}, wx: { data: null, err: '', busy: false, t: 0 } };
+const ui = { tab: 'start', stack: [], pushed: false, selected: new Set(), shopView: 'laden', recipeFilter: 'alle', weekOffset: 0, pantryQuery: '', scroll: {} };
 let photoList = [];
 const photoURL = new Map();
 
@@ -111,11 +110,10 @@ VIEWS.start = () => {
   const h = new Date().getHours();
   const greet = h < 11 ? 'Guten Morgen' : h < 18 ? 'Hallo' : 'Guten Abend';
   const st = memberStats(m);
-  loadWeather();
-  const mood = L.weatherMood(ui.wx.data);
   const ranked = L.rankRecipes(S.pantry, S.family.servings, { meal: 'Hauptgericht', recent: recentIds(), favs: S.favorites || [] }).filter((x) => !(S.avoid || []).includes(x.recipe.id));
-  const fits = mood && mood !== 'mild' ? L.rankRecipes(S.pantry, S.family.servings, { meal: 'Hauptgericht', recent: recentIds(), favs: S.favorites || [], mood })
-    .filter((x) => !(S.avoid || []).includes(x.recipe.id) && L.weatherFit(x.recipe, mood) > 0).slice(0, 6) : [];
+  const month = new Date().toLocaleDateString('de-DE', { month: 'long' });
+  const seasonal = L.rankRecipes(S.pantry, S.family.servings, { recent: recentIds(), favs: S.favorites || [] })
+    .filter((x) => x.season && x.recipe.meal !== 'Frühstück' && !(S.avoid || []).includes(x.recipe.id)).slice(0, 8);
   const kids = L.rankRecipes(S.pantry, S.family.servings, { meal: 'Hauptgericht', kidOnly: true, recent: recentIds() }).slice(0, 6);
   const todays = S.plan.filter((e) => e.date === today());
   const plan = L.cheapestPlan(S.shopping, { favorite: S.settings.favorite, overrides: S.settings.priceOverrides, enabled: S.settings.stores });
@@ -137,7 +135,6 @@ VIEWS.start = () => {
     <button class="tile" data-tab="plan"><div class="k">📅 Heute</div><div class="v">${todays.length} <small>${todays.length === 1 ? 'Gericht' : 'Gerichte'}</small></div></button>
     <button class="tile" data-push="coach"><div class="k">🔥 Heute geplant</div><div class="v">${todayKcal()} <small>${st.t ? `/ ${st.t.target} kcal` : 'kcal'}</small></div></button>
   </div>
-  ${wxCard(mood)}
   </div>
 
   ${guideCard()}
@@ -152,15 +149,15 @@ VIEWS.start = () => {
   ${lastPhoto && S.pantry.length ? `<p class="footnote" style="margin:-4px 4px 8px">Basis: Vorrat vom ${new Date(lastPhoto.created).toLocaleDateString('de-DE')}${S.pantry.length ? ` · ${S.pantry.length} Artikel` : ''}</p>` : ''}
   <div class="hscroll">${ranked.slice(0, 6).map((x) => recipeCard(x)).join('')}</div>
 
-  ${fits.length ? `<div class="section-h"><h2>${mood === 'kalt' ? 'Passt zum Wetter: warm und deftig' : 'Passt zum Wetter: frisch und leicht'}</h2></div>
-  <p class="footnote" style="margin:-4px 4px 8px">${mood === 'kalt' ? 'Suppen, Eintöpfe und Gerichte zum Aufwärmen.' : 'Salate und leichte Gerichte für warme Tage.'}</p>
-  <div class="hscroll">${fits.map((x) => recipeCard(x)).join('')}</div>` : ''}
+  ${seasonal.length ? `<div class="section-h"><h2>🍂 Saisonal im ${month}</h2></div>
+  <p class="footnote" style="margin:-4px 4px 8px">Alle frischen Zutaten haben gerade regional Saison.</p>
+  <div class="hscroll">${seasonal.map((x) => recipeCard(x)).join('')}</div>` : ''}
 
   <div class="section-h"><h2>Schwäbische Küche</h2><button class="link" data-push="rezepte" data-filter="schwaebisch">Alle</button></div>
   <p class="footnote" style="margin:-4px 4px 8px">Maultaschen, Spätzle und Bratensoße, leichter gekocht.</p>
-  <div class="hscroll">${L.rankRecipes(S.pantry, S.family.servings, { recent: recentIds(), favs: S.favorites || [], mood }).filter((x) => x.recipe.swabian && !(S.avoid || []).includes(x.recipe.id)).map((x) => recipeCard(x)).join('')}</div>
+  <div class="hscroll">${L.rankRecipes(S.pantry, S.family.servings, { recent: recentIds(), favs: S.favorites || [] }).filter((x) => x.recipe.swabian && !(S.avoid || []).includes(x.recipe.id)).map((x) => recipeCard(x)).join('')}</div>
 
-  <div class="section-h"><h2>Jetzt Saison im ${new Date().toLocaleDateString('de-DE', { month: 'long' })}</h2></div>
+  <div class="section-h"><h2>Jetzt Saison im ${month}</h2></div>
   <div class="season">${SEASON_LIST.filter(([, , ms]) => ms.includes(new Date().getMonth() + 1) && ms.length < 12).map(([n, e]) => `<span>${e} ${esc(n)}</span>`).join('')}</div>
   <p class="footnote" style="margin:4px 4px 0">Regional aus Deutschland, frisch oder vom Lager. Rezepte mit 🍂 passen zur Saison.</p>
 
@@ -179,30 +176,6 @@ VIEWS.start = () => {
   <div class="tipcard"><div class="e">💡</div><div>${esc(tip)}</div></div>
   <p class="footnote center mt">Bilder dienen als Inspiration. Nachweise unter Einstellungen.</p>`;
 };
-
-/** Wetter laden (eine Stunde zwischengespeichert), danach neu zeichnen. */
-function loadWeather(force) {
-  const w = ui.wx, plz = S.settings.plz;
-  if (!plz || w.busy || (!force && w.plz === plz && Date.now() - w.t < 36e5)) return;
-  w.busy = true; w.plz = plz;
-  getWeather(plz).then((d) => { w.data = d; w.err = ''; }).catch((e) => { w.err = e.message || 'Wetter nicht erreichbar'; })
-    .finally(() => { w.busy = false; w.t = Date.now(); softRender(); });
-}
-
-function wxCard(mood) {
-  const w = ui.wx.data;
-  if (!S.settings.plz) return `<button class="card mt" data-act="wx-plz" style="display:flex;gap:12px;align-items:center;width:100%;text-align:left"><div style="font-size:32px">🌦️</div><div><b>Wetter für Vorschläge</b><div class="footnote" style="margin:2px 0 0">Postleitzahl eintragen: bei Kälte Suppen, bei Hitze Salate.</div></div></button>`;
-  if (!w) return `<div class="card mt"><b>🌦️ Wetter</b><div class="footnote" style="margin:2px 0 0">${ui.wx.err ? esc(ui.wx.err) : 'wird geladen …'}</div></div>`;
-  const [e, txt] = wxText(w.code);
-  const hint = mood === 'kalt' ? `Heute höchstens ${w.tmax}°${w.rain >= 60 ? ` und ${w.rain} % Regen` : ''}: Zeit für Suppe oder Eintopf. Doppelt kochen lohnt sich.`
-    : mood === 'warm' ? `Bis ${w.tmax}° warm: leichte Salate und Gerichte ohne Ofen.` : `Mildes Wetter (${w.tmin}° bis ${w.tmax}°): alles passt.`;
-  const wd = (d) => new Date(d + 'T12:00').toLocaleDateString('de-DE', { weekday: 'short' });
-  return `<div class="wx mt ${mood || ''}">
-    <div class="wx-top"><div class="e">${e}</div><div style="flex:1"><div class="t">${w.temp}°</div><div class="s">${esc(txt)} · ${esc(w.place)} · ${w.tmin}° / ${w.tmax}°</div></div></div>
-    <div class="wx-hint">${hint}</div>
-    <div class="wx-days">${w.days.slice(1, 6).map((d) => `<div><b>${wd(d.date)}</b>${wxText(d.code)[0]}${d.code === 45 || d.code === 48 ? '<small style="display:block;font-size:11px;opacity:.85">Nebel</small>' : '<br>'}${d.tmax}° <span style="opacity:.75">${d.tmin}°</span>${d.rain >= 50 ? `<br>💧${d.rain}%` : ''}</div>`).join('')}</div>
-  </div>`;
-}
 
 /** Diagramme fürs Dashboard: Kalorien der Woche, Mischung, Gewicht, Einkauf je Laden. */
 function dashCharts(m, st, plan) {
@@ -240,7 +213,7 @@ function entryNote(e) {
 function ideas(shown) {
   const skip = new Set([...shown.map((x) => x.recipe.id), ...recentIds()]);
   const day = Math.floor(Date.now() / 864e5);
-  return L.rankRecipes(S.pantry, S.family.servings, { meal: 'Hauptgericht', favs: S.favorites || [], mood: L.weatherMood(ui.wx.data) })
+  return L.rankRecipes(S.pantry, S.family.servings, { meal: 'Hauptgericht', favs: S.favorites || [] })
     .filter((x) => !skip.has(x.recipe.id) && !(S.avoid || []).includes(x.recipe.id))
     .map((x) => ({ x, k: ((hash(x.recipe.id) + day * 7919) % 1009) }))
     .sort((a, b) => a.k - b.k).slice(0, 6).map((o) => o.x);
@@ -929,7 +902,6 @@ const ACT = {
     if (!searchReady()) return errorSheet('Preissuche braucht Claude', 'Trag in den Einstellungen unter „KI“ deinen Claude-Schlüssel ein.');
     runWatch(S.watch.map((w) => w.id), true);
   },
-  'wx-plz': () => plzSheet(() => loadWeather(true)),
   'check-offers': async () => {
     if (!searchReady()) return errorSheet('Preissuche braucht Claude', 'Trag in den Einstellungen unter „KI“ deinen Claude-Schlüssel ein. Die Suche kostet pro Durchgang grob 5 bis 30 Cent (Schätzung).');
     if (!S.settings.plz) return plzSheet(() => ACT['check-offers']());
@@ -1250,7 +1222,7 @@ function autoWatch() {
 function plzSheet(then) {
   sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>Eure Postleitzahl</h3><span style="width:70px"></span></div>
     <div class="group"><div class="row"><input data-plz inputmode="numeric" maxlength="5" placeholder="z. B. 70173" value="${esc(S.settings.plz || '')}" style="text-align:left"></div></div>
-    <p class="footnote">Für regionale Prospekt-Angebote und das Wetter. Die Postleitzahl geht nur an Claude (Suche) und an Open-Meteo (Wetter).</p>
+    <p class="footnote">Prospekt-Angebote gelten oft nur regional. Die Postleitzahl geht nur mit der Suchanfrage an Claude.</p>
     <div class="btns"><button class="btn" data-ok>Weiter</button></div>`, (sh) => {
     sh.querySelector('[data-ok]').onclick = () => {
       const v = sh.querySelector('[data-plz]').value.trim();
