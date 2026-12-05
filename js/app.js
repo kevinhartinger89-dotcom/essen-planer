@@ -1645,4 +1645,32 @@ window.addEventListener('error', (e) => { if (e.message && !/ResizeObserver|Scri
   }
 })();
 
+// ---------------- Nach unten ziehen = aktualisieren (auf jeder Seite) ----------------
+(() => {
+  const ptr = document.createElement('div'); ptr.className = 'ptr'; ptr.innerHTML = '<span class="ptr-ic">↓</span>';
+  document.body.append(ptr);
+  let y0 = null, dy = 0, busy = false, scr = null;
+  const set = (d) => { ptr.style.transform = `translate(-50%, ${Math.min(d, 90) - 50}px)`; ptr.style.opacity = Math.min(1, d / 60); ptr.classList.toggle('ready', d > 70); };
+  document.addEventListener('touchstart', (e) => {
+    scr = e.target.closest?.('.screen');
+    y0 = !busy && scr && scr.scrollTop <= 0 && !document.querySelector('.sheet') && e.touches.length === 1 ? e.touches[0].clientY : null; dy = 0;
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (y0 == null) return;
+    dy = (e.touches[0].clientY - y0) * 0.5;
+    if (dy <= 0 || scr.scrollTop > 0) { set(0); return; }
+    set(dy);
+  }, { passive: true });
+  document.addEventListener('touchend', async () => {
+    if (y0 == null) return; y0 = null;
+    if (dy <= 70) { ptr.style.transition = 'transform .25s, opacity .25s'; set(0); setTimeout(() => (ptr.style.transition = ''), 260); return; }
+    busy = true; ptr.classList.add('busy'); ptr.style.transform = 'translate(-50%, 20px)';
+    try {
+      navigator.serviceWorker?.getRegistration?.().then((r) => r?.update()).catch(() => {});
+      await Promise.all([pullNow(), new Promise((r) => setTimeout(r, 600))]);
+      render(); toast('Aktualisiert');
+    } finally { busy = false; ptr.classList.remove('busy', 'ready'); ptr.style.transition = 'transform .25s, opacity .25s'; set(0); setTimeout(() => (ptr.style.transition = ''), 260); }
+  });
+})();
+
 export { S as state };
