@@ -100,7 +100,7 @@ export const RECIPES = [
   },
   {
     id: 'ofen-nuggets', name: 'Knusprige Ofen-Nuggets mit Kartoffelspalten', kcal: 480, time: 35, kid: true, meal: 'Hauptgericht',
-    photo: 'https://www.themealdb.com/images/media/meals/40r49m1763197022.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🍗',
+    photo: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/68/Impossible_chicken_nuggets_1.jpg/960px-Impossible_chicken_nuggets_1.jpg', credit: { by: 'Mx. Granger, CC0 (Wikimedia Commons)', url: 'https://commons.wikimedia.org/wiki/File:Impossible_chicken_nuggets_1.jpg' }, emoji: '🍗',
     kidTip: 'Wie gekaufte Nuggets, nur mit viel weniger Fett. Tomatensauce zum Dippen, ein paar Gurkensticks daneben.',
     device: 'Airfryer: Nuggets 12 Minuten bei 200 °C, Kartoffelspalten 18 Minuten bei 190 °C, je einmal schütteln.',
     ing: [['Hähnchenbrust', 150], ['Paniermehl', 25], ['Eier', 0.5], ['Kartoffeln', 200], ['Olivenöl', 5]],
@@ -288,7 +288,7 @@ export const RECIPES = [
   },
   {
     id: 'veggie-burger', name: 'Veganer Burger mit Ofen-Pommes', kcal: 560, time: 30, kid: true, fastfood: true, meal: 'Hauptgericht',
-    photo: 'https://www.themealdb.com/images/media/meals/44bzep1761848278.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🍔',
+    photo: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/28/Mushroom_vegetarian_burger_-_Grubbs.jpg/960px-Mushroom_vegetarian_burger_-_Grubbs.jpg', credit: { by: 'Andy Li, CC0 (Wikimedia Commons)', url: 'https://commons.wikimedia.org/wiki/File:Mushroom_vegetarian_burger_-_Grubbs.jpg' }, emoji: '🍔',
     kidTip: 'Burger zum Selberbauen: Sie belegt ihr Brötchen selbst, Pommes und Ketchup kennt sie. Tomate und Gurke liegen nur daneben.',
     device: 'Airfryer: Pommes 18 Minuten bei 200 °C, zweimal schütteln. Patties danach 8 Minuten bei 190 °C.',
     ing: [['Vegane Burger-Patties', 1], ['Burgerbrötchen', 1], ['Kartoffeln', 200], ['Tomaten', 40], ['Gurke', 0.15], ['Blattsalat', 15], ['Olivenöl', 5]],
@@ -304,7 +304,7 @@ export const RECIPES = [
   },
   {
     id: 'maultaschen-bruehe', name: 'Gemüse-Maultaschen in Brühe', kcal: 420, time: 15, kid: true, onepot: true, reheat: true, meal: 'Suppe',
-    photo: 'https://www.themealdb.com/images/media/meals/qserum1780156275.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🥟',
+    photo: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4e/Maultaschen_suppe.jpg/960px-Maultaschen_suppe.jpg', credit: { by: 'Roland Geider, gemeinfrei (Wikimedia Commons)', url: 'https://commons.wikimedia.org/wiki/File:Maultaschen_suppe.jpg' }, emoji: '🥟',
     kidTip: 'Maultaschen mag sie. Ihre Portion in Streifen schneiden, Brühe extra. Karotten liegen sichtbar daneben, nichts versteckt.',
     device: 'Thermomix: 1 l Wasser mit Brühe und Karotten 10 Min./100 °C/Linkslauf, Maultaschen in den Varoma und die letzten 8 Minuten mitgaren.',
     ing: [['Gemüse-Maultaschen', 180], ['Gemüsebrühe', 6], ['Karotten', 60], ['Zwiebeln', 20]],
@@ -360,4 +360,22 @@ export const COACH_TIPS = [
   'Öl abmessen statt schütten: Ein Esslöffel hat rund 90 kcal.',
   'Snacks vorbereiten: Gurke, Paprika, Apfel oder Quark statt Chips.',
   'Genug Schlaf hilft beim Abnehmen. Müdigkeit macht Heißhunger.',
+];
+
+// Saisonkalender Deutschland (Freiland und Lagerware aus der Region), Monate 1-12.
+// Ganzjährig regional (Kartoffeln, Zwiebeln, Möhren, Champignons …) zählen immer als Saison.
+const M = (...r) => { const out = []; for (let i = 0; i < r.length; i += 2) { let m = r[i]; for (;;) { out.push(m); if (m === r[i + 1]) break; m = m % 12 + 1; } } return out; };
+export const SEASON = {
+  Kartoffeln: M(1, 12), Zwiebeln: M(1, 12), Knoblauch: M(1, 12), Karotten: M(1, 12), Champignons: M(1, 12),
+  Zucchini: M(6, 9), Paprika: M(7, 9), Brokkoli: M(6, 10), Gurke: M(5, 9), Blattsalat: M(5, 10), Tomaten: M(7, 9), Äpfel: M(8, 4),
+};
+export const SEASON_LIST = [
+  ['Grünkohl', '🥬', M(11, 2)], ['Rosenkohl', '🥬', M(10, 2)], ['Feldsalat', '🥗', M(10, 3)], ['Lauch', '🧅', M(8, 3)],
+  ['Rotkohl', '🟣', M(9, 3)], ['Wirsing', '🥬', M(9, 3)], ['Weißkohl', '🥬', M(7, 3)], ['Pastinaken', '🥕', M(10, 3)],
+  ['Rote Bete', '🟥', M(8, 3)], ['Schwarzwurzeln', '🥢', M(10, 3)], ['Sellerie', '🥬', M(9, 3)], ['Kürbis', '🎃', M(8, 11)],
+  ['Spargel', '🌱', M(4, 6)], ['Rhabarber', '🌿', M(4, 6)], ['Spinat', '🥬', M(3, 5, 9, 11)], ['Radieschen', '🔴', M(4, 9)],
+  ['Kohlrabi', '🥬', M(5, 9)], ['Bohnen', '🫛', M(6, 9)], ['Zucchini', '🥒', M(6, 9)], ['Tomaten', '🍅', M(7, 9)],
+  ['Gurken', '🥒', M(5, 9)], ['Brokkoli', '🥦', M(6, 10)], ['Blumenkohl', '🥦', M(6, 10)], ['Paprika', '🫑', M(7, 9)],
+  ['Erdbeeren', '🍓', M(5, 7)], ['Kirschen', '🍒', M(6, 8)], ['Heidelbeeren', '🫐', M(7, 9)], ['Pflaumen', '🟣', M(7, 9)],
+  ['Äpfel', '🍎', M(8, 4)], ['Birnen', '🍐', M(8, 1)], ['Möhren', '🥕', M(1, 12)], ['Kartoffeln', '🥔', M(1, 12)],
 ];

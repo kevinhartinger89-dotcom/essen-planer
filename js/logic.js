@@ -1,6 +1,6 @@
 // Reine Logik ohne DOM: Vorrat, Rezepte, Einkaufsliste, Preise, Coach.
 // Läuft im Browser und in Node (Tests: `node --test tests/`).
-import { CATALOG, RECIPES, KCAL_PER_PIECE, PIECE_GRAMS, PROTEIN, MEAT, ANIMAL, STORES } from './data.js';
+import { CATALOG, RECIPES, KCAL_PER_PIECE, PIECE_GRAMS, PROTEIN, MEAT, ANIMAL, STORES, SEASON } from './data.js';
 
 export const STORE_KEYS = Object.keys(STORES);
 
@@ -305,7 +305,28 @@ export function recipeMatch(recipe, pantry, servings) {
   return { score, missing: res.filter((r) => !r.ok), items: res };
 }
 
-export function rankRecipes(pantry, servings, { meal, kidOnly, recent = [], favs = [] } = {}) {
+/** Saison: wie viele frische Zutaten gerade regional Saison haben. */
+export function seasonFit(r, month = new Date().getMonth() + 1) {
+  const fresh = r.ing.map(([n]) => n).filter((n) => SEASON[n]);
+  const out = fresh.filter((n) => !SEASON[n].includes(month));
+  return { fresh: fresh.length, out, ok: fresh.length >= 2 && !out.length };
+}
+
+/** Wetter-Stimmung: kalt/nass -> Suppe, Eintopf, Aufwärmbares; warm -> Salat. */
+export function weatherMood(wx) {
+  if (!wx) return null;
+  if (wx.tmax >= 22) return 'warm';
+  if (wx.tmax < 8 || wx.rain >= 60) return 'kalt';
+  return 'mild';
+}
+export function weatherFit(r, mood) {
+  if (!mood || mood === 'mild') return 0;
+  const cosy = r.meal === 'Suppe' || r.onepot || r.reheat;
+  if (mood === 'kalt') return (cosy ? 0.1 : 0) - (r.salad ? 0.06 : 0);
+  return (r.salad ? 0.1 : 0) - (r.meal === 'Suppe' ? 0.06 : 0);
+}
+
+export function rankRecipes(pantry, servings, { meal, kidOnly, recent = [], favs = [], month = new Date().getMonth() + 1, mood = null } = {}) {
   return RECIPES
     .filter((r) => (!meal || r.meal === meal || (meal === 'Hauptgericht' && r.meal === 'Suppe')) && (!kidOnly || r.kid))
     .map((r) => {
@@ -314,7 +335,8 @@ export function rankRecipes(pantry, servings, { meal, kidOnly, recent = [], favs
       // Wunsch der Familie: weniger Fleisch, lieber eiweißreich, vegetarisch oder Salat
       const t = recipeTags(r);
       const taste = (t.veggie ? 0.04 : 0) + (t.highProtein ? 0.03 : 0) + (t.salad ? 0.02 : 0);
-      return { recipe: r, ...m, rank: m.score - penalty + (r.kid ? 0.05 : 0) + (r.fav ? 0.06 : 0) + (favs.includes(r.id) ? 0.15 : 0) + taste - r.kcal / 20000 };
+      const sf = seasonFit(r, month);
+      return { recipe: r, ...m, season: sf.ok, rank: m.score - penalty - sf.out.length * 0.05 + (sf.ok ? 0.03 : 0) + weatherFit(r, mood) + (r.kid ? 0.05 : 0) + (r.fav ? 0.06 : 0) + (favs.includes(r.id) ? 0.15 : 0) + taste - r.kcal / 20000 };
     })
     .sort((a, b) => b.rank - a.rank);
 }
