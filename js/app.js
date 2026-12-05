@@ -285,12 +285,14 @@ VIEWS.fotos = () => {
   <div class="navbar"><span></span>${list.length ? `<button class="action" data-act="select-all">${sel === list.length ? 'Keine' : 'Alle'} auswählen</button>` : ''}</div>
   <h1 class="largetitle">Fotos</h1>
   <p class="subtitle">Kühlschrank, Vorratsschrank, Gefrierfach. Daraus wird euer Vorrat.</p>
-  <label class="dropzone" id="drop">
+  <div class="dropzone" id="drop">
     <div class="icon">📷</div><b>Fotos hinzufügen</b>
-    <div style="color:var(--label2);font-size:14px;margin:4px 0 12px">Aufnehmen oder aus der Mediathek wählen</div>
-    <input type="file" accept="image/*" multiple hidden data-upload>
-    <span class="btn small" style="display:inline-flex">Foto wählen</span>
-  </label>
+    <div style="color:var(--label2);font-size:14px;margin:4px 0 12px">Direkt fotografieren oder aus der Galerie wählen</div>
+    <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+      <label class="btn small" style="display:inline-flex">📸 Kamera<input type="file" accept="image/*" capture="environment" hidden data-upload></label>
+      <label class="btn small secondary" style="display:inline-flex">🖼 Galerie<input type="file" accept="image/*" multiple hidden data-upload></label>
+    </div>
+  </div>
   ${list.length ? `
   <div class="section-h"><h2>${list.length} ${list.length === 1 ? 'Foto' : 'Fotos'}</h2><span class="footnote" style="margin:0">${sel ? `${sel} ausgewählt` : 'Antippen wählt einzelne aus'}</span></div>
   <div class="photos">${list.map((p) => `<button class="ph ${ui.selected.has(p.id) ? 'sel' : ''}" data-photo="${p.id}"><img src="${photoURL.get(p.id) || ''}" alt=""><span class="d">${new Date(p.created).toLocaleDateString('de-DE')}${p.analyzed ? ' · ✓' : ''}</span></button>`).join('')}</div>
@@ -525,7 +527,7 @@ PAGES.rezept = ({ id }) => {
     <div class="btns two" style="margin-top:0"><button class="btn secondary" data-act="toggle-fav" data-id="${id}">${(S.favorites || []).includes(id) ? '♥ Lieblingsgericht' : '♡ Lieblingsgericht'}</button><button class="btn secondary" data-act="toggle-dislike" data-id="${id}">${(S.avoid || []).includes(id) ? '🚫 Nicht mehr vorschlagen' : '👎 Mögen wir nicht'}</button></div>
     <button class="btn blue" data-act="cook-now" data-id="${id}">🍳 Heute gekocht – Vorrat abziehen</button>
     ${m.missing.length ? `<button class="btn secondary" data-act="missing-to-shop" data-id="${id}">🛒 ${m.missing.length} fehlende Zutaten auf die Liste</button>` : ''}
-    <label class="btn secondary">📷 Eigenes Foto vom Gericht<input type="file" accept="image/*" hidden data-recipe-photo="${id}"></label>
+    <label class="btn secondary">📷 Eigenes Foto vom Gericht<input type="file" accept="image/*" capture="environment" hidden data-recipe-photo="${id}"></label>
   </div>`;
 };
 
@@ -766,7 +768,7 @@ function bind(root) {
   root.querySelectorAll('[data-plan-entry]').forEach((b) => (b.onclick = () => planEntrySheet(b.dataset.planEntry)));
   root.querySelectorAll('[data-watch]').forEach((b) => (b.onclick = () => watchSheet(b.dataset.watch)));
   root.querySelectorAll('[data-photo]').forEach((b) => (b.onclick = () => { const id = b.dataset.photo; ui.selected.has(id) ? ui.selected.delete(id) : ui.selected.add(id); render(); }));
-  root.querySelectorAll('[data-upload]').forEach((i) => (i.onchange = () => addPhotos([...i.files])));
+  root.querySelectorAll('[data-upload]').forEach((i) => (i.onchange = () => { addPhotos([...i.files]); i.value = ''; }));
   root.querySelectorAll('[data-recipe-photo]').forEach((i) => (i.onchange = () => setRecipePhoto(i.dataset.recipePhoto, i.files[0])));
   root.querySelectorAll('[data-import]').forEach((i) => (i.onchange = async () => {
     try { const me = cloudEnabled ? member() : null; S = importState(await i.files[0].text(), S); if (me) { S.family.members = [me]; S.activeMember = 'me'; } persist(); render(); toast('Daten importiert'); } catch (e) { toast(e.message); }
