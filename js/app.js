@@ -2,7 +2,7 @@ import { CATALOG, RECIPES, STORES, COACH_TIPS, KID_TIPS, SEASON_LIST } from './d
 import * as CH from './charts.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v26';
+export const APP_VERSION = 'v27';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -384,8 +384,11 @@ function guideCard() {
 /** Wochenplan als Kalenderdatei (iPhone: öffnen und „Alle hinzufügen“). */
 function exportIcs() {
   const days = L.weekDates(ui.weekOffset);
-  const entries = S.plan.filter((e) => days.includes(e.date)).sort((a, b) => (a.date + a.slot).localeCompare(b.date + b.slot));
-  if (!entries.length) return toast('In dieser Woche ist noch nichts geplant');
+  const week = S.plan.filter((e) => days.includes(e.date));
+  // Schon übertragene Termine (📆) nicht noch einmal exportieren, sonst stehen sie doppelt im Kalender
+  const entries = week.filter((e) => !e.cal).sort((a, b) => (a.date + a.slot).localeCompare(b.date + b.slot));
+  if (!week.length) return toast('In dieser Woche ist noch nichts geplant');
+  if (!entries.length) return toast('Alles schon im Kalender 📆. Zum erneuten Übertragen: Markierung unten zurücksetzen.');
   const t = (d, hm) => `${d.replace(/-/g, '')}T${hm}00`;
   const escI = (x) => String(x).replace(/\\/g, '\\\\').replace(/[,;]/g, (c) => '\\' + c).replace(/\n/g, '\\n');
   const ev = entries.map((e) => {
@@ -401,7 +404,10 @@ function exportIcs() {
   a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
   a.download = `essensplan-kw${isoWeek(new Date(days[0] + 'T12:00'))}.ics`;
   document.body.append(a); a.click(); a.remove();
-  toast(`${ev.length} Termine mit Erinnerung vor dem Kochen`);
+  const ids = new Set(entries.map((e) => e.id)), now = Date.now();
+  commit((s) => { for (const e of s.plan) if (ids.has(e.id)) e.cal = now; });
+  const skipped = week.length - entries.length;
+  toast(`${ev.length} neue Termine${skipped ? `, ${skipped} waren schon drin` : ''}`);
 }
 
 function planRow(e) {
@@ -435,10 +441,11 @@ VIEWS.plan = () => {
         const e = S.plan.find((x) => x.date === d && x.slot === slot);
         if (!e) return `<button class="slot" data-pick="${d}|${slot}" style="width:100%"><div class="em">＋</div><div class="empty">${slot}: Gericht wählen</div></button>`;
         const r = L.recipeById(e.recipeId);
-        return `<button class="slot ${e.cooked ? 'cooked' : ''}" data-plan-entry="${e.id}" style="width:100%;text-align:left"><div class="em" style="background:linear-gradient(135deg,${grad(r.id).join(',')});position:relative">${r.emoji}<img data-rimg="${r.id}" alt="" style="position:absolute;inset:0;opacity:0"></div><div class="main" style="flex:1;min-width:0"><div class="t" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.name)}</div><div class="s" style="color:var(--label2);font-size:13px">${slot} · ${e.leftover ? '🔁 Reste von gestern' : `${r.kcal} kcal${r.time <= 20 ? ' · ⚡' : ''}${e.double ? ' · 2× für morgen' : ''}`} ${r.kid ? '· ⭐' : ''}${e.cooked ? ' · ✓' : ''}</div></div></button>`;
+        return `<button class="slot ${e.cooked ? 'cooked' : ''}" data-plan-entry="${e.id}" style="width:100%;text-align:left"><div class="em" style="background:linear-gradient(135deg,${grad(r.id).join(',')});position:relative">${r.emoji}<img data-rimg="${r.id}" alt="" style="position:absolute;inset:0;opacity:0"></div><div class="main" style="flex:1;min-width:0"><div class="t" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.name)}</div><div class="s" style="color:var(--label2);font-size:13px">${slot} · ${e.leftover ? '🔁 Reste von gestern' : `${r.kcal} kcal${r.time <= 20 ? ' · ⚡' : ''}${e.double ? ' · 2× für morgen' : ''}`} ${r.kid ? '· ⭐' : ''}${e.cooked ? ' · ✓' : ''}${e.cal ? ' · 📆' : ''}</div></div></button>`;
       }).join('')}
     </div>`).join('')}</div>
-  <div class="btns"><button class="btn secondary" data-act="export-ics">📆 Woche in den Kalender</button></div>
+  ${(() => { const wk = S.plan.filter((e) => days.includes(e.date)); const inCal = wk.filter((e) => e.cal).length; return `<div class="btns"><button class="btn secondary" data-act="export-ics">📆 ${inCal && inCal === wk.length ? 'Alles im Kalender' : inCal ? `${wk.length - inCal} neue in den Kalender` : 'Woche in den Kalender'}</button></div>
+  ${inCal ? `<p class="footnote center">📆 = schon im Kalender (${inCal}). Wird nicht doppelt übertragen. <button class="link" data-act="cal-reset">Markierung zurücksetzen</button></p>` : ''}`; })()}
   <p class="footnote mt">Tipp: „Gekocht“ antippen, dann zieht die App die Zutaten vom Vorrat ab und setzt Leeres auf die Einkaufsliste.</p>`;
 };
 
@@ -1014,6 +1021,7 @@ const ACT = {
     finally { render(); }
   },
   'export-ics': () => exportIcs(),
+  'cal-reset': () => { const days = L.weekDates(ui.weekOffset); commit((s) => { for (const e of s.plan) if (days.includes(e.date)) delete e.cal; }); toast('Markierungen zurückgesetzt. Die Woche wird wieder komplett übertragen.'); },
   'toggle-fav': (b) => { const id = b.dataset.id; commit((s) => { s.favorites = (s.favorites || []).includes(id) ? s.favorites.filter((x) => x !== id) : [...(s.favorites || []), id]; s.avoid = (s.avoid || []).filter((x) => x !== id); }); toast((S.favorites || []).includes(id) ? '♥ Lieblingsgericht, kommt öfter dran' : 'Kein Lieblingsgericht mehr'); },
   'toggle-dislike': (b) => { const id = b.dataset.id; commit((s) => { s.avoid = (s.avoid || []).includes(id) ? s.avoid.filter((x) => x !== id) : [...(s.avoid || []), id]; s.favorites = (s.favorites || []).filter((x) => x !== id); }); toast((S.avoid || []).includes(id) ? 'Wird nicht mehr automatisch vorgeschlagen' : 'Wird wieder vorgeschlagen'); },
   'guide-hide': () => { localStorage.setItem('essen-guide-hidden', '1'); render(); },
@@ -1669,6 +1677,7 @@ function planEntrySheet(entryId) {
       ${e.double ? '<p class="footnote">Doppelte Menge kochen: Die Hälfte gibt es morgen Mittag aufgewärmt.</p>' : ''}
       ${e.cooked ? '' : e.leftover ? '<button class="btn blue" data-a="eaten">✓ Gegessen</button>' : '<button class="btn blue" data-a="cook">🍳 Gekocht – Vorrat abziehen</button>'}
       <button class="btn secondary" data-a="open">Rezept ansehen</button>
+      ${e.cal ? `<p class="footnote" style="text-align:center">📆 Im Kalender seit ${whenText(e.cal)}</p><button class="btn secondary" data-a="uncal">Kalender-Markierung zurücksetzen</button>` : ''}
       <button class="btn secondary" data-a="swap">Anderes Gericht</button>
       <button class="btn danger" data-a="del">Aus Plan entfernen</button>
     </div>`, (sh) => {
@@ -1678,6 +1687,7 @@ function planEntrySheet(entryId) {
       if (a === 'cook') cook(r.id, e.servings, entryId);
       if (a === 'eaten') commit((s) => { s.plan.find((x) => x.id === entryId).cooked = true; });
       if (a === 'open') push('rezept', r.id);
+      if (a === 'uncal') { commit((s) => { delete s.plan.find((x) => x.id === entryId).cal; }); toast('Wird beim nächsten Mal wieder übertragen'); }
       if (a === 'swap') setTimeout(() => pickRecipe(e.date, e.slot), 300);
       if (a === 'del') commit((s) => { s.plan = s.plan.filter((x) => x.id !== entryId && !(e.double && x.leftover && x.recipeId === e.recipeId && x.date === nextDay(e.date))); });
     }));
