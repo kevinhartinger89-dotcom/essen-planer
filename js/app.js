@@ -2,7 +2,7 @@ import { CATALOG, RECIPES, STORES, COACH_TIPS, KID_TIPS, SEASON_LIST } from './d
 import * as CH from './charts.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v34';
+export const APP_VERSION = 'v35';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -345,25 +345,26 @@ function priceHistoryHtml(name) {
 
 // ---------------- Einkauf abschließen / Kassenzettel ----------------
 /** Vorschau: jeder Artikel einzeln an/aus, Menge anpassbar. Erst "Buchen" ändert Vorrat, Liste und (beim Bon) die bestätigten Preise. */
-function finishSheet(items, { store = null, title = 'Einkauf abschließen', date = null } = {}) {
-  const st = items.map((x) => ({ ...x, on: true }));
+function finishSheet(items, { store = null, title = 'Einkauf abschließen', date = null, receipt = false, ask = false, focusIn = [] } = {}) {
+  const st = items.map((x) => ({ ...x, on: !ask }));
   const draw = (sh) => {
     sh.querySelector('[data-list]').innerHTML = st.map((it, i) => `<div class="row"><button class="check ${it.on ? 'on' : ''}" data-tog="${i}"></button>
       <div class="main"><div class="t">${L.emojiFor(it.name)} ${esc(it.name)}</div><div class="s">${it.bon ? `Bon: ${esc(it.bon)}` : ''}${it.price ? `${it.bon ? ' · ' : ''}${eur(it.price)}` : ''}${it.shopId ? (it.bon ? ' · ' : '') + 'von der Liste' : it.bon ? '' : ''}${!it.known && it.known !== undefined ? ' · neu, ohne Preis' : ''}</div></div>
       <input inputmode="decimal" data-q="${i}" value="${Math.round(it.qty * 10) / 10}" style="max-width:66px"><span class="val">${it.unit}</span></div>`).join('');
     sh.querySelectorAll('[data-tog]').forEach((b) => (b.onclick = () => { st[b.dataset.tog].on = !st[b.dataset.tog].on; draw(sh); }));
     sh.querySelectorAll('[data-q]').forEach((i) => (i.onchange = () => { st[i.dataset.q].qty = Number(i.value.replace(',', '.')) || 0; }));
-    sh.querySelector('[data-book]').textContent = `${st.filter((x) => x.on).length} Artikel in den Vorrat`;
+    const nOn = st.filter((x) => x.on).length; sh.querySelector('[data-book]').textContent = ask && !nOn ? 'Nichts davon gekauft' : `${nOn} Artikel in den Vorrat`;
   };
   const sum = items.reduce((a, x) => a + (x.price || 0), 0);
   sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>${title}</h3><span style="width:70px"></span></div>
     ${store || sum ? `<p class="footnote" style="margin:0 0 8px">${store ? `${STORES[store].name}` : ''}${sum ? `${store ? ' · ' : ''}Summe ${eur(sum)}` : ''}${store ? ' · Preise werden als „von euch bestätigt“ gespeichert' : ''}</p>` : ''}
     <div class="group" data-list></div>
-    <p class="footnote">Antippen nimmt einen Artikel raus. Mengen sind änderbar. Was gebucht wird, verschwindet von der Einkaufsliste.</p>
+    <p class="footnote">${ask ? 'Diese Artikel hattest du abgehakt, sie stehen aber nicht auf dem Kassenzettel. Tipp an, was du trotzdem gekauft hast (z. B. in einem anderen Laden). Der Rest bleibt auf der Liste.' : 'Antippen nimmt einen Artikel raus. Mengen sind änderbar. Was gebucht wird, verschwindet von der Einkaufsliste.'}</p>
     <div class="btns"><button class="btn" data-book></button></div>`, (sh) => {
     draw(sh);
     sh.querySelector('[data-book]').onclick = () => {
       const chosen = st.filter((x) => x.on && x.qty > 0);
+      if (!chosen.length && ask) { const ids = new Set(st.map((x) => x.shopId)); closeSheet(true); commit((s) => { s.shopping = s.shopping.map((i) => ids.has(i.id) ? { ...i, checked: false } : i); }); toast('Bleibt auf der Liste'); if (aiReady() && focusIn.length) setTimeout(() => claudeRecipes(focusIn), 700); return; }
       if (!chosen.length) return toast('Nichts ausgewählt');
       closeSheet(true);
       const kinds = new Set(chosen.map((x) => L.kindOf(x.name)));
@@ -378,7 +379,10 @@ function finishSheet(items, { store = null, title = 'Einkauf abschließen', date
       // Neu Gekauftes: Claude schreibt gleich frische Rezeptideen dazu (keine Wiederholungen)
       const FRESH = ['Obst & Gemüse', 'Fleisch & Fisch', 'Kühlregal', 'Tiefkühl'];
       const known = [...new Set(chosen.filter((x) => L.productOf(x.name)).map((x) => L.canonicalName(x.name)))];
-      const focus = [...known.filter((n) => FRESH.includes(L.productOf(n).cat)), ...known.filter((n) => !FRESH.includes(L.productOf(n).cat))].slice(0, 4);
+      const focus = [...new Set([...focusIn, ...known.filter((n) => FRESH.includes(L.productOf(n).cat)), ...known.filter((n) => !FRESH.includes(L.productOf(n).cat))])].slice(0, 4);
+      // Kassenzettel schließt den Einkauf ab: Abgehaktes, das nicht auf dem Bon stand, kurz nachfragen
+      const rest = receipt ? S.shopping.filter((i) => i.checked) : [];
+      if (rest.length) return setTimeout(() => finishSheet(rest.map((i) => ({ name: i.name, qty: i.qty, unit: i.unit, shopId: i.id })), { title: 'Auch gekauft?', ask: true, focusIn: focus }), 450);
       if (aiReady() && focus.length) setTimeout(() => claudeRecipes(focus), 700);
       else if (chosen.length <= 6) afterAdd(chosen.map((x) => x.name)); // großer Einkauf: keine Extra-Karte, die Startseite zeigt sie
     };
@@ -392,7 +396,7 @@ async function receiptFlow(file) {
     const j = await readReceipt(file, S.settings.ai);
     const r = L.receiptItems(j);
     if (!r.items.length) throw new Error('Auf dem Foto wurden keine Artikel erkannt. Bitte den Bon gerade und ganz aufs Bild nehmen.');
-    finishSheet(r.items, { store: r.store, date: /^\d{4}-\d{2}-\d{2}$/.test(r.date || '') && r.date <= today() ? r.date : today(), title: `🧾 ${r.items.length} Artikel erkannt` });
+    finishSheet(r.items, { store: r.store, date: /^\d{4}-\d{2}-\d{2}$/.test(r.date || '') && r.date <= today() ? r.date : today(), title: `🧾 ${r.items.length} Artikel erkannt`, receipt: true });
   } catch (e) { errorSheet('Kassenzettel nicht gelesen', e.message); }
 }
 
