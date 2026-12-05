@@ -3,13 +3,14 @@ import * as CH from './charts.js';
 import { I as IC } from './icons.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v42';
+export const APP_VERSION = 'v43';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
 import { askClaude, customRecipePrompt, chatSystem, chatClaude, readReceipt, outsideMealPrompt } from './ai.js';
 import { PROVIDERS, inventoryPrompt, recipePrompt, analyzePhotos, testConnection, resolveModel, webResearch, extractJson, offersPrompt, watchPrompt } from './ai.js';
 import * as C from './cloud.js';
+import { editImage, prepareVideo, squareThumb, MAX_VIDEO_S } from './media.js';
 const { cloud, cloudEnabled } = C;
 
 // ---------------- Zustand ----------------
@@ -36,9 +37,10 @@ const I = {
   fotos: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9.4 3h5.2a2 2 0 0 1 1.7 1l1 1.6H20a2.5 2.5 0 0 1 2.5 2.5v10A2.5 2.5 0 0 1 20 20.6H4a2.5 2.5 0 0 1-2.5-2.5v-10A2.5 2.5 0 0 1 4 5.6h2.7l1-1.6a2 2 0 0 1 1.7-1ZM12 8.4a4.6 4.6 0 1 0 0 9.2 4.6 4.6 0 0 0 0-9.2Zm0 2a2.6 2.6 0 1 1 0 5.2 2.6 2.6 0 0 1 0-5.2Z"/></svg>',
   vorrat: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 3h16a2 2 0 0 1 2 2v2a2 2 0 0 1-1 1.7V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8.7A2 2 0 0 1 2 7V5a2 2 0 0 1 2-2Zm1 6v10h14V9Zm4.5 2.5h5a1 1 0 1 1 0 2h-5a1 1 0 1 1 0-2Z"/></svg>',
   einkauf: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M1.5 3.2a1 1 0 0 1 1-1h1.6a1.8 1.8 0 0 1 1.8 1.4l.3 1.4h14.3a1.5 1.5 0 0 1 1.4 1.9l-1.8 6.6a2 2 0 0 1-1.9 1.5H8.4l.4 1.8h10.4a1 1 0 1 1 0 2H8.6a1.8 1.8 0 0 1-1.8-1.4L4 4.2H2.5a1 1 0 0 1-1-1ZM9 19.6a1.7 1.7 0 1 1 0 3.4 1.7 1.7 0 0 1 0-3.4Zm9 0a1.7 1.7 0 1 1 0 3.4 1.7 1.7 0 0 1 0-3.4Z"/></svg>',
+  topf: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 2.5a1 1 0 0 1 1 1v.6c0 .5.2.8.6 1.1.6.5 1 1.2 1 2V8h-2v-.8c0-.3-.1-.5-.4-.7C8.5 6 8 5.2 8 4.1v-.6a1 1 0 0 1 1-1Zm5 0a1 1 0 0 1 1 1v.6c0 .5.2.8.6 1.1.6.5 1 1.2 1 2V8h-2v-.8c0-.3-.1-.5-.4-.7-.7-.5-1.2-1.3-1.2-2.4v-.6a1 1 0 0 1 1-1ZM2 10a1 1 0 0 1 1-1h18a1 1 0 1 1 0 2h-.3l-.6 6.6A4 4 0 0 1 16.1 21H7.9a4 4 0 0 1-4-3.4L3.3 11H3a1 1 0 0 1-1-1Zm10 2.6c-.9-1-2.9-.6-2.9 1.1 0 1.5 1.9 2.6 2.9 3.4 1-.8 2.9-1.9 2.9-3.4 0-1.7-2-2.1-2.9-1.1Z"/></svg>',
   gear: '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M10.3 2h3.4l.5 2.6c.6.2 1.2.5 1.7.9l2.5-.9 1.7 2.9-2 1.8a7 7 0 0 1 0 1.9l2 1.8-1.7 2.9-2.5-.9c-.5.4-1.1.7-1.7.9l-.5 2.6h-3.4l-.5-2.6a7 7 0 0 1-1.7-.9l-2.5.9-1.7-2.9 2-1.8a7 7 0 0 1 0-1.9l-2-1.8 1.7-2.9 2.5.9c.5-.4 1.1-.7 1.7-.9ZM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" transform="translate(0 1.5)"/></svg>',
 };
-const TABS = [['start', 'Start'], ['plan', 'Wochenplan'], ['fotos', 'Fotos'], ['vorrat', 'Vorrat'], ['einkauf', 'Einkauf']];
+const TABS = [['start', 'Start'], ['plan', 'Wochenplan'], ['topf', 'Wir'], ['vorrat', 'Vorrat'], ['einkauf', 'Einkauf']];
 
 // ---------------- Render ----------------
 function render() {
@@ -54,7 +56,7 @@ function render() {
   const pushed = ui.stack.map((p, i) => `<section class="screen push ${i === ui.stack.length - 1 && ui.pushed ? '' : 'noanim'}" style="${i === ui.stack.length - 1 && ui.pushed ? '' : 'animation:none'}" data-key="push-${p.type}-${p.id || ''}">${PAGES[p.type](p)}</section>`).join('');
   const openShop = S.shopping.filter((i) => !i.checked).length;
   const fab = '<button class="chat-fab" data-act="chat" aria-label="Frag Claude">💬</button>';
-  const tabbar = `<nav class="tabbar"><div class="brand">🥗 Essensplaner</div>${TABS.map(([k, label]) => `<button data-tab="${k}" class="${ui.tab === k ? 'on' : ''}">${I[k]}<span>${label}</span>${k === 'einkauf' && openShop ? `<i class="dot">${openShop}</i>` : ''}</button>`).join('')}</nav>`;
+  const tabbar = `<nav class="tabbar"><div class="brand">🥗 Essensplaner</div>${TABS.map(([k, label]) => `<button data-tab="${k}" class="${ui.tab === k ? 'on' : ''}">${I[k]}<span class="${k === 'topf' ? 'wir-tab' : ''}">${label}</span>${k === 'einkauf' && openShop ? `<i class="dot">${openShop}</i>` : ''}</button>`).join('')}</nav>`;
   app.innerHTML = base + pushed + fab + tabbar;
   app.querySelectorAll('.screen[data-key]').forEach((el) => { if (ui.scroll[el.dataset.key] && !(ui.pushed && el.classList.contains('push'))) el.scrollTop = ui.scroll[el.dataset.key]; });
   app.querySelectorAll('.screen[data-key]').forEach((el) => el.querySelectorAll('.hscroll').forEach((h, i) => { const x = hs[`${el.dataset.key}-${i}`]; if (x) h.scrollLeft = x; }));
@@ -73,7 +75,7 @@ function wireNav(root) {
     const t = sc.querySelector(':scope > .largetitle, :scope .hello-t');
     if (!nav) return;
     if (t && !nav.querySelector('.navtitle')) {
-      const n = document.createElement('span'); n.className = 'navtitle no-ic'; n.textContent = t.dataset.title || t.textContent.trim(); nav.append(n);
+      const n = document.createElement('span'); n.className = `navtitle no-ic${t.classList.contains('wir-mark') ? ' wir-nav' : ''}`; n.textContent = t.dataset.title || t.textContent.trim(); nav.append(n);
       // Nur zeigen, wenn links und rechts genug Platz ist (sonst überdeckt er Knöpfe wie „Automatisch füllen“)
       requestAnimationFrame(() => { const r = n.getBoundingClientRect(); const hit = [...nav.children].filter((c) => c !== n).some((c) => { const q = c.getBoundingClientRect(); return q.width && q.right > r.left - 8 && q.left < r.right + 8; }); n.classList.toggle('hidden', hit); });
     }
@@ -761,7 +763,7 @@ VIEWS.fotos = () => {
   const auto = aiReady();
   const todo = analyzeTargets().length;
   return `
-  <div class="navbar">${SEARCH_BTN}${list.length ? `<button class="action" data-act="select-all">${sel === list.length ? 'Keine' : 'Alle'} auswählen</button>` : ''}</div>
+  <div class="navbar"><button class="back" data-tab="vorrat">Vorrat</button>${list.length ? `<button class="action" data-act="select-all">${sel === list.length ? 'Keine' : 'Alle'} auswählen</button>` : ''}</div>
   <h1 class="largetitle">Fotos</h1>
   <p class="subtitle">Kühlschrank, Vorratsschrank, Gefrierfach. Daraus wird euer Vorrat.</p>
   <div class="dropzone" id="drop">
@@ -795,7 +797,7 @@ VIEWS.vorrat = () => {
   const groups = {};
   for (const it of items) { const c = L.productOf(it.name)?.cat || 'Sonstiges'; (groups[c] ||= []).push(it); }
   return `
-  <div class="navbar">${SEARCH_BTN}<span style="display:flex;gap:14px;align-items:center"><button class="action" data-act="voice" aria-label="Ansagen" style="font-size:22px;line-height:1">🎙️</button><button class="action" data-act="add-pantry" aria-label="Hinzufügen" style="font-size:28px;line-height:1">＋</button></span></div>
+  <div class="navbar">${SEARCH_BTN}<span style="display:flex;gap:14px;align-items:center"><button class="action" data-tab="fotos" aria-label="Fotos vom Vorrat" style="font-size:22px;line-height:1">📷</button><button class="action" data-act="voice" aria-label="Ansagen" style="font-size:22px;line-height:1">🎙️</button><button class="action" data-act="add-pantry" aria-label="Hinzufügen" style="font-size:28px;line-height:1">＋</button></span></div>
   <h1 class="largetitle">Vorrat</h1>
   <input class="row" style="background:var(--fill);border-radius:10px;min-height:38px;border:0;outline:none" placeholder="Suchen" value="${esc(ui.pantryQuery)}" data-search>
   ${!S.pantry.length ? `<div class="empty-state"><div class="e">🧺</div>Der Vorrat ist leer.<br>Füge Fotos hinzu oder trage Lebensmittel ein.<div class="btns"><button class="btn" data-tab="fotos">Fotos analysieren</button><button class="btn secondary" data-act="voice">🎙️ Ansagen</button><button class="btn secondary" data-act="add-pantry">Lebensmittel hinzufügen</button></div></div>` : ''}
@@ -927,18 +929,39 @@ PAGES.admin = () => {
     <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>${esc(f.name || (f.members || []).map((m) => m.name).filter(Boolean).join(', ') || 'Ohne Namen')}</b>${f.is_admin_family ? '<span class="badge">deine Familie</span>' : f.own_key ? '<span class="badge">eigener Schlüssel</span>' : ''}</div>
     <div class="footnote" style="margin:4px 0">${(f.members || []).map((m) => `${esc(m.name || '?')} (${agoText(m.last_seen)})`).join(' · ') || 'keine Mitglieder'}</div>
     <div class="footnote" style="margin:0 0 8px">Angelegt ${new Date(f.created_at).toLocaleDateString('de-DE')} · ${f.calls_30d} Anfragen, ${f.searches_30d} Websuchen in 30 Tagen${Number(f.in_tokens_30d) ? ` · ${Math.round((Number(f.in_tokens_30d) + Number(f.out_tokens_30d)) / 1000)}k Tokens` : ''}${Number(f.open_feedback) ? ` · 💬 ${f.open_feedback} offen` : ''}</div>
+    ${f.is_admin_family || !ui.admin.fam ? '' : `<div class="row" style="padding:6px 0"><div class="main">Familie aktiv<div class="s">${ui.admin.fam[f.id] ? '⏸️ pausiert: kein Zugriff, Daten bleiben' : 'App und „Wir“ nutzbar'}</div></div><button class="switch ${ui.admin.fam[f.id] ? '' : 'on'}" data-fam="${f.id}" data-off="${ui.admin.fam[f.id] ? 0 : 1}" aria-label="Familie aktiv"></button></div>`}
     ${f.is_admin_family ? '' : `<div class="row" style="padding:6px 0"><div class="main">Claude-Zugang freigeben</div><button class="switch ${f.granted ? 'on' : ''}" data-grant="${f.id}" aria-label="freigeben"></button></div>
     <div class="row" style="padding:6px 0"><div class="main">Monatslimit (Anfragen)<div class="s">diesen Monat genutzt: ${f.used} von ${f.monthly_limit}</div></div><input data-limit="${f.id}" inputmode="numeric" value="${f.monthly_limit}" style="max-width:80px"></div>`}
   </div>`).join('')}
+  ${a ? adminSocialHtml(a) : ''}
   <div class="caption">Meldungen</div>
   ${a && !(a.feedback || []).length ? '<p class="footnote">Noch keine Meldungen.</p>' : ''}
   <div class="group">${(a?.feedback || []).slice(0, 50).map((f) => `<div class="row ${f.done ? 'done' : ''}"><div class="main"><div class="t" style="white-space:pre-wrap">${esc(f.message)}</div><div class="s">${esc(f.name || '?')}${f.family ? ` · ${esc(f.family)}` : ''} · ${whenText(f.created_at)}${f.page ? ` · ${esc(f.page)}` : ''}</div></div>
     <button class="btn small ${f.done ? 'secondary' : ''}" data-fb-done="${f.id}" data-done="${f.done ? 0 : 1}">${f.done ? 'Wieder offen' : 'Erledigt'}</button></div>`).join('')}</div>
   <p class="footnote">Freigegebene Familien nutzen deinen Claude-Schlüssel aus den Einstellungen, aber nur über den Server (Edge Function „ai-proxy“). In ihren Browser kommt er nie. Jede Anfrage zählt gegen ihr Monatslimit. Eine Fotoanalyse ist eine Anfrage, eine Preissuche ein bis drei.</p>`;
 };
+function adminSocialHtml(a) {
+  if (!a.social) return '<div class="caption">„Wir“ (Social)</div><p class="footnote">Noch nicht eingerichtet (supabase/social.sql fehlt).</p>';
+  const so = a.social, mb = Number(so.storage_bytes) / 1048576, pc = Math.min(100, (mb / 1024) * 100);
+  const users = a.susers || [];
+  const lab = { pending: 'wartet', active: 'frei', blocked: 'gesperrt' };
+  return `<div class="caption">„Wir“ (Social)</div>
+  <div class="card"><div style="display:flex;justify-content:space-between"><b>Speicher (Gratis: 1 GB)</b><span>${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB · ${pc.toFixed(pc < 1 ? 1 : 0)} %</span></div>
+    <div class="tg-bar"><i style="width:${Math.max(1, pc)}%;background:${pc > 85 ? 'var(--red)' : pc > 60 ? 'var(--orange)' : 'var(--tint)'}"></i></div>
+    <div class="footnote" style="margin:6px 0 0">${so.files} Dateien · ${so.posts} Posts · ${so.profiles} Profile. Ab 85 % lieber alte Videos löschen, sonst wird hochladen gebremst. Kosten entstehen im Gratis-Tarif nicht.</div></div>
+  <div class="caption">Nutzer freischalten (${users.filter((u) => u.status === 'pending').length} warten)</div>
+  <div class="group">${users.map((u) => `<div class="row"><div class="main"><div class="t">${u.nickname ? `@${esc(u.nickname)}` : '<i>ohne Nickname</i>'}${u.name ? ` · ${esc(u.name)}` : ''}</div><div class="s">${lab[u.status]} · ${u.posts} Posts</div></div>
+    ${u.status !== 'active' ? `<button class="btn small" data-tgu="${u.user_id}" data-st="active">Freischalten</button>` : `<button class="btn small danger" data-tgu="${u.user_id}" data-st="blocked">Sperren</button>`}</div>`).join('') || '<div class="row"><div class="main s">Noch niemand.</div></div>'}</div>
+  <div class="caption">Gemeldete Inhalte (${(so.reports || []).length})</div>
+  <div class="group">${(so.reports || []).map((r) => `<div class="row"><div class="main"><div class="t">${esc((r.text || '(Bild/GIF)').slice(0, 120))}</div><div class="s">${esc(r.reason)} · ${r.hidden ? 'ausgeblendet' : 'sichtbar'}${r.post_id ? ` · <button class="link" data-act="tg-open" data-id="${r.post_id}">ansehen</button>` : ''}</div></div>
+    <button class="btn small secondary" data-mod="${r.id}" data-a="keep">Behalten</button><button class="btn small danger" data-mod="${r.id}" data-a="delete" style="margin-left:6px">Löschen</button></div>`).join('') || '<div class="row"><div class="main s">Keine offenen Meldungen.</div></div>'}</div>`;
+}
 async function loadAdmin() {
   ui.adminLoading = true;
-  try { const [families, feedback] = await Promise.all([C.adminOverview(), C.adminFeedback()]); ui.admin = { families: families || [], feedback: feedback || [] }; }
+  try {
+    const [families, feedback, social, susers, fam] = await Promise.all([C.adminOverview(), C.adminFeedback(), C.adminSocial().catch(() => null), C.adminSocialUsers().catch(() => null), C.adminFamiliesDisabled().catch(() => null)]);
+    ui.admin = { families: families || [], feedback: feedback || [], social, susers, fam };
+  }
   catch (e) { ui.admin = { families: [], feedback: [] }; toast(e.message); }
   ui.adminLoading = false; softRender(); setTimeout(softRender, 400);
 }
@@ -1035,6 +1058,7 @@ PAGES.rezept = ({ id }) => {
     <div class="btns two" style="margin-top:0"><button class="btn secondary" data-act="toggle-fav" data-id="${id}">${(S.favorites || []).includes(id) ? '♥ Lieblingsgericht' : '♡ Lieblingsgericht'}</button><button class="btn secondary" data-act="toggle-dislike" data-id="${id}">${(S.avoid || []).includes(id) ? '🚫 Nicht mehr vorschlagen' : '👎 Mögen wir nicht'}</button></div>
     ${r.custom ? `<p class="footnote center">✨ Von Claude für euch geschrieben${r.created ? ` am ${new Date(r.created).toLocaleDateString('de-DE')}` : ''}. <button class="link" data-act="del-custom" data-id="${id}" style="color:var(--red)">Aus der Sammlung entfernen</button></p>` : ''}
     <button class="btn blue" data-act="cook-now" data-id="${id}">🍳 Heute gekocht – Vorrat abziehen</button>
+    ${cloudEnabled && cloud.user ? `<button class="btn secondary" data-act="tg-post-recipe" data-id="${id}">🍲 Bei „Wir“ zeigen</button>` : ''}
     ${m.missing.length ? `<button class="btn secondary" data-act="missing-to-shop" data-id="${id}">🛒 ${m.missing.length} fehlende Zutaten auf die Liste</button>` : ''}
     <label class="btn secondary">📷 Eigenes Foto vom Gericht<input type="file" accept="image/*" capture="environment" hidden data-recipe-photo="${id}"></label>
   </div>`;
@@ -1094,6 +1118,7 @@ PAGES.settings = () => {
   ${cloud.user ? `<div class="group">
     <button class="row chev" data-push="familie"><div class="ic" style="background:var(--fill)">👨‍👩‍👧</div><div class="main">Familie & Aktivität</div></button>
     ${ui.access?.admin ? '<button class="row chev" data-push="admin"><div class="ic" style="background:var(--fill)">🛠</div><div class="main">Admin Center</div></button>' : ''}
+    <button class="row chev" data-act="push-settings"><div class="ic" style="background:var(--fill)">🔔</div><div class="main">Push-Nachrichten<div class="s">mit Test-Nachricht</div></div></button>
     <button class="row chev" data-act="feedback"><div class="ic" style="background:var(--fill)">💬</div><div class="main">Problem melden</div></button>
   </div>` : ''}
   <div class="caption">Familie</div>
@@ -1415,6 +1440,15 @@ function hydrateImages(root) {
 function bind(root) {
   root.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => go(b.dataset.tab)));
   root.querySelectorAll('[data-story]').forEach((b) => (b.onclick = () => openStory(b.dataset.story)));
+  root.querySelectorAll('[data-fam]').forEach((b) => (b.onclick = () => {
+    const off = b.dataset.off === '1';
+    const doIt = async () => { b.disabled = true; try { await C.adminFamilySet(b.dataset.fam, off); toast(off ? 'Familie pausiert' : 'Familie wieder aktiv'); ui.admin = null; render(); } catch (e) { b.disabled = false; toast(e.message); } };
+    if (!off) return doIt();
+    sheet(`<h3 class="center" style="margin-top:8px">Familie pausieren?</h3><p class="footnote center">Alle in dieser Familie kommen nicht mehr in die App und nicht mehr zu „Wir“. Der geteilte Claude-Zugang wird ausgeschaltet. Es wird nichts gelöscht, du kannst sie jederzeit wieder aktivieren.</p><div class="btns"><button class="btn danger" data-ok>Pausieren</button><button class="btn secondary" data-close>Abbrechen</button></div>`, (sh) => { sh.querySelector('[data-ok]').onclick = () => { closeSheet(true); doIt(); }; });
+  }));
+  root.querySelectorAll('[data-tgu]').forEach((b) => (b.onclick = async () => { b.disabled = true; try { await C.adminSocialSet(b.dataset.tgu, b.dataset.st); toast(b.dataset.st === 'active' ? 'Freigeschaltet ✓' : 'Gesperrt'); ui.admin = null; render(); } catch (e) { b.disabled = false; toast(e.message); } }));
+  root.querySelectorAll('[data-mod]').forEach((b) => (b.onclick = async () => { b.disabled = true; try { await C.adminModerate(Number(b.dataset.mod), b.dataset.a); toast(b.dataset.a === 'delete' ? 'Gelöscht' : 'Bleibt sichtbar'); ui.admin = null; TG.loaded = false; render(); } catch (e) { b.disabled = false; toast(e.message); } }));
+  wireTopf(root);
   root.querySelectorAll('[data-push]').forEach((b) => (b.onclick = () => { if (b.dataset.filter) ui.recipeFilter = b.dataset.filter; push(b.dataset.push); }));
   root.querySelectorAll('[data-back]').forEach((b) => (b.onclick = pop));
   root.querySelectorAll('[data-open-recipe]').forEach((b) => (b.onclick = () => push('rezept', b.dataset.openRecipe)));
@@ -1620,6 +1654,26 @@ const ACT = {
   'plan-recipe': (b) => planRecipeSheet(b.dataset.id),
   'cook-now': (b) => cookSheet(b.dataset.id, ui.servings?.[b.dataset.id] ?? S.family.servings, null, ui.recipeSwap?.[b.dataset.id]),
   'ing-alt': (b) => ingAltSheet(b.dataset.id, b.dataset.name),
+  'tg-new': () => composer(),
+  'tg-post-recipe': (b) => composer({ recipe: recipeSnap(L.recipeById(b.dataset.id), ui.recipeSwap?.[b.dataset.id]), kind: 'recipe' }),
+  'tg-like': (b) => tgLike(b.dataset.id),
+  'tg-reels': (b) => openReels(b.dataset.id || null),
+  'tg-vote': (b) => tgVote(b.dataset.id, Number(b.dataset.o)),
+  'tg-save': async (b) => { const p = tgPost(b.dataset.id); if (!p) return; p.saved = !p.saved; softRender(); toast(p.saved ? 'Gemerkt 🔖' : 'Nicht mehr gemerkt'); try { await C.toggle('post_saves', p.id, p.saved); } catch (e) { p.saved = !p.saved; softRender(); toast(e.message); } },
+  'tg-comments': (b) => commentsSheet(b.dataset.id),
+  'tg-more': (b) => postMoreSheet(b.dataset.id),
+  'tg-plan': (b) => tgPlan(b.dataset.id),
+  'tg-recipe': (b) => tgRecipeSheet(b.dataset.id),
+  'tg-share': async (b) => { const p = tgPost(b.dataset.id); if (!p) return; const url = `${location.origin}${location.pathname}#wir/${p.id}`; const text = p.recipe ? `${p.recipe.name} bei @${p.nickname} bei „Wir“` : `@${p.nickname} bei „Wir“`; try { if (navigator.share) await navigator.share({ title: 'Wir', text, url }); else { await copy(`${text}: ${url}`); toast('Link kopiert'); } } catch { /* abgebrochen */ } },
+  'tg-profile': (b) => openTgProfile(b.dataset.nick),
+  'tg-open': (b) => push('tgpost', b.dataset.id),
+  'tg-notes': () => { TG.notes = null; push('tgnotes'); },
+  'tg-refresh': () => tgLoad(true),
+  'tg-mode': (b) => { if (TG.mode === b.dataset.mode) return; TG.mode = b.dataset.mode; TG.posts = []; TG.loaded = false; TG.end = false; tgLoad(true); },
+  'tg-follow': async (b) => { const pr = TG.profile[b.dataset.nick]; if (!pr) return; pr.iFollow = !pr.iFollow; pr.followers += pr.iFollow ? 1 : -1; softRender(); try { await C.follow(pr.user_id, pr.iFollow); toast(pr.iFollow ? `Du folgst @${pr.nickname}` : 'Nicht mehr gefolgt'); } catch (e) { pr.iFollow = !pr.iFollow; pr.followers += pr.iFollow ? 1 : -1; softRender(); toast(e.message); } },
+  'tg-edit-profile': () => profileSheet(),
+  'tg-recheck': () => { TG.ready = false; TG.err = ''; tgInit(); },
+  'push-settings': () => pushSettings(),
   'swap-reset': (b) => { delete ui.recipeSwap?.[b.dataset.id]; render(); toast('Original-Rezept'); },
   'plan-slot': (b) => pickRecipe(b.dataset.date, b.dataset.slot),
   'missing-to-shop': (b) => {
@@ -2212,6 +2266,585 @@ function ingAltSheet(recipeId, name) {
   });
 }
 
+// ---------------- Topfgucker (Social) ----------------
+// Familienübergreifend: Posts, Likes, Kommentare, Folgen. Haushaltsdaten bleiben getrennt.
+const TG = { posts: [], loading: false, end: false, mode: 'alle', err: '', loaded: false, unseen: 0, notes: null, profile: {}, profPosts: {}, ready: false };
+const tgUrl = (p) => C.mediaUrl(p);
+const isVideo = (path) => /\.(mp4|webm)$/i.test(path || '');
+function timeAgo(iso) {
+  const s = (Date.now() - Date.parse(iso)) / 1000;
+  if (s < 60) return 'gerade eben';
+  if (s < 3600) return `vor ${Math.floor(s / 60)} Min.`;
+  if (s < 86400) return `vor ${Math.floor(s / 3600)} Std.`;
+  if (s < 7 * 86400) return `vor ${Math.floor(s / 86400)} T.`;
+  return new Date(iso).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
+}
+const tgAv = (p, size = 34) => {
+  const n = (p?.display_name || p?.nickname || '?').trim();
+  return p?.avatar_path ? `<img class="tg-av" src="${esc(tgUrl(p.avatar_path))}" alt="" style="width:${size}px;height:${size}px" loading="lazy">`
+    : `<span class="tg-av ph" style="width:${size}px;height:${size}px;font-size:${size * 0.42}px;background:linear-gradient(135deg,${grad(n).join(',')})">${esc(n[0]?.toUpperCase() || '?')}</span>`;
+};
+const linkify = (t) => esc(t).replace(/(^|\s)#([\wäöüß]+)/gi, '$1<span class="tg-tag">#$2</span>').replace(/(^|\s)@([a-z0-9_.]+)/g, '$1<button class="tg-at" data-act="tg-profile" data-nick="$2">@$2</button>');
+
+async function tgInit() {
+  if (TG.ready || !cloudEnabled || !cloud.user) return;
+  TG.ready = true;
+  try { await C.socialInit(); } catch (e) { TG.err = e.message; }
+  softRender();
+  if (C.social.status === 'active' && C.social.me) { tgLoad(true); tgUnseen(); }
+}
+async function tgUnseen() { try { TG.unseen = await C.unseenCount(); softRender(); } catch { /* egal */ } }
+async function tgLoad(reset = false) {
+  if (TG.loading || (!reset && TG.end)) return;
+  TG.loading = true; if (reset) softRender();
+  try {
+    const before = reset || !TG.posts.length ? null : TG.posts[TG.posts.length - 1].created_at;
+    const rows = await C.feed({ before, following: TG.mode === 'folge' });
+    TG.posts = reset ? rows : [...TG.posts, ...rows];
+    TG.end = rows.length < 12; TG.err = ''; TG.loaded = true;
+  } catch (e) { TG.err = e.message; }
+  TG.loading = false; softRender();
+}
+const tgPost = (id) => TG.posts.find((p) => p.id === id) || Object.values(TG.profPosts).flat().find((p) => p.id === id) || TG.single?.[id];
+
+function tgGate() {
+  if (!cloudEnabled) return '<div class="empty-state"><div class="e">🍲</div>„Wir“ braucht das Familien-Konto. Bitte in den Einstellungen anmelden.</div>';
+  if (!cloud.user) return '<div class="empty-state"><div class="e">🍲</div>Bitte zuerst anmelden.<div class="btns"><button class="btn" data-push="settings">Zu den Einstellungen</button></div></div>';
+  if (!TG.ready) { setTimeout(tgInit, 0); return '<div class="center mt"><span class="spinner dark"></span></div>'; }
+  if (TG.err && !C.social.status) return `<div class="empty-state"><div class="e">⚠️</div>${esc(TG.err)}<p class="footnote">Ist „Wir“ in Supabase schon eingerichtet?</p></div>`;
+  if (C.social.status === 'blocked') return '<div class="empty-state"><div class="e">🔒</div>Dein Zugang zu „Wir“ ist gerade gesperrt.<br>Bitte beim Admin melden.</div>';
+  if (!C.social.me) return `<div class="card mt center tg-hello"><div style="font-size:52px">👋</div><h2>Willkommen bei „Wir“</h2><p>Euer gemeinsamer Treffpunkt: Fotos, Videos, Umfragen und Rezepte von allen Familien. Rezepte holt ihr mit einem Tipp samt Zutaten in euren Wochenplan.</p><p class="footnote">Zuerst brauchst du einen Nickname. Den sehen alle, deinen echten Namen nicht.</p><button class="btn" data-act="tg-edit-profile">Nickname wählen</button></div>`;
+  if (C.social.status === 'pending') return `<div class="card mt center tg-hello"><div style="font-size:52px">⏳</div><h2>Fast geschafft, @${esc(C.social.me.nickname)}</h2><p>Der Admin muss dich einmal freischalten. Danach siehst du hier alle Posts.</p><button class="btn secondary" data-act="tg-recheck">Nochmal prüfen</button></div>`;
+  return '';
+}
+
+VIEWS.topf = () => {
+  const gate = tgGate();
+  const me = C.social.me;
+  const head = `<div class="navbar"><button class="action" data-act="tg-notes" aria-label="Mitteilungen" style="position:relative">${IC('heart')}${TG.unseen ? `<i class="tg-dot">${TG.unseen > 9 ? '9+' : TG.unseen}</i>` : ''}</button>
+    <span style="display:flex;gap:16px;align-items:center">${!gate ? `<button class="action" data-act="tg-new" aria-label="Neuer Post" style="font-size:30px;line-height:1">＋</button>` : ''}${me ? `<button class="avatar-btn" data-act="tg-profile" data-nick="${esc(me.nickname)}" aria-label="Mein Profil">${tgAv(me, 34)}</button>` : ''}</span></div>
+    <div class="wir-head"><h1 class="largetitle tg-title wir-mark" data-title="Wir">Wir<span class="wir-dot"></span></h1>${!gate ? '<button class="wir-play" data-act="tg-reels" aria-label="Vollbild wie bei TikTok"><span>▶</span>Vollbild</button>' : ''}</div>`;
+  if (gate) return head + gate;
+  if (!TG.loaded && !TG.loading) setTimeout(() => tgLoad(true), 0);
+  return `${head}
+  <div class="seg tg-seg"><span class="thumb" style="left:calc(${TG.mode === 'alle' ? 0 : 50}% + 2px);width:calc(50% - 4px)"></span><button data-act="tg-mode" data-mode="alle">Für alle</button><button data-act="tg-mode" data-mode="folge">Gefolgt</button></div>
+  ${TG.err ? `<p class="footnote center" style="color:var(--red)">${esc(TG.err)} <button class="link" data-act="tg-refresh">Erneut versuchen</button></p>` : ''}
+  <div class="tg-feed">${TG.posts.map(postCard).join('')}</div>
+  ${TG.loading ? '<div class="center mt"><span class="spinner dark"></span></div>' : ''}
+  ${TG.loaded && !TG.posts.length ? `<div class="empty-state"><div class="e">📸</div>${TG.mode === 'folge' ? 'Du folgst noch niemandem. Tippe bei einem Post auf den Namen und dann auf „Folgen“.' : 'Noch keine Posts. Mach den Anfang!'}<div class="btns"><button class="btn" data-act="tg-new">Ersten Post erstellen</button></div></div>` : ''}
+  ${TG.posts.length && !TG.end ? '<div class="tg-more" data-tg-more></div>' : TG.posts.length ? '<p class="footnote center">Das war alles. Schau später wieder rein 👋</p>' : ''}`;
+};
+
+function mediaHtml(p) {
+  const imgs = p.images || [];
+  if (!imgs.length && p.recipe) {
+    const r = L.recipeById(p.recipe.id) || p.recipe;
+    return `<div class="tg-media single" data-tg-dbl="${p.id}">${imgBox({ ...r, id: r.id || p.id, emoji: r.emoji || '🍽️' }, 'tg-ph')}</div>`;
+  }
+  if (!imgs.length) return '';
+  return `<div class="tg-media" data-tg-dbl="${p.id}"><div class="tg-track">${imgs.map((m) => isVideo(m)
+    ? `<div class="tg-slide"><video src="${esc(tgUrl(m))}" playsinline muted loop preload="metadata" data-tg-video></video><button class="tg-sound" data-tg-sound aria-label="Ton an/aus">🔇</button></div>`
+    : `<div class="tg-slide"><img src="${esc(tgUrl(m))}" alt="" loading="lazy" decoding="async"></div>`).join('')}</div>
+    ${imgs.length > 1 ? `<div class="tg-dots">${imgs.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div><span class="tg-count">1/${imgs.length}</span>` : ''}<span class="tg-heart">♥</span></div>`;
+}
+
+function postCard(p) {
+  const r = p.recipe;
+  const mine = p.user_id === cloud.user?.id;
+  const long = (p.text || '').length > 140;
+  return `<article class="tg-post" data-post="${p.id}">
+    <header class="tg-head"><button class="tg-who" data-act="tg-profile" data-nick="${esc(p.nickname || '')}">${tgAv(p, 36)}<span><b>${esc(p.nickname ? `@${p.nickname}` : 'Unbekannt')}</b><small>${p.kind === 'plan' ? '📅 steht bei uns auf dem Plan · ' : ''}${timeAgo(p.created_at)}${p.hidden ? ' · ausgeblendet' : ''}</small></span></button>
+      <button class="tg-dots-btn" data-act="tg-more" data-id="${p.id}" aria-label="Mehr">•••</button></header>
+    ${mediaHtml(p)}
+    <div class="tg-actions">
+      <button class="tg-act ${p.liked ? 'liked' : ''}" data-act="tg-like" data-id="${p.id}" aria-label="Gefällt mir"><span class="tg-hrt">${p.liked ? '♥' : '♡'}</span>${p.likes ? `<span>${p.likes}</span>` : ''}</button>
+      <button class="tg-act" data-act="tg-comments" data-id="${p.id}" aria-label="Kommentare">${IC('message-circle-more')}${p.comments ? `<span>${p.comments}</span>` : ''}</button>
+      <button class="tg-act" data-act="tg-share" data-id="${p.id}" aria-label="Teilen"><svg viewBox="0 0 24 24" class="i"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <span style="flex:1"></span>
+      <button class="tg-act ${p.saved ? 'saved' : ''}" data-act="tg-save" data-id="${p.id}" aria-label="Merken"><svg viewBox="0 0 24 24" class="i"><path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" fill="${p.saved ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+    </div>
+    ${p.text ? `<div class="tg-text ${long ? 'clamp' : ''}">${linkify(p.text)}</div>${long ? '<button class="tg-mehr" data-tg-mehr>mehr</button>' : ''}` : ''}
+    ${p.poll ? pollHtml(p) : ''}
+    ${r ? `<div class="tg-recipe"><div class="tg-r-ic">${esc(r.emoji || '🍽️')}</div><div class="main"><b>${esc(r.name)}</b><small>${[r.kcal ? `${r.kcal} kcal` : '', r.time ? `${r.time} Min` : '', `${(r.ing || []).length + (r.extra || []).length} Zutaten`].filter(Boolean).join(' · ')}</small></div>
+      <button class="btn small" data-act="tg-plan" data-id="${p.id}">📅 Einplanen</button></div>
+      <button class="tg-link" data-act="tg-recipe" data-id="${p.id}">Rezept ansehen</button>` : ''}
+    ${p.comments ? `<button class="tg-link" data-act="tg-comments" data-id="${p.id}">${p.comments === 1 ? '1 Kommentar ansehen' : `Alle ${p.comments} Kommentare ansehen`}</button>` : `<button class="tg-link" data-act="tg-comments" data-id="${p.id}">Kommentieren …</button>`}
+    ${mine ? '' : ''}
+  </article>`;
+}
+
+function pollHtml(p) {
+  const opts = p.poll.options || [];
+  const v = p.votes || {};
+  const total = opts.reduce((a, _, i) => a + Number(v[i] || 0), 0);
+  const voted = p.my_vote != null;
+  return `<div class="tg-poll"><div class="tg-poll-h">📊 Umfrage · ${total} ${total === 1 ? 'Stimme' : 'Stimmen'}</div>${opts.map((o, i) => { const n = Number(v[i] || 0), pc = total ? Math.round((n / total) * 100) : 0;
+    return `<button class="tg-opt ${voted ? 'res' : ''} ${p.my_vote === i ? 'mine' : ''}" data-act="tg-vote" data-id="${p.id}" data-o="${i}">${voted ? `<i style="width:${pc}%"></i>` : ''}<span>${esc(o)}${p.my_vote === i ? ' ✓' : ''}</span>${voted ? `<b>${pc} %</b>` : ''}</button>`; }).join('')}
+    ${voted ? '<p class="tg-poll-f">Antippen, um die Stimme zu ändern. Nochmal auf deine Antwort = Stimme zurück.</p>' : ''}</div>`;
+}
+async function tgVote(id, o) {
+  const p = tgPost(id); if (!p) return;
+  const prev = p.my_vote; const v = { ...(p.votes || {}) };
+  if (prev != null) v[prev] = Math.max(0, Number(v[prev] || 0) - 1);
+  const next = prev === o ? null : o;
+  if (next != null) v[next] = Number(v[next] || 0) + 1;
+  p.votes = v; p.my_vote = next; navigator.vibrate?.(8); softRender();
+  try { await C.vote(id, next); } catch (e) { toast(e.message); }
+}
+
+/** Wischen zwischen Bildern, Doppeltipp = Like, Videos laufen, wenn sie sichtbar sind, nachladen beim Scrollen. */
+function wireTopf(root) {
+  root.querySelectorAll('.tg-media').forEach((m) => {
+    const tr = m.querySelector('.tg-track');
+    if (tr) tr.onscroll = () => { const i = Math.round(tr.scrollLeft / tr.clientWidth); m.querySelectorAll('.tg-dots i').forEach((d, k) => d.classList.toggle('on', k === i)); const c = m.querySelector('.tg-count'); if (c) c.textContent = `${i + 1}/${m.querySelectorAll('.tg-slide').length}`; };
+    let last = 0;
+    m.addEventListener('click', (e) => {
+      if (e.target.closest('[data-tg-sound]')) return;
+      const now = Date.now();
+      if (now - last < 320) { const id = m.dataset.tgDbl; const p = tgPost(id); m.querySelector('.tg-heart')?.classList.remove('pop'); void m.offsetWidth; m.querySelector('.tg-heart')?.classList.add('pop'); if (p && !p.liked) tgLike(id); last = 0; } else last = now;
+    });
+  });
+  root.querySelectorAll('[data-tg-sound]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const v = b.parentElement.querySelector('video'); v.muted = !v.muted; b.textContent = v.muted ? '🔇' : '🔊'; if (!v.muted) v.play(); }));
+  root.querySelectorAll('[data-tg-mehr]').forEach((b) => (b.onclick = () => { b.previousElementSibling.classList.remove('clamp'); b.remove(); }));
+  const vids = root.querySelectorAll('video[data-tg-video]');
+  if (vids.length && 'IntersectionObserver' in window) {
+    const io = new IntersectionObserver((es) => es.forEach((en) => { if (en.isIntersecting && en.intersectionRatio > 0.6) en.target.play().catch(() => {}); else en.target.pause(); }), { threshold: [0, 0.6, 1] });
+    vids.forEach((v) => io.observe(v));
+  }
+  const more = root.querySelector('[data-tg-more]');
+  if (more && 'IntersectionObserver' in window) new IntersectionObserver((es, o) => { if (es[0].isIntersecting) { o.disconnect(); tgLoad(); } }, { rootMargin: '600px' }).observe(more);
+}
+
+async function tgLike(id) {
+  const p = tgPost(id); if (!p) return;
+  const on = !p.liked;
+  for (const x of [p, ...Object.values(TG.profPosts).flat().filter((y) => y.id === id && y !== p)]) { x.liked = on; x.likes = Math.max(0, Number(x.likes) + (on ? 1 : -1)); }
+  navigator.vibrate?.(on ? 12 : 0);
+  softRender();
+  try { await C.toggle('post_likes', id, on); } catch (e) { p.liked = !on; p.likes = Math.max(0, Number(p.likes) + (on ? -1 : 1)); softRender(); toast(e.message); }
+}
+
+/** Rezept eines Posts in den eigenen Wochenplan holen (mit Vorratsabgleich und Einkaufsvorschlag). */
+function tgPlan(id) {
+  const p = tgPost(id); const r = p?.recipe; if (!r) return;
+  let rid = r.id && L.recipeById(r.id) && !r.own ? r.id : null;
+  if (!rid) {
+    rid = `tg-${p.id}`;
+    if (!L.recipeById(rid)) {
+      const rec = { id: rid, name: r.name, emoji: r.emoji || '🍽️', kcal: Number(r.kcal) || 500, time: Number(r.time) || 30, meal: r.meal || 'Hauptgericht', ing: (r.ing || []).filter(([n, q]) => n && q > 0), steps: (r.steps || []).slice(0, 15), extra: r.extra || [], kidTip: r.kidTip || '', custom: true, created: Date.now(), from: p.nickname || '' };
+      if (!rec.ing.length) return toast('Dieses Rezept hat keine Zutaten, die die App kennt.');
+      commit((s) => { s.myRecipes = [...(s.myRecipes || []).filter((x) => x.id !== rid), rec].slice(-60); });
+      L.setCustomRecipes(S.myRecipes);
+    }
+  }
+  planRecipeSheet(rid);
+}
+
+function tgRecipeSheet(id) {
+  const p = tgPost(id); const r = p?.recipe; if (!r) return;
+  const sv = S.family.servings;
+  sheet(`<div class="hdr"><span style="width:70px"></span><h3>${esc(r.emoji || '🍽️')} Rezept</h3><button data-close style="color:var(--blue);font-weight:600">Fertig</button></div>
+    <h2 style="margin:4px 4px 2px">${esc(r.name)}</h2><p class="footnote" style="margin:0 4px 10px">von @${esc(p.nickname || '?')}${r.kcal ? ` · ${r.kcal} kcal pro Portion` : ''}${r.time ? ` · ${r.time} Min` : ''}</p>
+    <div class="caption">Zutaten für ${String(sv).replace('.', ',')} Portionen</div>
+    <div class="group">${(r.ing || []).map(([n, q]) => { const have = L.pantryQty(S.pantry, n); const need = L.needQty(n, q, sv); return `<div class="row"><div class="ic">${prodIcon(n, true)}</div><div class="main">${esc(n)}</div><span class="val ${have >= need ? 'have' : 'miss'}">${L.fmtQty(need, L.unitOf(n))} ${have >= need ? '✓' : '· fehlt'}</span></div>`; }).join('')}
+      ${(r.extra || []).map((x) => `<div class="row"><div class="ic">•</div><div class="main">${esc(x)}</div></div>`).join('')}</div>
+    ${(r.steps || []).length ? `<div class="caption">Zubereitung</div><ol class="group steps">${r.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}
+    <div class="btns"><button class="btn" data-plan>📅 In den Wochenplan</button></div>`, (sh) => { sh.querySelector('[data-plan]').onclick = () => { closeSheet(true); tgPlan(id); }; });
+}
+
+
+/** Vollbild wie bei TikTok: senkrecht wischen, Videos laufen von selbst, rechts die Knöpfe. */
+function openReels(startId = null) {
+  document.querySelector('.reels')?.remove();
+  const el = document.createElement('div'); el.className = 'reels'; document.body.append(el);
+  let sound = false, io = null;
+  const close = () => { io?.disconnect(); el.classList.add('out'); setTimeout(() => { el.remove(); render(); }, 220); };
+  const item = (p) => {
+    const m = (p.images || [])[0];
+    const r = p.recipe;
+    const media = m ? (isVideo(m) ? `<video src="${esc(tgUrl(m))}" playsinline loop preload="metadata" muted></video>` : `<img src="${esc(tgUrl(m))}" alt="" decoding="async">`)
+      : r ? imgBox({ ...(L.recipeById(r.id) || r), id: r.id || p.id, emoji: r.emoji || '🍽️' }, 'rl-ph') : `<div class="rl-textbg" style="background:linear-gradient(160deg,${grad(p.id).join(',')})">${p.poll ? '' : `<p>${esc((p.text || '').slice(0, 280))}</p>`}</div>`;
+    return `<section class="rl-item" data-rid="${p.id}"><div class="rl-media">${media}${(p.images || []).length > 1 ? `<span class="rl-more">1/${p.images.length}</span>` : ''}</div><span class="tg-heart">♥</span>
+      <div class="rl-side">
+        <button class="rl-b rl-av" data-r="profile">${tgAv(p, 46)}</button>
+        <button class="rl-b ${p.liked ? 'on' : ''}" data-r="like"><span class="rl-ic">${p.liked ? '♥' : '♡'}</span><small>${p.likes || ''}</small></button>
+        <button class="rl-b" data-r="comments"><span class="rl-ic">💬</span><small>${p.comments || ''}</small></button>
+        ${r ? '<button class="rl-b" data-r="plan"><span class="rl-ic">📅</span><small>Planen</small></button>' : ''}
+        <button class="rl-b" data-r="share"><span class="rl-ic">↗</span><small>Teilen</small></button>
+        <button class="rl-b" data-r="more"><span class="rl-ic">•••</span></button>
+      </div>
+      <div class="rl-info"><b>@${esc(p.nickname || '?')}</b> <small>${timeAgo(p.created_at)}</small>
+        ${p.text && (m || r || p.poll) ? `<p class="rl-text">${linkify(p.text)}</p>` : ''}
+        ${p.poll ? pollHtml(p) : ''}
+        ${r ? `<button class="rl-recipe" data-r="recipe">${esc(r.emoji || '🍽️')} ${esc(r.name)}${r.kcal ? ` · ${r.kcal} kcal` : ''} ›</button>` : ''}</div></section>`;
+  };
+  const draw = () => {
+    el.innerHTML = `<div class="rl-top"><button class="rl-x" data-x aria-label="Schließen">✕</button><span class="wir-mark rl-mark">Wir<span class="wir-dot"></span></span><button class="rl-x" data-new aria-label="Neuer Post">＋</button></div>
+      <button class="rl-sound" data-sound>${sound ? '🔊' : '🔇'}</button>
+      <div class="rl-feed">${TG.posts.map(item).join('')}${TG.end ? '<section class="rl-item rl-end"><div><div style="font-size:54px">🎉</div><p>Du hast alles gesehen.</p><button class="btn" data-new>Selbst etwas posten</button></div></section>' : '<section class="rl-item rl-end" data-load><span class="spinner"></span></section>'}</div>`;
+    el.querySelector('[data-x]').onclick = close;
+    el.querySelectorAll('[data-new]').forEach((b) => (b.onclick = () => { close(); setTimeout(() => composer(), 250); }));
+    el.querySelector('[data-sound]').onclick = (e) => { sound = !sound; e.currentTarget.textContent = sound ? '🔊' : '🔇'; el.querySelectorAll('video').forEach((v) => { v.muted = !sound; }); };
+    el.querySelectorAll('.rl-item[data-rid]').forEach((sec) => {
+      const id = sec.dataset.rid, p = tgPost(id);
+      sec.querySelectorAll('[data-r]').forEach((b) => (b.onclick = (e) => {
+        e.stopPropagation();
+        const a = b.dataset.r;
+        if (a === 'like') { tgLike(id).then(() => {}); const q = tgPost(id); b.classList.toggle('on', q.liked); b.querySelector('.rl-ic').textContent = q.liked ? '♥' : '♡'; b.querySelector('small').textContent = q.likes || ''; }
+        if (a === 'comments') commentsSheet(id);
+        if (a === 'plan') tgPlan(id);
+        if (a === 'recipe') tgRecipeSheet(id);
+        if (a === 'share') ACT['tg-share']({ dataset: { id } });
+        if (a === 'more') postMoreSheet(id);
+        if (a === 'profile') { close(); setTimeout(() => openTgProfile(p.nickname), 250); }
+      }));
+      sec.querySelectorAll('[data-act="tg-vote"]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); tgVote(id, Number(b.dataset.o)); sec.querySelector('.tg-poll').outerHTML = pollHtml(tgPost(id)); draw(); el.querySelector(`[data-rid="${id}"]`)?.scrollIntoView(); }));
+      // Doppeltipp = Like, einfacher Tipp auf Video = Pause
+      let last = 0;
+      sec.querySelector('.rl-media').onclick = () => {
+        const now = Date.now(), v = sec.querySelector('video');
+        if (now - last < 320) { const h = sec.querySelector('.tg-heart'); h.classList.remove('pop'); void h.offsetWidth; h.classList.add('pop'); if (!tgPost(id).liked) { tgLike(id); const lb = sec.querySelector('[data-r="like"]'); lb.classList.add('on'); lb.querySelector('.rl-ic').textContent = '♥'; lb.querySelector('small').textContent = tgPost(id).likes || ''; } last = 0; return; }
+        last = now;
+        if (v) setTimeout(() => { if (last === now) { if (v.paused) v.play(); else v.pause(); } }, 330);
+      };
+    });
+    io = new IntersectionObserver((es) => es.forEach((en) => {
+      const v = en.target.querySelector('video');
+      if (en.isIntersecting && en.intersectionRatio > 0.7) { if (v) { v.muted = !sound; v.currentTime = 0; v.play().catch(() => { v.muted = true; v.play().catch(() => {}); }); } if (en.target.dataset.load !== undefined) { tgLoad().then(() => { const y = el.querySelector('.rl-feed').scrollTop; draw(); el.querySelector('.rl-feed').scrollTop = y; }); } }
+      else if (v) v.pause();
+    }), { threshold: [0, 0.7] });
+    el.querySelectorAll('.rl-item').forEach((x) => io.observe(x));
+    hydrateImages(el);
+  };
+  draw();
+  if (startId) el.querySelector(`[data-rid="${startId}"]`)?.scrollIntoView();
+}
+
+// ---------- Kommentare (Verlauf wie bei TikTok/Instagram) ----------
+const QUICK_EMO = ['❤️', '😍', '😋', '🤤', '🔥', '👏', '😂', '👍', '🙏', '💯'];
+// Animierte Sticker (Noto Animated Emoji von Google, Apache-Lizenz), direkt als GIF/WebP von fonts.gstatic.com
+const GIFS = [['1f60b', 'lecker'], ['1f924', 'sabber'], ['1f525', 'Feuer'], ['2764_fe0f', 'Herz'], ['1f60d', 'verliebt'], ['1f602', 'lachen'], ['1f44f', 'Applaus'], ['1f64c', 'Hurra'], ['1f973', 'Party'], ['1f929', 'Wow'], ['1f44d', 'Daumen'], ['1f4af', '100'], ['1f62d', 'weinen'], ['1f914', 'hmm'], ['1f60e', 'cool'], ['1f917', 'Umarmung'], ['1f37d_fe0f', 'Teller'], ['1f355', 'Pizza'], ['1f35d', 'Pasta'], ['1f957', 'Salat'], ['1f9c1', 'Kuchen'], ['1f389', 'Konfetti'], ['2728', 'Funkeln'], ['1f44b', 'Winken']]
+  .map(([c, l]) => ({ url: `https://fonts.gstatic.com/s/e/notoemoji/latest/${c}/512.gif`, label: l }));
+
+async function commentsSheet(postId) {
+  const p = tgPost(postId);
+  let list = null, replyTo = null, gif = '';
+  const sh = sheet(`<div class="hdr"><span style="width:70px"></span><h3>Kommentare</h3><button data-close style="color:var(--blue);font-weight:600">Fertig</button></div>
+    <div class="tg-clist"><div class="center mt"><span class="spinner dark"></span></div></div>
+    <div class="tg-cbar"><div class="tg-emo">${QUICK_EMO.map((e) => `<button data-emo="${e}">${e}</button>`).join('')}</div>
+      <div class="tg-reply" hidden></div><div class="tg-gifprev" hidden></div>
+      <div class="tg-cin">${tgAv(C.social.me, 32)}<textarea rows="1" maxlength="1000" placeholder="Kommentar schreiben …" enterkeyhint="send"></textarea><button class="tg-gifbtn" data-gif aria-label="GIF">GIF</button><button class="tg-send" data-send aria-label="Senden" disabled>↑</button></div></div>`, () => {});
+  sh.classList.add('tg-sheet');
+  const box = sh.querySelector('.tg-clist'), ta = sh.querySelector('textarea'), send = sh.querySelector('[data-send]');
+  const upd = () => { send.disabled = !ta.value.trim() && !gif; ta.style.height = 'auto'; ta.style.height = `${Math.min(110, ta.scrollHeight)}px`; };
+  ta.oninput = upd;
+  ta.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!send.disabled) send.click(); } };
+  sh.querySelectorAll('[data-emo]').forEach((b) => (b.onclick = () => { ta.value += b.dataset.emo; upd(); ta.focus(); }));
+  const setReply = (c) => { replyTo = c; const r = sh.querySelector('.tg-reply'); r.hidden = !c; r.innerHTML = c ? `Antwort an <b>@${esc(c.author?.nickname || '?')}</b> <button data-noreply>✕</button>` : ''; if (c) { r.querySelector('[data-noreply]').onclick = () => setReply(null); ta.focus(); } };
+  const setGif = (u) => { gif = u; const g = sh.querySelector('.tg-gifprev'); g.hidden = !u; g.innerHTML = u ? `<img src="${esc(u)}" alt=""><button data-nogif>✕</button>` : ''; if (u) g.querySelector('[data-nogif]').onclick = () => setGif(''); upd(); };
+  sh.querySelector('[data-gif]').onclick = () => {
+    const g = sh.querySelector('.tg-gifs');
+    if (g) return g.remove();
+    const d = document.createElement('div'); d.className = 'tg-gifs';
+    d.innerHTML = GIFS.map((x) => `<button data-g="${x.url}" aria-label="${x.label}"><img src="${x.url}" alt="" loading="lazy"></button>`).join('');
+    sh.querySelector('.tg-cbar').prepend(d);
+    d.querySelectorAll('[data-g]').forEach((b) => (b.onclick = () => { setGif(b.dataset.g); d.remove(); }));
+  };
+  const draw = () => {
+    if (!list.length) { box.innerHTML = '<div class="empty-state" style="padding:30px 10px"><div class="e">💬</div>Noch keine Kommentare.<br>Schreib den ersten!</div>'; return; }
+    const top = list.filter((c) => !c.parent_id);
+    const kids = (id) => list.filter((c) => c.parent_id === id);
+    const one = (c, reply) => `<div class="tg-c ${reply ? 'reply' : ''}" data-cid="${c.id}">${tgAv(c.author, reply ? 26 : 32)}<div class="tg-cb"><div><b data-act="tg-profile" data-nick="${esc(c.author?.nickname || '')}">${esc(c.author?.nickname || '?')}</b> <small>${timeAgo(c.created_at)}</small></div>
+      ${c.text ? `<div class="tg-ct">${linkify(c.text)}</div>` : ''}${c.gif ? `<img class="tg-cgif" src="${esc(c.gif)}" alt="" loading="lazy">` : ''}
+      <div class="tg-cact"><button data-reply="${c.id}">Antworten</button>${c.user_id === cloud.user?.id || p?.user_id === cloud.user?.id ? `<button data-cdel="${c.id}">Löschen</button>` : `<button data-crep="${c.id}">Melden</button>`}</div></div>
+      <button class="tg-clike ${c.liked ? 'on' : ''}" data-clike="${c.id}" aria-label="Gefällt mir">${c.liked ? '♥' : '♡'}<small>${c.likes || ''}</small></button></div>`;
+    box.innerHTML = top.map((c) => one(c) + kids(c.id).map((k) => one(k, true)).join('')).join('');
+    box.querySelectorAll('[data-reply]').forEach((b) => (b.onclick = () => { const c = list.find((x) => x.id === b.dataset.reply); if (!c) return; setReply(c.parent_id ? list.find((x) => x.id === c.parent_id) : c); if (c.parent_id) ta.value = `@${c.author?.nickname || ''} `; upd(); }));
+    box.querySelectorAll('[data-clike]').forEach((b) => (b.onclick = async () => { const c = list.find((x) => x.id === b.dataset.clike); if (!c || String(c.id).startsWith('tmp-')) return; c.liked = !c.liked; c.likes += c.liked ? 1 : -1; draw(); try { await C.toggle('comment_likes', c.id, c.liked); } catch (e) { toast(e.message); } }));
+    box.querySelectorAll('[data-cdel]').forEach((b) => (b.onclick = async () => { const c = list.find((x) => x.id === b.dataset.cdel); if (!c || String(c.id).startsWith('tmp-')) return; list = list.filter((x) => x !== c && x.parent_id !== c.id); draw(); if (p) { p.comments = list.length; softRender(); } try { await C.deleteComment(c.id); toast('Kommentar gelöscht'); } catch (e) { toast(e.message); } }));
+    box.querySelectorAll('[data-crep]').forEach((b) => (b.onclick = () => reportSheet(null, b.dataset.crep)));
+    box.querySelectorAll('[data-act="tg-profile"]').forEach((b) => (b.onclick = () => { closeSheet(true); openTgProfile(b.dataset.nick); }));
+  };
+  send.onclick = async () => {
+    const text = ta.value.trim(); if (!text && !gif) return;
+    send.disabled = true;
+    const tmp = { id: `tmp-${Date.now()}`, post_id: postId, user_id: cloud.user.id, parent_id: replyTo?.id || null, text, gif, created_at: new Date().toISOString(), author: C.social.me, likes: 0, liked: false };
+    list.push(tmp); ta.value = ''; const g = gif; setGif(''); setReply(null); draw(); upd();
+    box.scrollTop = box.scrollHeight;
+    try { tmp.id = await C.addComment(postId, text, g, tmp.parent_id); draw(); if (p) { p.comments = Number(p.comments) + 1; softRender(); } }
+    catch (e) { list = list.filter((x) => x !== tmp); draw(); ta.value = text; upd(); toast(e.message); }
+  };
+  try { list = await C.comments(postId); draw(); } catch (e) { box.innerHTML = `<p class="footnote center">${esc(e.message)}</p>`; }
+}
+
+function reportSheet(postId, commentId) {
+  const reasons = ['Unpassend oder anstößig', 'Beleidigend', 'Werbung oder Spam', 'Hat nichts mit Essen zu tun', 'Etwas anderes'];
+  sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>Melden</h3><span style="width:70px"></span></div>
+    <p class="footnote" style="margin:0 4px 10px">Der Admin sieht deine Meldung. Nach 3 Meldungen wird der Inhalt automatisch ausgeblendet. Wer gemeldet wird, erfährt nicht, von wem.</p>
+    <div class="group">${reasons.map((r) => `<button class="row chev" data-r="${esc(r)}"><div class="main">${esc(r)}</div></button>`).join('')}</div>`, (sh) => {
+    sh.querySelectorAll('[data-r]').forEach((b) => (b.onclick = async () => { closeSheet(); try { await C.report(postId, commentId, b.dataset.r); toast('Danke, gemeldet'); } catch (e) { toast(e.message); } }));
+  });
+}
+
+function postMoreSheet(id) {
+  const p = tgPost(id); if (!p) return;
+  const mine = p.user_id === cloud.user?.id;
+  sheet(`<div class="group mt">
+    ${p.recipe ? '<button class="row" data-a="plan"><div class="ic">📅</div><div class="main">Rezept einplanen</div></button>' : ''}
+    <button class="row" data-a="share"><div class="ic">↗️</div><div class="main">Teilen</div></button>
+    <button class="row" data-a="profile"><div class="ic">👤</div><div class="main">Profil von @${esc(p.nickname || '?')}</div></button>
+    ${mine ? '<button class="row" data-a="edit"><div class="ic">✏️</div><div class="main">Text ändern</div></button><button class="row" data-a="del" style="color:var(--red)"><div class="ic">🗑️</div><div class="main">Post löschen</div></button>' : '<button class="row" data-a="report" style="color:var(--red)"><div class="ic">🚩</div><div class="main">Melden</div></button>'}
+    </div><div class="btns"><button class="btn secondary" data-close>Abbrechen</button></div>`, (sh) => {
+    sh.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => {
+      const a = b.dataset.a; closeSheet(true);
+      if (a === 'plan') tgPlan(id);
+      if (a === 'share') ACT['tg-share']({ dataset: { id } });
+      if (a === 'profile') openTgProfile(p.nickname);
+      if (a === 'report') reportSheet(id, null);
+      if (a === 'edit') sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>Text ändern</h3><button data-ok style="color:var(--blue);font-weight:600">Sichern</button></div><textarea class="tg-ta" maxlength="2200">${esc(p.text)}</textarea>`, (s2) => {
+        s2.querySelector('[data-ok]').onclick = async () => { const t = s2.querySelector('textarea').value.trim(); closeSheet(); try { await C.editPost(id, t); p.text = t; softRender(); toast('Geändert'); } catch (e) { toast(e.message); } };
+      });
+      if (a === 'del') sheet(`<h3 class="center" style="margin-top:8px">Post wirklich löschen?</h3><p class="footnote center">Bilder, Likes und Kommentare sind danach weg. Das kann man nicht rückgängig machen.</p><div class="btns"><button class="btn danger" data-ok>Endgültig löschen</button><button class="btn secondary" data-close>Behalten</button></div>`, (s2) => {
+        s2.querySelector('[data-ok]').onclick = async () => { closeSheet(); try { await C.deletePost(p); TG.posts = TG.posts.filter((x) => x.id !== id); for (const k in TG.profPosts) TG.profPosts[k] = TG.profPosts[k].filter((x) => x.id !== id); softRender(); toast('Post gelöscht'); if (ui.stack.at(-1)?.type === 'tgpost') pop(); } catch (e) { toast(e.message); } };
+      });
+    }));
+  });
+}
+
+// ---------- Profil ----------
+function openTgProfile(nick) { if (!nick) return; push('tgprofil', nick); }
+PAGES.tgprofil = ({ id }) => {
+  const pr = TG.profile[id];
+  if (pr === undefined) { TG.profile[id] = null; (async () => { try { TG.profile[id] = (await C.profileByNick(id)) || false; if (TG.profile[id]) TG.profPosts[id] = await C.feed({ user: TG.profile[id].user_id, lim: 30 }); } catch (e) { toast(e.message); TG.profile[id] = false; } softRender(); })(); }
+  const back = '<div class="navbar"><button class="back" data-back>Zurück</button><span></span></div>';
+  if (!pr) return `${back}${pr === false ? '<div class="empty-state">Profil nicht gefunden.</div>' : '<div class="center mt"><span class="spinner dark"></span></div>'}`;
+  const mine = pr.user_id === cloud.user?.id;
+  const posts = TG.profPosts[id] || [];
+  return `<div class="navbar"><button class="back" data-back>Zurück</button>${mine ? '<button class="action" data-act="push-settings" aria-label="Benachrichtigungen">🔔</button>' : '<span></span>'}</div>
+  <div class="tg-prof">${tgAv(pr, 86)}<div class="tg-stats"><div><b>${posts.length}</b><small>Posts</small></div><div><b>${pr.followers}</b><small>Follower</small></div><div><b>${pr.following}</b><small>Folgt</small></div></div></div>
+  <div class="tg-bio"><b>${esc(pr.display_name || pr.nickname)}</b><div class="s">@${esc(pr.nickname)}</div>${pr.bio ? `<p>${linkify(pr.bio)}</p>` : ''}</div>
+  <div class="btns" style="margin-top:8px">${mine ? '<div class="btns two" style="margin:0"><button class="btn secondary" data-act="tg-edit-profile">Profil bearbeiten</button><button class="btn secondary" data-act="tg-new">＋ Neuer Post</button></div>' : `<button class="btn ${pr.iFollow ? 'secondary' : ''}" data-act="tg-follow" data-nick="${esc(id)}">${pr.iFollow ? 'Gefolgt ✓' : 'Folgen'}</button>`}</div>
+  <div class="tg-grid">${posts.map((p) => { const m = (p.images || [])[0]; return `<button class="tg-cell" data-act="tg-open" data-id="${p.id}">${m ? (isVideo(m) ? `<video src="${esc(tgUrl(m))}#t=0.1" muted playsinline preload="metadata"></video><span class="tg-vid">▶</span>` : `<img src="${esc(tgUrl(m))}" alt="" loading="lazy">`) : `<span class="tg-cell-e">${esc(p.recipe?.emoji || '📝')}</span><small>${esc((p.recipe?.name || p.text || '').slice(0, 40))}</small>`}${(p.images || []).length > 1 ? '<span class="tg-multi">❐</span>' : ''}</button>`; }).join('')}</div>
+  ${!posts.length ? '<p class="footnote center">Noch keine Posts.</p>' : ''}`;
+};
+PAGES.tgpost = ({ id }) => {
+  let p = tgPost(id);
+  if (!p && !TG.single?.[id]) { TG.single ||= {}; TG.single[id] = null; (async () => { try { const rows = await C.feed({ before: new Date(Date.now() + 864e5).toISOString(), lim: 30 }); const hit = rows.find((x) => x.id === id); TG.single[id] = hit || false; } catch { TG.single[id] = false; } softRender(); })(); }
+  p = tgPost(id);
+  return `<div class="navbar"><button class="back" data-back>Zurück</button><span></span></div>${p ? `<div class="tg-feed">${postCard(p)}</div>` : TG.single?.[id] === false ? '<div class="empty-state">Dieser Post ist nicht mehr da.</div>' : '<div class="center mt"><span class="spinner dark"></span></div>'}`;
+};
+PAGES.tgnotes = () => {
+  if (!TG.notes) { TG.notes = []; (async () => { try { TG.notes = await C.notifications(); TG.unseen = 0; C.markSeen(); } catch (e) { toast(e.message); } softRender(); })(); }
+  const txt = { like: 'gefällt dein Post', comment: 'hat deinen Post kommentiert', reply: 'hat dir geantwortet', follow: 'folgt dir jetzt', post: 'hat etwas Neues gepostet' };
+  return `<div class="navbar"><button class="back" data-back>Zurück</button><button class="action" data-act="push-settings">🔔 Push</button></div>
+  <h1 class="largetitle">Mitteilungen</h1>
+  ${!TG.notes.length ? '<p class="footnote center">Noch nichts Neues.</p>' : `<div class="group">${TG.notes.map((n) => `<button class="row ${n.seen ? '' : 'unseen'}" ${n.post_id ? `data-act="tg-open" data-id="${n.post_id}"` : `data-act="tg-profile" data-nick="${esc(n.author?.nickname || '')}"`}>${tgAv(n.author, 40)}<div class="main"><div class="t"><b>@${esc(n.author?.nickname || '?')}</b> ${txt[n.kind] || ''}</div><div class="s">${timeAgo(n.created_at)}</div></div></button>`).join('')}</div>`}`;
+};
+
+function profileSheet() {
+  const me = C.social.me || {};
+  let avatar = me.avatar_path || '';
+  sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>${me.nickname ? 'Profil bearbeiten' : 'Dein Profil'}</h3><button data-ok style="color:var(--blue);font-weight:600">Sichern</button></div>
+    <div class="center" style="margin:6px 0 12px"><label class="tg-avpick">${tgAv(me.nickname ? me : { display_name: member().name }, 86)}<input type="file" accept="image/*" hidden data-av><span>Bild ändern</span></label></div>
+    <div class="group">
+      <div class="row"><div class="main">Nickname</div><input data-f="nickname" value="${esc(me.nickname || '')}" placeholder="z. B. kochfamilie_w" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="24"></div>
+      <div class="row"><div class="main">Anzeigename</div><input data-f="display_name" value="${esc(me.display_name || '')}" placeholder="freiwillig" maxlength="40"></div>
+      <div class="row"><div class="main">Über euch</div><input data-f="bio" value="${esc(me.bio || '')}" placeholder="z. B. Familie aus Stuttgart 🍝" maxlength="160"></div>
+    </div>
+    <p class="footnote" data-hint>3–24 Zeichen: Kleinbuchstaben, Zahlen, Punkt und Unterstrich. Sichtbar für alle Familien bei „Wir“.</p>`, (sh) => {
+    const nick = sh.querySelector('[data-f="nickname"]'), hint = sh.querySelector('[data-hint]');
+    nick.oninput = () => { nick.value = nick.value.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9_.]/g, ''); };
+    sh.querySelector('[data-av]').onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      try { const b = await squareThumb(f); hint.textContent = 'Bild wird hochgeladen …'; avatar = await C.upload(b, b.type === 'image/webp' ? 'webp' : 'jpg'); sh.querySelector('.tg-avpick .tg-av').outerHTML = tgAv({ avatar_path: avatar }, 86); hint.textContent = 'Bild bereit. Jetzt „Sichern“.'; } catch (er) { toast(er.message); }
+    };
+    sh.querySelector('[data-ok]').onclick = async () => {
+      const v = Object.fromEntries([...sh.querySelectorAll('[data-f]')].map((i) => [i.dataset.f, i.value.trim()]));
+      if (!/^[a-z0-9_.]{3,24}$/.test(v.nickname)) { hint.style.color = 'var(--red)'; hint.textContent = 'Bitte einen Nickname mit 3–24 Zeichen (a–z, 0–9, Punkt, Unterstrich).'; return nick.focus(); }
+      try {
+        if (!(await C.nicknameFree(v.nickname))) { hint.style.color = 'var(--red)'; hint.textContent = 'Diesen Nickname gibt es schon. Bitte einen anderen.'; return; }
+        await C.saveSocialProfile({ ...v, avatar_path: avatar });
+        closeSheet(); TG.profile = {}; toast('Profil gespeichert'); softRender();
+        if (C.social.status === 'active' && !TG.loaded) tgLoad(true);
+      } catch (e) { hint.style.color = 'var(--red)'; hint.textContent = e.message; }
+    };
+  });
+}
+
+// ---------- Neuer Post ----------
+const recipeSnap = (r, swap) => { const x = L.withSwap(r, swap); return { id: r.id, name: x.name, emoji: x.emoji, kcal: x.kcal, time: x.time, meal: x.meal, ing: x.ing, steps: x.steps, kidTip: x.kidTip || '', own: !!(swap && Object.keys(swap).length) || !!r.custom, extra: r.extra || [] }; };
+
+function composer(pre = {}) {
+  const st = { media: [], text: pre.text || '', recipe: pre.recipe || null, kind: pre.kind || 'free', busy: false, poll: pre.poll || null };
+  document.querySelector('.tg-compose')?.remove();
+  const el = document.createElement('div'); el.className = 'tg-compose'; document.body.append(el);
+  const close = () => { st.media.forEach((m) => URL.revokeObjectURL(m.url)); el.classList.add('out'); setTimeout(() => el.remove(), 240); };
+  const draw = () => {
+    const r = st.recipe;
+    el.innerHTML = `<div class="tg-ctop"><button data-x>Abbrechen</button><b>Neuer Post</b><button class="tg-share-btn" data-go ${st.busy ? 'disabled' : ''}>${st.busy ? '<span class="spinner"></span>' : 'Teilen'}</button></div>
+    <div class="tg-cscroll">
+      <div class="tg-cmedia">${st.media.map((m, i) => `<div class="tg-thumb">${m.video ? `<video src="${m.url}" muted playsinline></video><span class="tg-vid">▶</span>` : `<img src="${m.url}" alt="">`}<button class="tg-rm" data-rm="${i}" aria-label="Entfernen">✕</button>${m.video ? '' : `<button class="tg-edit" data-ed="${i}">Bearbeiten</button>`}</div>`).join('')}
+        ${st.media.length < 10 ? `<label class="tg-add"><input type="file" accept="image/*" multiple hidden data-pick><span>🖼️</span>Fotos</label><label class="tg-add"><input type="file" accept="image/*" capture="environment" hidden data-pick><span>📷</span>Kamera</label>${st.media.some((m) => m.video) ? '' : '<label class="tg-add"><input type="file" accept="video/*" hidden data-vpick><span>🎬</span>Video</label><label class="tg-add"><input type="file" accept="video/*" capture="environment" hidden data-vpick><span>🎥</span>Filmen</label>'}` : ''}</div>
+      <textarea class="tg-ta" placeholder="Was gibt’s Neues?" maxlength="2200">${esc(st.text)}</textarea>
+      <div class="tg-emo">${QUICK_EMO.concat(['🍝', '🥗', '🍕', '🍲', '👨‍🍳']).map((e) => `<button data-emo="${e}">${e}</button>`).join('')}</div>
+      ${st.poll ? `<div class="caption">Umfrage <button class="link" data-nopoll style="float:right;color:var(--red)">Entfernen</button></div><div class="group">${st.poll.map((o, i) => `<div class="row"><div class="ic">${i + 1}</div><input data-po="${i}" value="${esc(o)}" placeholder="Antwort ${i + 1}" maxlength="80" style="text-align:left;flex:1">${st.poll.length > 2 ? `<button class="tg-rm-o" data-pdel="${i}" aria-label="Antwort entfernen">✕</button>` : ''}</div>`).join('')}${st.poll.length < 6 ? '<button class="row" data-padd><div class="ic">＋</div><div class="main" style="color:var(--blue)">Antwort hinzufügen</div></button>' : ''}</div>` : '<button class="btn secondary" data-poll style="margin-top:10px">📊 Umfrage hinzufügen</button>'}
+      <div class="caption">Rezept dazu (freiwillig)</div>
+      ${r ? `<div class="tg-recipe"><div class="tg-r-ic">${esc(r.emoji || '🍽️')}</div><div class="main"><b>${esc(r.name)}</b><small>${r.kcal ? `${r.kcal} kcal · ` : ''}${(r.ing || []).length} Zutaten</small></div><button class="btn small secondary" data-norecipe>Entfernen</button></div>`
+        : `<div class="group"><button class="row chev" data-r="plan"><div class="ic">📅</div><div class="main">Aus unserem Wochenplan</div></button><button class="row chev" data-r="book"><div class="ic">📖</div><div class="main">Aus der Rezeptsammlung</div></button><button class="row chev" data-r="own"><div class="ic">✍️</div><div class="main">Eigenes Rezept schreiben</div></button></div>`}
+      <p class="footnote">Mit Rezept können andere Familien es mit einem Tipp samt Zutaten in ihren Wochenplan holen. Sichtbar für alle Familien bei „Wir“. Bilder werden scharf, aber platzsparend gespeichert, Videos höchstens ${MAX_VIDEO_S} Sekunden.</p>
+      <div class="tg-progress" hidden><i></i><span></span></div>
+    </div>`;
+    const ta = el.querySelector('.tg-ta'); ta.oninput = () => { st.text = ta.value; };
+    el.querySelectorAll('[data-emo]').forEach((b) => (b.onclick = () => { st.text = ta.value + b.dataset.emo; ta.value = st.text; ta.focus(); }));
+    el.querySelector('[data-x]').onclick = () => { if (st.media.length || st.text.trim() || st.recipe) { sheet(`<h3 class="center" style="margin-top:8px">Entwurf verwerfen?</h3><div class="btns"><button class="btn danger" data-ok>Verwerfen</button><button class="btn secondary" data-close>Weiter bearbeiten</button></div>`, (s2) => { s2.querySelector('[data-ok]').onclick = () => { closeSheet(true); close(); }; }); } else close(); };
+    el.querySelectorAll('[data-pick]').forEach((inp) => (inp.onchange = async () => {
+      const files = [...inp.files].slice(0, 10 - st.media.length);
+      for (const f of files) {
+        const blob = files.length === 1 ? await editImage(f).catch((e) => { toast(e.message); return null; }) : await editImage(f).catch(() => null);
+        if (blob) st.media.push({ blob, url: URL.createObjectURL(blob), src: f });
+      }
+      draw();
+    }));
+    el.querySelectorAll('[data-vpick]').forEach((inp) => (inp.onchange = async () => {
+      const f = inp.files[0]; if (!f) return;
+      const pr = el.querySelector('.tg-progress'); pr.hidden = false; pr.querySelector('span').textContent = 'Video wird vorbereitet …';
+      try {
+        const v = await prepareVideo(f, (x) => { pr.querySelector('i').style.width = `${Math.round(x * 100)}%`; pr.querySelector('span').textContent = `Video wird verkleinert … ${Math.round(x * 100)} %`; });
+        st.media.push({ blob: v.blob, url: URL.createObjectURL(v.blob), video: true, ext: v.ext });
+        if (v.cut) toast(`Video auf ${MAX_VIDEO_S} Sekunden gekürzt`);
+      } catch (e) { toast(e.message); }
+      draw();
+    }));
+    el.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = () => { const m = st.media.splice(Number(b.dataset.rm), 1)[0]; URL.revokeObjectURL(m.url); draw(); }));
+    el.querySelectorAll('[data-ed]').forEach((b) => (b.onclick = async () => { const m = st.media[Number(b.dataset.ed)]; const nb = await editImage(m.src || m.blob); if (nb) { URL.revokeObjectURL(m.url); m.blob = nb; m.url = URL.createObjectURL(nb); draw(); } }));
+    el.querySelector('[data-norecipe]')?.addEventListener('click', () => { st.recipe = null; st.kind = 'free'; draw(); });
+    const keepText = () => { st.text = ta.value; el.querySelectorAll('[data-po]').forEach((i) => { st.poll[Number(i.dataset.po)] = i.value; }); };
+    el.querySelector('[data-poll]')?.addEventListener('click', () => { keepText(); st.poll = ['', '']; draw(); el.querySelector('[data-po="0"]')?.focus(); });
+    el.querySelector('[data-nopoll]')?.addEventListener('click', () => { keepText(); st.poll = null; draw(); });
+    el.querySelector('[data-padd]')?.addEventListener('click', () => { keepText(); st.poll.push(''); draw(); el.querySelector(`[data-po="${st.poll.length - 1}"]`)?.focus(); });
+    el.querySelectorAll('[data-pdel]').forEach((b) => (b.onclick = () => { keepText(); st.poll.splice(Number(b.dataset.pdel), 1); draw(); }));
+    el.querySelectorAll('[data-po]').forEach((i) => (i.oninput = () => { st.poll[Number(i.dataset.po)] = i.value; }));
+    el.querySelectorAll('[data-r]').forEach((b) => (b.onclick = () => pickRecipeForPost(b.dataset.r, (rec, kind) => { st.recipe = rec; st.kind = kind; draw(); })));
+    el.querySelector('[data-go]').onclick = async () => {
+      if (st.busy) return;
+      st.text = ta.value.trim();
+      const poll = st.poll ? st.poll.map((x) => x.trim()).filter(Boolean) : null;
+      if (st.poll && poll.length < 2) return toast('Eine Umfrage braucht mindestens 2 Antworten');
+      if (poll && !st.text) return toast('Bitte oben die Frage zur Umfrage eintragen');
+      if (!st.text && !st.media.length && !st.recipe) return toast('Bitte ein Bild, einen Text oder ein Rezept hinzufügen');
+      st.busy = true; draw();
+      const pr = el.querySelector('.tg-progress'); pr.hidden = false;
+      try {
+        const paths = [];
+        for (let i = 0; i < st.media.length; i++) {
+          const m = st.media[i];
+          pr.querySelector('span').textContent = `Lade hoch … ${i + 1} von ${st.media.length}`; pr.querySelector('i').style.width = `${Math.round((i / st.media.length) * 100)}%`;
+          paths.push(await C.upload(m.blob, m.video ? m.ext : m.blob.type === 'image/webp' ? 'webp' : 'jpg'));
+        }
+        pr.querySelector('span').textContent = 'Wird geteilt …'; pr.querySelector('i').style.width = '100%';
+        await C.createPost({ kind: poll && !st.recipe ? 'poll' : st.kind, text: st.text, images: paths, recipe: st.recipe, poll: poll ? { options: poll } : null });
+        close(); toast('Gepostet 🎉'); TG.mode = 'alle'; TG.profile = {}; go('topf'); tgLoad(true);
+      } catch (e) { st.busy = false; draw(); toast(e.message); }
+    };
+  };
+  draw();
+}
+
+function pickRecipeForPost(kind, done) {
+  if (kind === 'plan') {
+    const list = S.plan.filter((e) => !e.leftover && L.recipeById(e.recipeId)).sort((a, b) => Math.abs(Date.parse(a.date) - Date.now()) - Math.abs(Date.parse(b.date) - Date.now())).slice(0, 20);
+    if (!list.length) return toast('Euer Wochenplan ist noch leer');
+    return sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>Aus dem Wochenplan</h3><span style="width:70px"></span></div><div class="group">${list.map((e) => { const r = L.withSwap(L.recipeById(e.recipeId), e.swap); return `<button class="row chev" data-e="${e.id}"><div class="ic">${r.emoji}</div><div class="main"><div class="t">${esc(r.name)}</div><div class="s">${dayName(e.date)} · ${e.slot}${e.cooked ? ' · gekocht ✓' : ''}</div></div></button>`; }).join('')}</div>`, (sh) => {
+      sh.querySelectorAll('[data-e]').forEach((b) => (b.onclick = () => { const e = S.plan.find((x) => x.id === b.dataset.e); closeSheet(true); done(recipeSnap(L.recipeById(e.recipeId), e.swap), 'plan'); }));
+    });
+  }
+  if (kind === 'book') {
+    const all = [...RECIPES, ...(S.myRecipes || [])].filter((r) => !r.cheat);
+    return sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>Rezept wählen</h3><span style="width:70px"></span></div><input class="search" placeholder="Suchen …" data-q style="margin:0 0 10px;width:100%"><div class="group" data-l></div>`, (sh) => {
+      const l = sh.querySelector('[data-l]'), q = sh.querySelector('[data-q]');
+      const fill = () => { const t = q.value.toLowerCase(); l.innerHTML = all.filter((r) => !t || r.name.toLowerCase().includes(t)).slice(0, 40).map((r) => `<button class="row chev" data-id="${r.id}"><div class="ic">${r.emoji}</div><div class="main"><div class="t">${esc(r.name)}</div><div class="s">${r.kcal} kcal · ${r.time} Min</div></div></button>`).join(''); l.querySelectorAll('[data-id]').forEach((b) => (b.onclick = () => { closeSheet(true); done(recipeSnap(L.recipeById(b.dataset.id)), 'recipe'); })); };
+      q.oninput = fill; fill();
+    });
+  }
+  if (kind === 'own') {
+    return sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>Eigenes Rezept</h3><button data-ok style="color:var(--blue);font-weight:600">Übernehmen</button></div>
+      <div class="group"><div class="row"><div class="main">Name</div><input data-f="name" placeholder="z. B. Omas Linsen" maxlength="80"></div>
+      <div class="row"><div class="main">Portionen</div><input data-f="sv" inputmode="decimal" value="${S.family.servings}" style="max-width:70px"></div>
+      <div class="row"><div class="main">Zeit</div><input data-f="time" inputmode="numeric" placeholder="30" style="max-width:70px"><span class="val">Min</span></div>
+      <div class="row"><div class="main">Emoji</div><input data-f="emoji" value="🍽️" maxlength="4" style="max-width:70px"></div></div>
+      <div class="caption">Zutaten (eine pro Zeile, für alle Portionen)</div>
+      <textarea class="tg-ta" data-f="ing" rows="6" placeholder="500 g Spätzle&#10;250 g Tellerlinsen&#10;1 Zwiebel&#10;2 EL Essig"></textarea>
+      <div class="caption">Zubereitung (ein Schritt pro Zeile)</div>
+      <textarea class="tg-ta" data-f="steps" rows="5" placeholder="Linsen weich kochen …"></textarea>
+      <p class="footnote" data-hint>Zutaten, die die App kennt, kommen beim Einplanen automatisch mit Menge in den Vorratsabgleich. Kalorien rechnet die App selbst aus.</p>`, (sh) => {
+      sh.querySelector('[data-ok]').onclick = () => {
+        const v = Object.fromEntries([...sh.querySelectorAll('[data-f]')].map((i) => [i.dataset.f, i.value.trim()]));
+        const sv = Math.max(1, Number(String(v.sv).replace(',', '.')) || S.family.servings);
+        if (!v.name) return toast('Bitte einen Namen eingeben');
+        const lines = v.ing.split('\n').map((x) => x.trim()).filter(Boolean);
+        const known = [], extra = [];
+        for (const line of lines) { const it = L.parseInventoryText(line)[0]; if (it?.known) known.push([L.kindOf(it.name), Math.round((it.qty / sv) * 100) / 100]); else extra.push(line); }
+        if (!known.length && !extra.length) return toast('Bitte mindestens eine Zutat eintragen');
+        const kcal = Math.round(known.reduce((a, [n, q]) => a + L.ingKcal(n, q), 0) / 10) * 10 || 500;
+        closeSheet(true);
+        done({ id: null, name: v.name, emoji: v.emoji || '🍽️', kcal, time: Number(v.time) || 30, meal: 'Hauptgericht', ing: known, extra, steps: v.steps.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 15), own: true }, 'recipe');
+      };
+    });
+  }
+}
+
+// ---------- Push ----------
+const PUSH_PREFS = 'essen-push-prefs';
+const pushPrefs = () => { try { return { post: true, comment: true, like: false, follow: true, ...JSON.parse(localStorage.getItem(PUSH_PREFS) || '{}') }; } catch { return { post: true, comment: true, like: false, follow: true }; } };
+const b64 = (s) => { const p = '='.repeat((4 - (s.length % 4)) % 4); const r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...r].map((c) => c.charCodeAt(0))); };
+const isStandalone = () => window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
+async function pushSub() { const reg = await navigator.serviceWorker?.getRegistration?.(); return reg ? reg.pushManager?.getSubscription() : null; }
+async function pushEnable() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) throw new Error(isIOS() && !isStandalone() ? 'Auf dem iPhone geht Push nur, wenn die App auf dem Home-Bildschirm liegt (Teilen → „Zum Home-Bildschirm“) und von dort geöffnet wird.' : 'Dieser Browser kann keine Push-Nachrichten.');
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') throw new Error('Mitteilungen sind nicht erlaubt. In den iPhone-Einstellungen unter Mitteilungen → Essensplaner einschalten.');
+  const reg = await navigator.serviceWorker.ready;
+  const key = await C.pushKey();
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key) });
+  await C.savePushSub(sub, pushPrefs());
+  return sub;
+}
+async function pushSettings() {
+  const sub = await pushSub().catch(() => null);
+  const pf = pushPrefs();
+  const row = (k, l) => `<div class="row"><div class="main">${l}</div><button class="switch ${pf[k] ? 'on' : ''}" data-pf="${k}" aria-label="${l}"></button></div>`;
+  sheet(`<div class="hdr"><span style="width:70px"></span><h3>Push-Nachrichten</h3><button data-close style="color:var(--blue);font-weight:600">Fertig</button></div>
+    ${isIOS() && !isStandalone() ? '<div class="card" style="background:rgba(255,149,0,.12)"><b>Erst zum Home-Bildschirm hinzufügen</b><p class="footnote" style="margin:4px 0 0">Auf dem iPhone kommen Push-Nachrichten nur, wenn ihr die App über Teilen → „Zum Home-Bildschirm“ installiert habt und sie von dort öffnet.</p></div>' : ''}
+    <div class="group mt"><div class="row"><div class="main"><b>Auf diesem Gerät</b><div class="s">${sub ? 'eingeschaltet ✓' : 'aus'}</div></div><button class="switch ${sub ? 'on' : ''}" data-main aria-label="Push an/aus"></button></div></div>
+    <div class="caption">Benachrichtige mich bei</div>
+    <div class="group">${row('post', 'Neuen Posts')}${row('comment', 'Kommentaren und Antworten')}${row('follow', 'Neuen Followern')}</div>
+    <div class="btns"><button class="btn secondary" data-test ${sub ? '' : 'disabled'}>📲 Test-Nachricht senden</button></div>
+    <p class="footnote" data-msg>Kostenlos, ohne Werbung. Ausschalten jederzeit hier.</p>`, (sh) => {
+    const msg = sh.querySelector('[data-msg]');
+    sh.querySelector('[data-main]').onclick = async (e) => {
+      const b = e.currentTarget; b.disabled = true;
+      try {
+        const cur = await pushSub();
+        if (cur) { await C.deletePushSub(cur.endpoint).catch(() => {}); await cur.unsubscribe(); toast('Push aus'); }
+        else { await pushEnable(); toast('Push an ✓'); }
+        closeSheet(true); pushSettings();
+      } catch (er) { b.disabled = false; msg.style.color = 'var(--red)'; msg.textContent = er.message; }
+    };
+    sh.querySelectorAll('[data-pf]').forEach((b) => (b.onclick = async () => {
+      const p = pushPrefs(); p[b.dataset.pf] = !p[b.dataset.pf]; localStorage.setItem(PUSH_PREFS, JSON.stringify(p)); b.classList.toggle('on', p[b.dataset.pf]);
+      const s = await pushSub().catch(() => null); if (s) C.savePushSub(s, p).catch(() => {});
+    }));
+    sh.querySelector('[data-test]').onclick = async (e) => {
+      const b = e.currentTarget; b.disabled = true; b.innerHTML = '<span class="spinner dark"></span> Sende …';
+      try { const r = await C.pushTest(); msg.style.color = ''; msg.textContent = r.sent ? 'Gesendet! Die Nachricht sollte gleich auf dem Handy erscheinen.' : 'Kein Gerät gefunden. Bitte Push hier einmal aus- und wieder einschalten.'; }
+      catch (er) { msg.style.color = 'var(--red)'; msg.textContent = er.message; }
+      b.disabled = false; b.textContent = '📲 Test-Nachricht senden';
+    };
+  });
+}
+
 // ---------------- Stories & Wischen ----------------
 const STORY_SEEN = 'essen-stories-seen';
 const seenStories = () => { try { return JSON.parse(localStorage.getItem(STORY_SEEN) || '{}'); } catch { return {}; } };
@@ -2478,6 +3111,7 @@ function planEntrySheet(entryId) {
       ${e.double ? '<p class="footnote">Doppelte Menge kochen: Die Hälfte gibt es morgen Mittag aufgewärmt.</p>' : ''}
       ${e.cooked ? '' : e.leftover ? '<button class="btn blue" data-a="eaten">✓ Gegessen</button>' : '<button class="btn blue" data-a="cook">🍳 Gekocht – Vorrat abziehen</button>'}
       <button class="btn secondary" data-a="open">Rezept ansehen</button>
+      ${cloudEnabled && cloud.user && !e.leftover ? '<button class="btn secondary" data-a="post">🍲 Bei „Wir“ posten</button>' : ''}
       ${e.cal ? `<p class="footnote" style="text-align:center">📆 Im Kalender seit ${whenText(e.cal)}</p><button class="btn secondary" data-a="uncal">Kalender-Markierung zurücksetzen</button>` : ''}
       <button class="btn secondary" data-a="swap">Anderes Gericht</button>
       <button class="btn danger" data-a="del">Aus Plan entfernen</button>
@@ -2488,6 +3122,7 @@ function planEntrySheet(entryId) {
       if (a === 'cook') setTimeout(() => cookSheet(r.id, e.servings, entryId), 300);
       if (a === 'eaten') commit((s) => { s.plan.find((x) => x.id === entryId).cooked = true; });
       if (a === 'open') push('rezept', r.id);
+      if (a === 'post') setTimeout(() => composer({ recipe: recipeSnap(r, e.swap), kind: 'plan', text: `${e.date === today() ? 'Heute' : dayName(e.date)} gibt es bei uns ${L.withSwap(r, e.swap).name} 😋` }), 300);
       if (a === 'uncal') { commit((s) => { delete s.plan.find((x) => x.id === entryId).cal; }); toast('Wird beim nächsten Mal wieder übertragen'); }
       if (a === 'swap') setTimeout(() => pickRecipe(e.date, e.slot), 300);
       if (a === 'del') undoable(`${r.name} aus dem Plan genommen`, (s) => { s.plan = s.plan.filter((x) => x.id !== entryId && !(e.double && x.leftover && x.recipeId === e.recipeId && x.date === nextDay(e.date))); });
@@ -2730,9 +3365,14 @@ async function pushNow() {
 }
 
 /** Neu zeichnen, ohne beim Tippen oder in einem offenen Sheet zu stören. */
+let softPending = false;
 function softRender() {
   const a = document.activeElement;
-  if (document.querySelector('.sheet') || (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) return;
+  // Gerade ist ein Fenster offen oder jemand tippt: später nachholen, damit nichts verloren geht
+  if (document.querySelector('.sheet') || (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && !a.closest('.tg-compose, .ed, .story, .tinder'))) {
+    if (!softPending) { softPending = true; setTimeout(() => { softPending = false; softRender(); }, 600); }
+    return;
+  }
   render();
 }
 
@@ -2766,6 +3406,7 @@ async function enterCloud() {
       try { await C.joinHousehold(pendingInvite()); localStorage.removeItem(INVITE_KEY); toast('Willkommen in der Familie 🎉'); }
       catch (e) { localStorage.removeItem(INVITE_KEY); ui.auth = 'family'; ui.authError = `Der Einladungslink hat nicht funktioniert: ${e.message}`; return render(); }
     }
+    if (cloud.paused) { ui.auth = 'paused'; return render(); }
     if (!cloud.household) { ui.auth = 'family'; return render(); }
     localStorage.removeItem(INVITE_KEY);
     adoptCloud();
@@ -2819,6 +3460,8 @@ function authScreen() {
     <button class="btn secondary" type="button" data-auth="login">Ich habe schon ein Konto</button></div></form>`);
   if (ui.auth === 'passkey') return wrap(`${head('🔑', 'Passkey einrichten', ui.anon ? 'Bestätige mit Face ID oder Fingerabdruck. Damit meldest du dich künftig an, ganz ohne Passwort.' : 'Ab jetzt mit Face ID oder Touch ID anmelden, ohne Passwort.')}${err}
     <div class="btns"><button class="btn" data-auth-act="register-passkey">Passkey erstellen</button>${ui.anon ? '<button class="btn secondary" data-auth-act="cancel-invite">Abbrechen</button>' : '<button class="btn secondary" data-auth-act="skip-passkey">Später</button>'}</div>`);
+  if (ui.auth === 'paused') return wrap(`${head('⏸️', 'Gerade pausiert', 'Der Zugang eurer Familie ist im Moment pausiert. Eure Daten sind sicher und bleiben erhalten.')}
+    <p class="footnote center">Bei Fragen bitte beim Betreiber der App melden.</p><div class="btns"><button class="btn secondary" data-auth-act="retry-paused">Nochmal prüfen</button></div>`);
   if (ui.auth === 'family') return wrap(`${head('🏡', 'Eure Familie', 'Alle in der Familie sehen denselben Vorrat, Einkauf und Wochenplan.')}
     <div class="btns"><button class="btn" data-auth-act="create-family">Neue Familie anlegen</button></div>
     <div class="caption">Oder beitreten</div>
@@ -2867,6 +3510,7 @@ function bindAuth(root) {
     'cancel-invite': async () => { try { await C.signOut(); } catch { /* egal */ } ui.anon = false; ui.auth = 'invite'; render(); },
     'skip-passkey': () => enterCloud(),
     'create-family': async () => { await C.createHousehold(); adoptCloud(); },
+    'retry-paused': () => enterCloud(),
     logout: async () => { await C.signOut(); ui.auth = pendingInvite() ? 'invite' : 'login'; render(); },
   };
   root.querySelectorAll('[data-auth-act]').forEach((b) => (b.onclick = () => busy(b, acts[b.dataset.authAct])));
@@ -2985,21 +3629,33 @@ window.addEventListener('error', (e) => { if (e.message && !/ResizeObserver|Scri
     const hadController = !!navigator.serviceWorker.controller;
     let reloaded = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!hadController || reloaded || ui.analyzing || document.querySelector('.sheet')) return;
+      if (!hadController || reloaded || ui.analyzing || document.querySelector('.sheet, .tg-compose, .ed')) return;
       reloaded = true; location.reload();
     });
     navigator.serviceWorker.register('./sw.js').then((reg) => {
-      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { reg.update().catch(() => {}); checkVersion(); } });
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { reg.update().catch(() => {}); checkVersion(); if (TG.ready) tgUnseen(); } });
     }).catch(() => {});
+    // Push angetippt, während die App offen ist
+    navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.type === 'open') openDeep(e.data.url); });
   }
+  setTimeout(() => openDeep(location.href), 900);
 })();
+
+/** Link aus einer Push-Nachricht oder „Teilen“: #topfgucker oder #topfgucker/<post-id> */
+function openDeep(url) {
+  const m = /#(?:wir|topfgucker)(?:\/([\w-]{8,40}))?/.exec(url || '');
+  if (!m || !S.onboarded) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  go('topf');
+  if (m[1]) push('tgpost', m[1]);
+}
 
 /** Online-Version mit der laufenden vergleichen; bei Abweichung neu laden (höchstens zweimal pro Minute, keine Schleife). */
 async function checkVersion() {
   try {
     const t = await (await fetch('./sw.js', { cache: 'no-store' })).text();
     const v = t.match(/VERSION = '([^']+)'/)?.[1];
-    if (!v || v === APP_VERSION || ui.analyzing || document.querySelector('.sheet')) return false;
+    if (!v || v === APP_VERSION || ui.analyzing || document.querySelector('.sheet, .tg-compose, .ed')) return false;
     const last = +sessionStorage.getItem('essen-reload') || 0;
     if (Date.now() - last < 30000) return false;
     sessionStorage.setItem('essen-reload', Date.now());

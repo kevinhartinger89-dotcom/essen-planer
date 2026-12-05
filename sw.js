@@ -1,6 +1,6 @@
 // Offline-Unterstützung. Bei Änderungen an der App VERSION hochzählen.
-const VERSION = 'v42';
-const CORE = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/data.js', 'js/logic.js', 'js/store.js', 'js/ai.js', 'js/cloud.js', 'js/config.js', 'js/charts.js', 'js/icons.js', 'vendor/supabase-2.120.0.js', 'manifest.webmanifest', 'icons/icon-192.png'];
+const VERSION = 'v43';
+const CORE = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/data.js', 'js/logic.js', 'js/store.js', 'js/ai.js', 'js/cloud.js', 'js/config.js', 'js/charts.js', 'js/icons.js', 'js/media.js', 'vendor/supabase-2.120.0.js', 'manifest.webmanifest', 'icons/icon-192.png', 'fonts/wir-bricolage.woff2'];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(CORE)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
@@ -16,4 +16,20 @@ self.addEventListener('fetch', (e) => {
     // Rezeptbilder: aus dem Cache, wenn vorhanden
     e.respondWith(caches.open('bilder').then((c) => c.match(e.request).then((hit) => hit || fetch(e.request).then((r) => { c.put(e.request, r.clone()); return r; }))));
   }
+});
+
+// Push-Nachrichten (Topfgucker): anzeigen und beim Antippen die App an der richtigen Stelle öffnen
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data?.text() || '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Essensplaner', { body: d.body || '', tag: d.tag || 'essen', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: d.url || './' } }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data?.url || './', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => {
+    const c = cs.find((x) => x.url.startsWith(self.registration.scope));
+    if (c) { c.postMessage({ type: 'open', url }); return c.focus(); }
+    return self.clients.openWindow(url);
+  }));
 });
