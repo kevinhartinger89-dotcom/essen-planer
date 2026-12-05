@@ -12,7 +12,7 @@ kostenlosen Tarif von Supabase und lässt sich abschalten (dann speichert die Ap
 | Bereich | Funktion |
 |---|---|
 | Start | Rezeptvorschläge passend zum Vorrat, Abnehm-Fortschritt, Tageskalorien |
-| Fotos | Kühlschrank-/Vorratsfotos hochladen und per KI in eine Vorratsliste umwandeln |
+| Fotos | Kühlschrank-/Vorratsfotos hochladen und per KI in eine Vorratsliste umwandeln (startet mit eigenem Schlüssel direkt nach dem Hochladen). „Ansagen“: Vorrat per Spracheingabe des Geräts ergänzen, schon Vorhandenes wird nicht doppelt eingetragen |
 | Vorrat | Bestand mit Mengen; „leer“ landet automatisch auf der Einkaufsliste |
 | Rezepte | Ohne Schweinefleisch, kalorienbewusst, mit Kinder-Variante |
 | Wochenplan | Mittag/Abend, „Automatisch füllen“, „Gekocht“ zieht Zutaten vom Vorrat ab |

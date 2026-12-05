@@ -1,7 +1,7 @@
 import { CATALOG, RECIPES, STORES, COACH_TIPS, KID_TIPS } from './data.js';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
-import { PROVIDERS, inventoryPrompt, recipePrompt, analyzePhotos, testConnection } from './ai.js';
+import { PROVIDERS, inventoryPrompt, recipePrompt, analyzePhotos, testConnection, resolveModel } from './ai.js';
 import * as C from './cloud.js';
 const { cloud, cloudEnabled } = C;
 
@@ -129,7 +129,7 @@ VIEWS.start = () => {
   </div>
   </div>
 
-  ${!S.pantry.length ? `<div class="card mt center"><div style="font-size:44px">📸</div><b>Was habt ihr gerade im Haus?</b><p class="s" style="color:var(--label2);margin:6px 0 12px">Fotografiere Kühlschrank und Vorratsschrank. Danach bekommst du hier passende Rezepte.</p><button class="btn" data-tab="fotos">Fotos hochladen</button></div>` : ''}
+  ${!S.pantry.length ? `<div class="card mt center"><div style="font-size:44px">📸</div><b>Was habt ihr gerade im Haus?</b><p class="s" style="color:var(--label2);margin:6px 0 12px">Fotografiere Kühlschrank und Vorratsschrank. Danach bekommst du hier passende Rezepte.</p><button class="btn" data-tab="fotos">Fotos hochladen</button><button class="btn secondary" data-act="voice" style="margin-top:8px">🎙️ Lieber ansagen</button></div>` : ''}
 
   ${todays.length ? `<div class="section-h"><h2>Heute auf dem Plan</h2><button class="link" data-tab="plan">Woche</button></div>
   <div class="group">${todays.map((e) => planRow(e)).join('')}</div>` : ''}
@@ -213,15 +213,16 @@ VIEWS.fotos = () => {
   <div class="section-h"><h2>${list.length} ${list.length === 1 ? 'Foto' : 'Fotos'}</h2><span class="footnote" style="margin:0">${sel ? `${sel} ausgewählt` : 'Antippen zum Auswählen'}</span></div>
   <div class="photos">${list.map((p) => `<button class="ph ${ui.selected.has(p.id) ? 'sel' : ''}" data-photo="${p.id}"><img src="${photoURL.get(p.id) || ''}" alt=""><span class="d">${new Date(p.created).toLocaleDateString('de-DE')}${p.analyzed ? ' · ✓' : ''}</span></button>`).join('')}</div>
   <div class="btns">
-    <button class="btn" data-act="analyze" ${sel ? '' : 'disabled'}>${auto ? `✨ ${sel || ''} Foto${sel === 1 ? '' : 's'} mit ${PROVIDERS[ai.provider].name.split(' (')[0]} analysieren` : '✨ Mit KI analysieren'}</button>
+    <button class="btn" data-act="analyze" ${sel ? '' : 'disabled'}>${auto ? `✨ ${sel || ''} Foto${sel === 1 ? '' : 's'} mit ${esc(aiLabel(ai))} analysieren` : '✨ Mit KI analysieren'}</button>
     ${sel ? '<button class="btn danger" data-act="delete-photos">Auswahl löschen</button>' : ''}
   </div>` : `<div class="empty-state"><div class="e">🧊</div>Noch keine Fotos.<br>Mach am besten je ein Foto pro Fach.</div>`}
   <div class="caption">Ohne Foto</div>
   <div class="group">
+    <button class="row chev" data-act="voice"><div class="ic" style="background:#ff3b30;color:#fff">🎙️</div><div class="main"><div class="t">Ansagen</div><div class="s">Sag einfach, was ihr habt. Ergänzt nur, was noch fehlt.</div></div></button>
     <button class="row chev" data-act="paste-list"><div class="ic" style="background:#5856d6;color:#fff">📋</div><div class="main"><div class="t">Liste einfügen</div><div class="s">z. B. von ChatGPT, Claude oder getippt</div></div></button>
     <button class="row chev" data-tab="vorrat"><div class="ic" style="background:#34c759;color:#fff">✍️</div><div class="main"><div class="t">Von Hand eintragen</div></div></button>
   </div>
-  <p class="footnote">${auto ? 'Automatische Analyse ist aktiv (Einstellungen > KI). Fotos gehen dafür an den gewählten Anbieter.' : 'Kostenlos: „Mit KI analysieren“ zeigt dir einen Text zum Kopieren für ChatGPT, Gemini oder Claude. Automatisch geht es mit eigenem API-Schlüssel in den Einstellungen.'} Fotos bleiben sonst nur auf diesem Gerät.</p>`;
+  <p class="footnote">${auto ? `Automatische Analyse mit ${esc(aiLabel(ai))} ist aktiv: Sie startet direkt nach dem Hochladen. Fotos gehen dafür an den Anbieter.` : 'Kostenlos: „Mit KI analysieren“ zeigt dir einen Text zum Kopieren für ChatGPT, Gemini oder Claude. Automatisch geht es mit eigenem API-Schlüssel in den Einstellungen.'} Fotos bleiben sonst nur auf diesem Gerät.</p>`;
 };
 
 // ---------------- Vorrat ----------------
@@ -231,10 +232,10 @@ VIEWS.vorrat = () => {
   const groups = {};
   for (const it of items) { const c = L.productOf(it.name)?.cat || 'Sonstiges'; (groups[c] ||= []).push(it); }
   return `
-  <div class="navbar"><span></span><button class="action" data-act="add-pantry" style="font-size:28px;line-height:1">＋</button></div>
+  <div class="navbar"><span></span><span style="display:flex;gap:14px;align-items:center"><button class="action" data-act="voice" aria-label="Ansagen" style="font-size:22px;line-height:1">🎙️</button><button class="action" data-act="add-pantry" aria-label="Hinzufügen" style="font-size:28px;line-height:1">＋</button></span></div>
   <h1 class="largetitle">Vorrat</h1>
   <input class="row" style="background:var(--fill);border-radius:10px;min-height:38px;border:0;outline:none" placeholder="🔍 Suchen" value="${esc(ui.pantryQuery)}" data-search>
-  ${!S.pantry.length ? `<div class="empty-state"><div class="e">🧺</div>Der Vorrat ist leer.<br>Füge Fotos hinzu oder trage Lebensmittel ein.<div class="btns"><button class="btn" data-tab="fotos">Fotos analysieren</button><button class="btn secondary" data-act="add-pantry">Lebensmittel hinzufügen</button></div></div>` : ''}
+  ${!S.pantry.length ? `<div class="empty-state"><div class="e">🧺</div>Der Vorrat ist leer.<br>Füge Fotos hinzu oder trage Lebensmittel ein.<div class="btns"><button class="btn" data-tab="fotos">Fotos analysieren</button><button class="btn secondary" data-act="voice">🎙️ Ansagen</button><button class="btn secondary" data-act="add-pantry">Lebensmittel hinzufügen</button></div></div>` : ''}
   ${Object.entries(groups).sort().map(([cat, list]) => `
     <div class="caption">${esc(cat)}</div>
     <div class="group">${list.sort((a, b) => a.name.localeCompare(b.name)).map((it) => {
@@ -383,10 +384,10 @@ PAGES.settings = () => {
     <div class="row"><div class="main">Automatische Analyse</div><button class="check ${ai.enabled ? 'on' : ''}" data-act="toggle-ai" aria-label="aktivieren" style="border-radius:16px;width:51px;height:31px;${ai.enabled ? '' : 'background:var(--fill);border-color:transparent'};position:relative"><span style="position:absolute;top:2px;${ai.enabled ? 'right:2px' : 'left:2px'};width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2);transition:all .3s var(--spring)"></span></button></div>
     <div class="row"><div class="main">Anbieter</div><select data-ai="provider">${Object.entries(PROVIDERS).filter(([k]) => k !== 'manual').map(([k, v]) => `<option value="${k}" ${ai.provider === k ? 'selected' : ''}>${v.name.split(' (')[0]}</option>`).join('')}</select></div>
     <div class="row"><div class="main">API-Schlüssel</div><input type="password" autocomplete="off" data-ai="key" value="${esc(ai.key)}" placeholder="einfügen"></div>
-    <div class="row"><div class="main">Modell</div><input data-ai="model" value="${esc(ai.model)}" placeholder="${P.defaultModel || ''}"></div>
+    <div class="row"><div class="main">Modell</div>${P.models ? `<select data-ai="model">${P.models.map(([id, label]) => `<option value="${id}" ${resolveModel(ai.provider, ai.model) === id ? 'selected' : ''}>${label}</option>`).join('')}${P.models.some(([id]) => id === resolveModel(ai.provider, ai.model)) ? '' : `<option selected value="${esc(resolveModel(ai.provider, ai.model))}">${esc(resolveModel(ai.provider, ai.model))}</option>`}</select>` : `<input data-ai="model" value="${esc(ai.model)}" placeholder="${P.defaultModel || ''}">`}</div>
     <button class="row" data-act="test-ai"><div class="main" style="color:var(--blue)">Verbindung testen</div></button>
   </div>
-  <p class="footnote">${ai.provider === 'claude' ? 'Claude kostet pro Foto ca. 1–2 Cent (Standardmodell). ' + P.cheapHint + '. ' : ai.provider === 'gemini' ? 'Gemini hat ein Gratis-Kontingent mit Limits; Google darf Gratis-Daten zur Verbesserung nutzen. ' : 'OpenAI kostet pro Foto wenige Cent. '}Schlüssel holen: <a href="${P.keyUrl}" target="_blank" rel="noopener">${P.keyUrl.replace('https://', '')}</a>. ${cloudEnabled ? 'Der Schlüssel gilt für die ganze Familie und ist nur für angemeldete Familienmitglieder lesbar.' : 'Der Schlüssel bleibt nur auf diesem Gerät und wird nicht exportiert.'} Ohne Schlüssel funktioniert alles per Kopieren in einen beliebigen KI-Chat.</p>
+  <p class="footnote">${ai.provider === 'claude' ? 'Opus 5.5 erkennt am genauesten und kostet pro Foto grob 1–2 Cent (Schätzung). ' + P.cheapHint + '. ' : ai.provider === 'gemini' ? 'Gemini hat ein Gratis-Kontingent mit Limits; Google darf Gratis-Daten zur Verbesserung nutzen. ' : 'OpenAI kostet pro Foto wenige Cent. '}Schlüssel holen: <a href="${P.keyUrl}" target="_blank" rel="noopener">${P.keyUrl.replace('https://', '')}</a>. ${cloudEnabled ? 'Der Schlüssel gilt für die ganze Familie und ist nur für angemeldete Familienmitglieder lesbar.' : 'Der Schlüssel bleibt nur auf diesem Gerät und wird nicht exportiert.'} Ohne Schlüssel funktioniert alles per Kopieren in einen beliebigen KI-Chat.</p>
 
   <div class="caption">Läden</div>
   <div class="group">
@@ -495,7 +496,11 @@ function bind(root) {
   root.querySelectorAll('[data-family]').forEach((i) => (i.onchange = () => { S.family[i.dataset.family] = i.value.trim(); persist(); }));
   root.querySelectorAll('[data-portions]').forEach((b) => (b.onclick = () => commit((s) => { s.family.servings = Math.max(1, Math.min(8, s.family.servings + Number(b.dataset.portions))); })));
   root.querySelectorAll('[data-shopdays]').forEach((b) => (b.onclick = () => commit((s) => { s.settings.shopDays = Math.max(1, Math.min(7, s.settings.shopDays + Number(b.dataset.shopdays))); })));
-  root.querySelectorAll('[data-ai]').forEach((i) => (i.onchange = () => commit((s) => { s.settings.ai[i.dataset.ai] = i.value.trim(); if (i.dataset.ai === 'provider') s.settings.ai.model = ''; })));
+  root.querySelectorAll('[data-ai]').forEach((i) => (i.onchange = () => {
+    const firstKey = i.dataset.ai === 'key' && !S.settings.ai.key && i.value.trim();
+    commit((s) => { s.settings.ai[i.dataset.ai] = i.value.trim(); if (i.dataset.ai === 'provider') s.settings.ai.model = ''; if (firstKey) s.settings.ai.enabled = true; });
+    if (firstKey) toast('Schlüssel gespeichert, automatische Analyse ist an');
+  }));
   root.querySelectorAll('[data-setting]').forEach((i) => (i.onchange = () => commit((s) => { s.settings[i.dataset.setting] = i.value; })));
   root.querySelectorAll('[data-store-toggle]').forEach((b) => (b.onclick = () => commit((s) => { const k = b.dataset.storeToggle; s.settings.stores = s.settings.stores.includes(k) ? s.settings.stores.filter((x) => x !== k) : [...s.settings.stores, k]; if (!s.settings.stores.length) s.settings.stores = [k]; })));
   root.querySelectorAll('[data-member]').forEach((b) => (b.onclick = () => commit((s) => { s.activeMember = b.dataset.member; })));
@@ -592,9 +597,10 @@ const ACT = {
       for (const p of sel) { p.analyzed = true; await photos.put(p); }
       resultSheet(items);
     } catch (e) {
-      toast(e.message);
+      errorSheet('Analyse hat nicht geklappt', e.message);
     } finally { render(); }
   },
+  voice: () => voiceSheet(),
   'paste-list': () => manualAnalyzeSheet(true),
   'add-pantry': () => addItemSheet('pantry'),
   'add-shop': () => addItemSheet('shop'),
@@ -632,7 +638,7 @@ const ACT = {
   },
   'test-ai': async (b) => {
     b.querySelector('.main').textContent = 'Teste…';
-    try { await testConnection(S.settings.ai); toast('Verbindung klappt ✓'); } catch (e) { toast(e.message); }
+    try { await testConnection(S.settings.ai); toast(`Verbindung klappt ✓ (${aiLabel(S.settings.ai)})`); } catch (e) { errorSheet('Verbindung klappt nicht', e.message); }
     b.querySelector('.main').textContent = 'Verbindung testen';
   },
   'ai-recipes': () => ACT['copy-ai-recipe'](),
@@ -671,6 +677,11 @@ async function addPhotos(files) {
     ui.selected.add(p.id);
   }
   render();
+  const ai = S.settings.ai;
+  if (ai.enabled && ai.key) {
+    const btn = document.querySelector('.screen:last-of-type [data-act="analyze"]') || document.querySelector('[data-act="analyze"]');
+    if (btn) return ACT.analyze(btn);
+  }
   toast(`${files.length} Foto${files.length > 1 ? 's' : ''} gespeichert`);
 }
 
@@ -685,6 +696,71 @@ async function setRecipePhoto(recipeId, file) {
 }
 
 // ---------------- Sheets ----------------
+/** Lesbarer Name des gewählten KI-Modells, z. B. "Opus 5.5". */
+function aiLabel(ai) {
+  const P = PROVIDERS[ai.provider] || {};
+  const id = resolveModel(ai.provider, ai.model);
+  const known = (P.models || []).find(([m]) => m === id);
+  return known ? known[1].split(' (')[0] : (P.models ? id : (P.name || '').split(' (')[0]);
+}
+
+function errorSheet(title, message) {
+  sheet(`<div class="hdr"><span style="width:70px"></span><h3>${esc(title)}</h3><button data-close style="color:var(--blue);font-weight:600">Fertig</button></div>
+    <div class="empty-state" style="padding:8px 0 4px"><div class="e">⚠️</div>${esc(message)}</div>
+    <div class="btns"><button class="btn secondary" data-settings>Einstellungen öffnen</button></div>
+    <p class="footnote center">Deine Fotos sind gespeichert. Du kannst es jederzeit noch einmal versuchen.</p>`, (sh) => {
+    sh.querySelector('[data-settings]').onclick = () => { closeSheet(); if (!ui.stack.some((p) => p.type === 'settings')) push('settings'); };
+  });
+}
+
+/** Vorrat ansagen: Spracherkennung des Geräts, Text bleibt zum Korrigieren sichtbar. */
+function voiceSheet() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null, listening = false, prefix = '';
+  sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>Vorrat ansagen</h3><span style="width:70px"></span></div>
+    <div class="voice">
+      <button class="mic" data-mic aria-label="Aufnahme starten">🎙️</button>
+      <div class="voice-status" data-status>${SR ? 'Tippe auf das Mikrofon und sprich.' : 'Tippe ins Textfeld und nutze das Mikrofon auf der Tastatur.'}</div>
+    </div>
+    <textarea data-said placeholder="z. B. 500 Gramm Nudeln, sechs Eier, zwei Packungen Reis und Milch"></textarea>
+    <div class="btns"><button class="btn" data-next>Weiter</button></div>
+    <p class="footnote">Was schon im Vorrat steht, wird nicht doppelt eingetragen. Du siehst vor dem Speichern eine Liste zum Prüfen. Die Spracherkennung macht dein Gerät, das kostet nichts.</p>`, (sh) => {
+    const ta = sh.querySelector('[data-said]'), mic = sh.querySelector('[data-mic]'), status = sh.querySelector('[data-status]');
+    const setState = (on, text) => { listening = on; mic.classList.toggle('on', on); if (text) status.textContent = text; };
+    const stop = () => { try { rec?.stop(); } catch { /* schon beendet */ } };
+    const start = () => {
+      if (!SR) { ta.focus(); return; }
+      prefix = ta.value.trim();
+      rec = new SR();
+      rec.lang = 'de-DE'; rec.continuous = true; rec.interimResults = true;
+      rec.onstart = () => setState(true, 'Ich höre zu … tippe zum Beenden noch einmal.');
+      rec.onresult = (e) => {
+        const said = Array.from(e.results).map((r) => r[0].transcript.trim()).filter(Boolean).join(', ');
+        ta.value = [prefix, said].filter(Boolean).join(', ');
+      };
+      rec.onerror = (e) => {
+        const why = e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'Mikrofon ist nicht erlaubt. Erlaube es im Browser oder nutze das Mikrofon auf der Tastatur.'
+          : e.error === 'no-speech' ? 'Nichts gehört. Tippe auf das Mikrofon und versuch es noch einmal.'
+          : e.error === 'network' ? 'Spracherkennung braucht Internet. Nutze sonst das Mikrofon auf der Tastatur.'
+          : 'Spracherkennung geht hier nicht. Nutze das Mikrofon auf der Tastatur.';
+        setState(false, why);
+      };
+      rec.onend = () => { if (listening) setState(false, ta.value.trim() ? 'Fertig. Prüfe den Text und tippe auf „Weiter“.' : 'Tippe auf das Mikrofon und sprich.'); };
+      try { rec.start(); } catch { setState(false, 'Spracherkennung geht hier nicht. Nutze das Mikrofon auf der Tastatur.'); }
+    };
+    mic.onclick = () => (listening ? stop() : start());
+    const abort = () => { try { rec?.abort(); } catch { /* egal */ } };
+    sh.querySelector('[data-close]').addEventListener('click', abort);
+    document.querySelector('.backdrop')?.addEventListener('click', abort);
+    sh.querySelector('[data-next]').onclick = () => {
+      abort();
+      const items = L.parseSpokenInventory(ta.value);
+      if (!items.length) return toast('Ich habe nichts verstanden. Sag oder tippe z. B. „Nudeln, sechs Eier“.');
+      resultSheet(items, { supplement: true });
+    };
+  });
+}
+
 function manualAnalyzeSheet(pasteOnly = false) {
   const prompt = inventoryPrompt();
   sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>${pasteOnly ? 'Liste einfügen' : 'Mit KI analysieren'}</h3><span style="width:70px"></span></div>
@@ -705,29 +781,33 @@ function manualAnalyzeSheet(pasteOnly = false) {
   });
 }
 
-function resultSheet(items) {
+function resultSheet(items, { supplement = false } = {}) {
   let mode = 'add';
-  const st = items.map((it) => ({ ...it, on: true }));
+  // Ergänzen: Was schon im Vorrat ist, bleibt zunächst abgewählt
+  const st = items.map((it) => { const have = L.pantryQty(S.pantry, it.name); return { ...it, have, on: !(supplement && have > 0) }; });
+  const fresh = st.filter((x) => x.on).length;
   const draw = (sh) => {
-    sh.querySelector('[data-list]').innerHTML = st.map((it, i) => `<div class="row"><button class="check ${it.on ? 'on' : ''}" data-tog="${i}"></button><div class="main"><div class="t">${L.productOf(it.name)?.emoji || '🥫'} ${esc(it.name)}</div>${it.known ? '' : '<div class="s">neu, ohne Preis</div>'}</div><input inputmode="decimal" data-q="${i}" value="${Math.round(it.qty * 10) / 10}" style="max-width:70px"><span class="val">${it.unit}</span></div>`).join('');
+    sh.querySelector('[data-list]').innerHTML = st.map((it, i) => `<div class="row"><button class="check ${it.on ? 'on' : ''}" data-tog="${i}"></button><div class="main"><div class="t">${L.productOf(it.name)?.emoji || '🥫'} ${esc(it.name)}</div>${supplement && it.have > 0 ? `<div class="s">schon im Vorrat: ${L.fmtQty(it.have, it.unit)}</div>` : it.known ? '' : '<div class="s">neu, ohne Preis</div>'}</div><input inputmode="decimal" data-q="${i}" value="${Math.round(it.qty * 10) / 10}" style="max-width:70px"><span class="val">${it.unit}</span></div>`).join('');
     sh.querySelectorAll('[data-tog]').forEach((b) => (b.onclick = () => { st[b.dataset.tog].on = !st[b.dataset.tog].on; draw(sh); }));
     sh.querySelectorAll('[data-q]').forEach((i) => (i.onchange = () => { st[i.dataset.q].qty = Number(i.value.replace(',', '.')) || 0; }));
   };
-  sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>${items.length} Lebensmittel erkannt</h3><span style="width:70px"></span></div>
-    <div class="seg"><span class="thumb" style="left:2px;width:calc(50% - 2px)"></span><button data-mode="add">Hinzufügen</button><button data-mode="replace">Vorrat ersetzen</button></div>
+  sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>${supplement ? `${fresh} neu${st.length - fresh ? `, ${st.length - fresh} schon da` : ''}` : `${items.length} Lebensmittel erkannt`}</h3><span style="width:70px"></span></div>
+    ${supplement ? '' : '<div class="seg"><span class="thumb" style="left:2px;width:calc(50% - 2px)"></span><button data-mode="add">Hinzufügen</button><button data-mode="replace">Vorrat ersetzen</button></div>'}
     <div class="group" data-list></div>
-    <p class="footnote">„Vorrat ersetzen“ = komplette Bestandsaufnahme. Mengen sind Schätzungen, bitte kurz prüfen.</p>
-    <div class="btns"><button class="btn" data-apply>Übernehmen</button></div>`, (sh) => {
+    <p class="footnote">${supplement ? 'Angehakt wird ergänzt. Was schon im Vorrat steht, bleibt unverändert. Hake es an, wenn die Menge dazukommen soll.' : '„Vorrat ersetzen“ = komplette Bestandsaufnahme. Mengen sind Schätzungen, bitte kurz prüfen.'}</p>
+    <div class="btns"><button class="btn" data-apply>Übernehmen</button>${supplement ? '' : '<button class="btn secondary" data-more>🎙️ Fehlt etwas? Ansagen</button>'}</div>`, (sh) => {
     draw(sh);
     sh.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => { mode = b.dataset.mode; sh.querySelector('.thumb').style.left = mode === 'add' ? '2px' : '50%'; }));
-    sh.querySelector('[data-apply]').onclick = () => {
+    const apply = (then) => {
       const chosen = st.filter((x) => x.on && x.qty > 0);
       closeSheet();
       ui.selected.clear();
       commit((s) => { s.pantry = L.addToPantry(s.pantry, chosen, mode); });
-      toast(`${chosen.length} Lebensmittel im Vorrat`);
-      setTimeout(() => go('start'), 500);
+      toast(chosen.length ? `${chosen.length} Lebensmittel im Vorrat` : 'Nichts Neues, der Vorrat bleibt wie er ist');
+      then();
     };
+    sh.querySelector('[data-apply]').onclick = () => apply(() => setTimeout(() => go(supplement ? 'vorrat' : 'start'), 500));
+    sh.querySelector('[data-more]')?.addEventListener('click', () => apply(() => voiceSheet()));
   });
 }
 
@@ -981,7 +1061,7 @@ function adoptCloud() {
   ui.auth = null; ui.pendingName = null;
   render();
   if (empty || !hasCoach || p.name !== me.name) schedulePush(); // erster Upload der vorhandenen Daten
-  C.subscribe(onRemote).catch(() => {});
+  C.subscribe(() => pullNow()).catch(() => {}); // Hinweis vom Live-Kanal: frischen Stand holen
 }
 
 function authScreen() {
@@ -1102,6 +1182,8 @@ async function startCloud() {
     await startCloud();
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') (cloud.user ? pullNow() : !ui.auth && startCloud()); });
     window.addEventListener('online', () => (cloud.user ? pullNow() : !ui.auth && startCloud()));
+    // Falls der Live-Kanal einmal hängt: alle 30 Sekunden kurz nachsehen, solange die App offen ist
+    setInterval(() => { if (document.visibilityState === 'visible' && cloud.user && !ui.auth) pullNow(); }, 30000);
   } else render();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
 })();

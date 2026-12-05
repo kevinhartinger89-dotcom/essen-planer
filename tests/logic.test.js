@@ -60,3 +60,15 @@ test('Plan: fehlende Zutaten', () => {
   const miss = L.missingForPlan(plan, L.addToPantry([], [{ name: 'Hähnchenbrust', qty: 100 }]));
   assert.equal(miss.find((x) => x.name === 'Hähnchenbrust').qty, 200);
 });
+
+test('Spracheingabe: frei gesprochene Liste wird erkannt', () => {
+  const by = (t) => Object.fromEntries(L.parseSpokenInventory(t).map((i) => [i.name, i.qty]));
+  assert.deepEqual(by('Ich habe 500 Gramm Nudeln, sechs Eier, zwei Packungen Reis und Milch'), { Nudeln: 500, Eier: 6, Reis: 2000, Milch: 1000 });
+  // Diktat ohne Kommas
+  assert.deepEqual(by('wir haben noch 500 Gramm Nudeln sechs Eier Milch Butter und ein halbes Kilo Hackfleisch'), { Nudeln: 500, Eier: 6, Milch: 1000, Butter: 250, Rinderhackfleisch: 500 });
+  // Menge hinter dem Namen, alles klein getippt
+  assert.deepEqual(by('nudeln 500 gramm, eier 6, passierte tomaten 2 dosen'), { Nudeln: 500, Eier: 6, 'Passierte Tomaten': 1000 });
+  assert.deepEqual(by('nudeln reis butter passierte tomaten'), { Nudeln: 500, Reis: 1000, Butter: 250, 'Passierte Tomaten': 500 });
+  assert.deepEqual(by('ein Pfund Butter und 1,5 kg Kartoffeln'), { Butter: 500, Kartoffeln: 1500 });
+  assert.deepEqual(L.parseSpokenInventory('ähm also'), []);
+});

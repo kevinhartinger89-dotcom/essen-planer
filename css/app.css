@@ -229,3 +229,14 @@ textarea { width: 100%; min-height: 130px; border-radius: 12px; border: 0; backg
 
 @media (min-width: 720px) { .screen { padding-left: calc(50% - 344px); padding-right: calc(50% - 344px); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* Spracheingabe */
+.voice { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 10px 0 16px; }
+.mic { width: 92px; height: 92px; border-radius: 50%; font-size: 40px; background: var(--fill); display: grid; place-items: center; transition: transform .25s var(--spring), background .2s; position: relative; }
+.mic:active { transform: scale(.94); }
+.mic.on { background: #ff3b30; transform: scale(1.06); }
+.mic.on::before, .mic.on::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 2px solid #ff3b30; animation: micPulse 1.6s ease-out infinite; }
+.mic.on::after { animation-delay: .8s; }
+@keyframes micPulse { from { transform: scale(1); opacity: .7; } to { transform: scale(1.7); opacity: 0; } }
+.voice-status { color: var(--label2); font-size: 15px; text-align: center; min-height: 40px; max-width: 320px; }
+@media (prefers-reduced-motion: reduce) { .mic.on::before, .mic.on::after { animation: none; } }

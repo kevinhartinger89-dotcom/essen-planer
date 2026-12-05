@@ -169,7 +169,8 @@ export async function subscribe(onChange) {
   channel = c.channel('haushalt-' + cloud.household.id)
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'households', filter: `id=eq.${cloud.household.id}` }, (payload) => {
       const row = payload.new;
-      if (row && row.rev > cloud.rev && row.updated_by !== cloud.user?.id) onChange(row);
+      // Auch eigene Änderungen von einem anderen Gerät übernehmen (gleiches Konto auf iPhone und Mac)
+      if (row && row.rev > cloud.rev) onChange(row);
     })
     .subscribe();
 }

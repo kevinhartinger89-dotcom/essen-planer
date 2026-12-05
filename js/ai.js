@@ -8,10 +8,50 @@ import { CATALOG } from './data.js';
 
 export const PROVIDERS = {
   manual: { name: 'Jede KI per Kopieren (kostenlos)', needsKey: false },
-  claude: { name: 'Claude (Anthropic, eigener API-Schlüssel)', needsKey: true, defaultModel: 'claude-opus-5-5', keyUrl: 'https://console.anthropic.com/settings/keys', cheapHint: 'Günstiger: claude-haiku-5-5' },
+  claude: {
+    name: 'Claude (Anthropic, eigener API-Schlüssel)', needsKey: true, defaultModel: 'claude-opus-5-5', keyUrl: 'https://console.anthropic.com/settings/keys', cheapHint: 'Günstiger: Haiku 5.5',
+    models: [['claude-opus-5-5', 'Opus 5.5'], ['claude-sonnet-5-5', 'Sonnet 5.5'], ['claude-haiku-5-5', 'Haiku 5.5']],
+  },
   gemini: { name: 'Google Gemini (eigener Schlüssel, Gratis-Kontingent)', needsKey: true, defaultModel: 'gemini-2.5-flash', keyUrl: 'https://aistudio.google.com/apikey' },
   openai: { name: 'OpenAI / ChatGPT (eigener Schlüssel, kostenpflichtig)', needsKey: true, defaultModel: 'gpt-4o-mini', keyUrl: 'https://platform.openai.com/api-keys' },
 };
+
+/**
+ * Modellnamen aufräumen. Aus "Opus 5.5" oder "claude opus 5.5" wird "claude-opus-5-5".
+ * Unbrauchbare Eingaben fallen auf das Standardmodell zurück, damit die Analyse nicht an einem Tippfehler scheitert.
+ */
+export function resolveModel(provider, model) {
+  const P = PROVIDERS[provider] || {};
+  let m = String(model || '').trim();
+  if (!m) return P.defaultModel || '';
+  if (provider !== 'claude') return m;
+  m = m.toLowerCase().replace(/[\s._]+/g, '-').replace(/[^a-z0-9-]/g, '').replace(/-+/g, '-').replace(/^-|-$/g, '');
+  if (!m.startsWith('claude-')) m = 'claude-' + m;
+  return /^claude-[a-z]+-\d+(-\d+)*$/.test(m) ? m : P.defaultModel;
+}
+
+/** Fehlermeldungen der Anbieter in verständliches Deutsch übersetzen. */
+export function explainError(status, message) {
+  const msg = String(message || '');
+  if (/credit balance|billing|insufficient_quota|exceeded your current quota/i.test(msg)) return 'Auf dem API-Konto ist kein Guthaben. Bitte beim Anbieter unter „Billing“ Guthaben aufladen, dann erneut versuchen.';
+  if (status === 401 || /invalid x-api-key|authentication|incorrect api key|api key not valid/i.test(msg)) return 'Der API-Schlüssel wird nicht akzeptiert. Bitte in den Einstellungen neu einfügen (ohne Leerzeichen).';
+  if (status === 404 || /model/i.test(msg) && /not found|not_found|does not exist|unknown/i.test(msg)) return 'Dieses Modell gibt es nicht oder dein Konto darf es nicht nutzen. Bitte in den Einstellungen ein anderes Modell wählen.';
+  if (status === 429) return 'Zu viele Anfragen oder Limit erreicht. Bitte in einer Minute noch einmal versuchen.';
+  if (status === 413 || /too large|exceeds/i.test(msg)) return 'Die Fotos sind zusammen zu groß. Bitte weniger Fotos auf einmal auswählen.';
+  if (status >= 500) return 'Der Anbieter ist gerade überlastet. Bitte gleich noch einmal versuchen.';
+  return msg || `Fehler ${status}`;
+}
+
+async function post(url, headers, body) {
+  let res;
+  try {
+    res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
+  } catch {
+    throw new Error('Keine Verbindung zum KI-Anbieter. Internet prüfen und noch einmal versuchen.');
+  }
+  const j = await res.json().catch(() => ({}));
+  return { res, j };
+}
 
 export function inventoryPrompt() {
   const names = CATALOG.map((p) => `${p.name} (${p.unit})`).join(', ');
@@ -55,7 +95,7 @@ export async function analyzePhotos(blobs, { provider, key, model }) {
   const images = await Promise.all(blobs.map((b) => imageToBase64(b)));
   const prompt = inventoryPrompt();
   if (provider === 'claude') {
-    const m = model || PROVIDERS.claude.defaultModel;
+    const m = resolveModel('claude', model);
     const body = {
       model: m,
       max_tokens: 4000,
@@ -69,17 +109,21 @@ export async function analyzePhotos(blobs, { provider, key, model }) {
       'content-type': 'application/json',
       'x-api-key': key,
       'anthropic-version': '2023-06-01',
-      // Erlaubt den direkten Aufruf aus dem Browser. Der Schlüssel liegt nur auf diesem Gerät.
+      // Erlaubt den direkten Aufruf aus dem Browser. Der Schlüssel liegt nur bei der Familie.
       'anthropic-dangerous-direct-browser-access': 'true',
     };
+    const url = 'https://api.anthropic.com/v1/messages';
+    let r;
     if (/^claude-(opus|sonnet|fable)/.test(m)) {
       // Bei einer Sicherheits-Ablehnung automatisch auf ein passendes Modell ausweichen
-      headers['anthropic-beta'] = 'server-side-fallback-2026-07-01';
-      body.fallbacks = 'default';
+      r = await post(url, { ...headers, 'anthropic-beta': 'server-side-fallback-2026-07-01' }, { ...body, fallbacks: 'default' });
+      // Falls das Konto diese Zusatzfunktion nicht kennt: ohne sie noch einmal senden
+      if (r.res.status === 400 && /fallback|anthropic-beta|beta/i.test(r.j.error?.message || '')) r = await post(url, headers, body);
+    } else {
+      r = await post(url, headers, body);
     }
-    const res = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers, body: JSON.stringify(body) });
-    const j = await res.json();
-    if (!res.ok) throw new Error(j.error?.message || `Claude-Fehler ${res.status}`);
+    const { res, j } = r;
+    if (!res.ok) throw new Error(explainError(res.status, j.error?.message));
     if (j.stop_reason === 'refusal') throw new Error('Claude hat die Analyse dieses Fotos abgelehnt. Bitte ein anderes Foto versuchen.');
     return (j.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
   }
@@ -94,7 +138,7 @@ export async function analyzePhotos(blobs, { provider, key, model }) {
       }),
     });
     const j = await res.json();
-    if (!res.ok) throw new Error(j.error?.message || `Gemini-Fehler ${res.status}`);
+    if (!res.ok) throw new Error(explainError(res.status, j.error?.message));
     return j.candidates?.[0]?.content?.parts?.map((p) => p.text).join('') || '';
   }
   if (provider === 'openai') {
@@ -109,7 +153,7 @@ export async function analyzePhotos(blobs, { provider, key, model }) {
       }),
     });
     const j = await res.json();
-    if (!res.ok) throw new Error(j.error?.message || `OpenAI-Fehler ${res.status}`);
+    if (!res.ok) throw new Error(explainError(res.status, j.error?.message));
     return j.choices?.[0]?.message?.content || '';
   }
   throw new Error('Für diesen Weg bitte „Prompt kopieren“ nutzen.');
@@ -122,10 +166,10 @@ export async function testConnection({ provider, key, model }) {
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-      body: JSON.stringify({ model: model || PROVIDERS.claude.defaultModel, max_tokens: 1000, output_config: { effort: 'low' }, messages: [{ role: 'user', content: 'Antworte nur mit: OK' }] }),
+      body: JSON.stringify({ model: resolveModel('claude', model), max_tokens: 1000, output_config: { effort: 'low' }, messages: [{ role: 'user', content: 'Antworte nur mit: OK' }] }),
     });
     const j = await res.json();
-    if (!res.ok) throw new Error(j.error?.message || `Fehler ${res.status}`);
+    if (!res.ok) throw new Error(explainError(res.status, j.error?.message));
     return true;
   }
   if (provider === 'gemini') {
@@ -135,13 +179,13 @@ export async function testConnection({ provider, key, model }) {
       body: JSON.stringify({ contents: [{ parts: [{ text: 'Antworte nur mit: OK' }] }] }),
     });
     const j = await res.json();
-    if (!res.ok) throw new Error(j.error?.message || `Fehler ${res.status}`);
+    if (!res.ok) throw new Error(explainError(res.status, j.error?.message));
     return true;
   }
   if (provider === 'openai') {
     const res = await fetch('https://api.openai.com/v1/models', { headers: { Authorization: `Bearer ${key}` } });
     const j = await res.json();
-    if (!res.ok) throw new Error(j.error?.message || `Fehler ${res.status}`);
+    if (!res.ok) throw new Error(explainError(res.status, j.error?.message));
     return true;
   }
   return true;

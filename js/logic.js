@@ -94,6 +94,108 @@ function normalizeItem(rawName, rawQty, rawUnit) {
 }
 const capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
+// ---------- Spracheingabe ----------
+const NUM_WORDS = {
+  ein: 1, eine: 1, einen: 1, einem: 1, einer: 1, eins: 1, zwei: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10,
+  elf: 11, zwölf: 12, fünfzehn: 15, zwanzig: 20, dreißig: 30, fünfzig: 50, hundert: 100, anderthalb: 1.5, eineinhalb: 1.5, zweieinhalb: 2.5, dutzend: 12,
+};
+const HALF = /^(halb|halbe|halber|halbes|halben)$/;
+const UNIT_WORDS = {
+  g: 'g', gr: 'g', gramm: 'g', kg: 'kg', kilo: 'kg', kilogramm: 'kg', pfund: 'pfund', ml: 'ml', milliliter: 'ml', l: 'l', liter: 'l',
+  stk: 'stk', stück: 'stk', stücke: 'stk',
+  packung: 'packung', packungen: 'packung', päckchen: 'packung', pack: 'packung', paket: 'packung', pakete: 'packung', dose: 'packung', dosen: 'packung',
+  flasche: 'packung', flaschen: 'packung', becher: 'packung', glas: 'packung', gläser: 'packung', tüte: 'packung', tüten: 'packung', beutel: 'packung',
+  netz: 'packung', schale: 'packung', schalen: 'packung', bund: 'packung', kopf: 'packung', tafel: 'packung', tafeln: 'packung', karton: 'packung',
+};
+const FILLER = new Set(('ich wir habe haben hab hätte hätten da ist sind noch auch es gibt im in der die das den dem des kühlschrank vorratsschrank gefrierfach gefrierschrank ' +
+  'tiefkühler tiefkühlfach keller schrank vorrat regal außerdem dann ungefähr circa ca etwa so ähm äh also vom von an zu hause zuhause daheim liegen liegt steht stehen drin ' +
+  'übrig bisschen etwas wenig ne nen mal bitte genau okay ok ja und sowie plus dazu weiter weitere weiteres angebrochen angebrochene angebrochenen offen offene offenen fast').split(' '));
+
+function exactProduct(name) {
+  const n = norm(name);
+  return n ? CATALOG.find((p) => norm(p.name) === n || (p.alias || []).some((a) => norm(a) === n)) || null : null;
+}
+
+/**
+ * Frei gesprochenen Text in Vorrats-Einträge umwandeln, z. B.
+ *   "Ich habe 500 Gramm Nudeln, sechs Eier, zwei Packungen Reis und Milch"
+ * Funktioniert auch ohne Kommas (Diktat liefert oft keine) und mit Mengen hinter dem Namen ("Nudeln 500 Gramm").
+ */
+export function parseSpokenInventory(text) {
+  const raw = String(text || '').replace(/(\d)[.,](\d)/g, '$1§$2').replace(/(\d)\s*(?=[a-zäöüA-ZÄÖÜ])/g, '$1 ');
+  if (!raw.trim()) return [];
+  const hasCaps = /[a-zäöüß]/.test(raw) && /(^|\s)[A-ZÄÖÜ]/.test(raw.slice(1));
+  const toks = raw.replace(/[,;.!?\n:]+/g, ' | ').replace(/\s+(und|sowie|plus|außerdem|dann)\s+/gi, ' | ').split(/\s+/).filter(Boolean);
+  const numOf = (t) => {
+    const l = t.toLowerCase();
+    if (/^\d+(§\d+)?$/.test(l)) return Number(l.replace('§', '.'));
+    return Object.prototype.hasOwnProperty.call(NUM_WORDS, l) ? NUM_WORDS[l] : null;
+  };
+  const unitOfTok = (t) => UNIT_WORDS[t.toLowerCase().replace(/\.$/, '')] || null;
+  const items = [];
+  let cur = { qty: null, unit: null, words: [] };
+  const emit = (words, qty, unit) => {
+    if (unit === 'pfund') { qty = (qty ?? 1) * 500; unit = 'g'; }
+    const it = normalizeItem(words.join(' '), qty, unit);
+    if (it) items.push(it);
+  };
+  const flush = () => {
+    const w = cur.words;
+    if (w.length && exactProduct(w.join(' '))) emit(w, cur.qty, cur.unit);
+    else if (w.length) {
+      // Mehrere Lebensmittel ohne Trennwort ("butter passierte tomaten"): an bekannten Namen auftrennen
+      const parts = [];
+      let pending = [];
+      for (let a = 0; a < w.length;) {
+        let hit = 0;
+        for (let b = w.length; b > a; b--) if (exactProduct(w.slice(a, b).join(' '))) { hit = b; break; }
+        if (hit) {
+          // Beschreibende Wörter davor ("griechischer Joghurt") gehören zum Lebensmittel, eigene Hauptwörter nicht
+          if (pending.length && !(hasCaps && pending.every((x) => /^[a-zäöüß]/.test(x)))) parts.push(pending);
+          pending = [];
+          parts.push(w.slice(a, hit));
+          a = hit;
+        } else { pending.push(w[a]); a++; }
+      }
+      if (pending.length) { if (parts.length && hasCaps && pending.every((x) => /^[a-zäöüß]/.test(x))) parts[parts.length - 1].push(...pending); else parts.push(pending); }
+      parts.forEach((words, k) => emit(words, k === 0 ? cur.qty : null, k === 0 ? cur.unit : null));
+    }
+    cur = { qty: null, unit: null, words: [] };
+  };
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i], l = t.toLowerCase();
+    if (t === '|') { flush(); continue; }
+    if (HALF.test(l) && !cur.words.length) { cur.qty = cur.qty == null || cur.qty === 1 ? 0.5 : cur.qty + 0.5; continue; }
+    const n = numOf(t);
+    if (n != null) {
+      if (cur.words.length) {
+        // "Nudeln 500 Gramm": Menge hinter dem Namen, wenn danach der Eintrag endet
+        const u = toks[i + 1] ? unitOfTok(toks[i + 1]) : null;
+        const after = toks[i + (u ? 2 : 1)];
+        if (cur.qty == null && (after === undefined || after === '|')) { cur.qty = n; cur.unit = u; if (u) i++; flush(); continue; }
+        flush();
+      }
+      cur.qty = n;
+      continue;
+    }
+    const u = unitOfTok(t);
+    if (u && !cur.words.length && cur.unit == null) { if (cur.qty == null) cur.qty = 1; cur.unit = u; continue; }
+    if (FILLER.has(l)) continue;
+    if (cur.words.length) {
+      const joined = cur.words.join(' ');
+      const together = exactProduct(`${joined} ${t}`);
+      const isNoun = hasCaps ? /^[A-ZÄÖÜ]/.test(t) && cur.words.some((w) => /^[A-ZÄÖÜ]/.test(w)) : !!(exactProduct(t) || exactProduct(joined));
+      if (!together && isNoun) flush();
+    }
+    cur.words.push(t);
+  }
+  flush();
+  // gleiche Artikel zusammenfassen
+  const out = [];
+  for (const it of items) { const ex = out.find((o) => o.name === it.name); if (ex) ex.qty += it.qty; else out.push(it); }
+  return out;
+}
+
 // ---------- Vorrat ----------
 export function pantryQty(pantry, name) {
   return pantry.filter((i) => i.name === name).reduce((s, i) => s + i.qty, 0);
