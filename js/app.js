@@ -2,7 +2,7 @@ import { CATALOG, RECIPES, STORES, COACH_TIPS, KID_TIPS, SEASON_LIST } from './d
 import * as CH from './charts.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v28';
+export const APP_VERSION = 'v29';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -189,7 +189,9 @@ const nrm = (t) => String(t || '').toLowerCase().normalize('NFC').replace(/ß/g,
 function searchAll(q) {
   const words = nrm(q).split(/\s+/).filter(Boolean);
   if (!words.length) return null;
-  const hit = (text) => words.every((w) => text.includes(w));
+  // Tippfehler-tolerant: "humus" findet Hummus, "maultasche" Maultaschen (ab 4 Buchstaben ein Fehler erlaubt)
+  const close = (a, b) => { if (Math.abs(a.length - b.length) > 1) return false; let i = 0, j = 0, d = 0; while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; continue; } if (++d > 1) return false; if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } } return d + (a.length - i) + (b.length - j) <= 1; };
+  const hit = (text) => { const toks = text.split(/[^a-zäöü0-9]+/); return words.every((w) => text.includes(w) || (w.length >= 4 && toks.some((t) => close(t.slice(0, w.length + 1), w) || close(t, w)))); };
   const recipes = RECIPES.filter((r) => {
     const t = L.recipeTags(r);
     const text = nrm([r.name, r.meal, r.ing.map(([n]) => n).join(' '), t.vegan ? 'vegan' : '', t.veggie ? 'vegetarisch veggie' : 'fleisch', t.salad ? 'salat' : '', t.onepot ? 'one-pot eintopf' : '', t.quick ? 'schnell' : '',
