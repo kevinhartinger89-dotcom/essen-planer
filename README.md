@@ -4,7 +4,8 @@ Web-App für die Familie: Vorrat per Foto, gesunde Rezepte aus dem Vorrat, Woche
 Einkaufsliste mit günstigstem Laden (Edeka, Penny, Netto) und Abnehm-Coach.
 Läuft im Browser und lässt sich auf dem iPhone über „Teilen > Zum Home-Bildschirm“ wie eine App installieren.
 
-**Kosten: 0 €.** Kein Server, kein Konto, keine Abhängigkeit von einem bestimmten KI-Anbieter.
+**Kosten: 0 €.** Keine Abhängigkeit von einem bestimmten KI-Anbieter. Das Familien-Konto läuft über den
+kostenlosen Tarif von Supabase und lässt sich abschalten (dann speichert die App nur auf dem Gerät).
 
 ## Was die App kann
 
@@ -24,11 +25,25 @@ Läuft im Browser und lässt sich auf dem iPhone über „Teilen > Zum Home-Bild
   öffentliche Preis-Schnittstelle. Preise lassen sich unter Einstellungen > Preise anpassen.
 - **Foto-Analyse braucht eine KI.** Kostenlos per Kopieren in einen beliebigen KI-Chat (ChatGPT, Gemini, Claude …).
   Automatisch mit eigenem API-Schlüssel (Einstellungen > KI): Claude, Gemini oder OpenAI. Das kostet je nach Anbieter.
-- **Daten liegen nur auf dem Gerät** (localStorage + IndexedDB). Teilen mit der Partnerin über
-  Einstellungen > Daten exportieren/importieren. Ein gemeinsamer Login mit Sync ist noch nicht gebaut.
+- **Familien-Konto:** Vorrat, Einkauf, Wochenplan und der KI-Schlüssel werden über Supabase geteilt.
+  Coach-Daten sieht nur die jeweilige Person. Fotos bleiben auf dem Gerät. Passkeys sind bei Supabase
+  noch als experimentell markiert; E-Mail + Passwort bleibt als Reserve.
 - **Rezeptbilder** sind je Rezept fest ausgesucht (TheMealDB und Wikimedia Commons, kostenlos) und dienen als
   Inspiration. Bildnachweise stehen in der App unter Einstellungen.
 - kcal-Angaben sind Schätzungen. Die App ersetzt keine ärztliche Beratung.
+
+## Familien-Konto einrichten (Supabase)
+
+1. Kostenloses Projekt auf supabase.com anlegen, `Project URL` und `Publishable key` in `js/config.js` eintragen.
+2. `supabase/setup.sql` im SQL Editor ausführen (Tabellen, Rechte, Funktionen).
+3. Authentication > Sign In / Providers > Email: „Confirm email“ ausschalten.
+4. Authentication > Passkeys einschalten. Relying Party ID = Domain der App (z. B. `name.github.io`),
+   Origin = `https://name.github.io`.
+5. Erste Person: Konto anlegen, Passkey einrichten, „Neue Familie anlegen“. Weitere Personen treten mit dem
+   Einladungscode bei (Kreis oben rechts > Konto & Familie).
+6. Wenn alle ein Konto haben: Authentication > „Allow new users to sign up“ ausschalten.
+
+Ohne Werte in `js/config.js` läuft die App ohne Login und speichert nur lokal.
 
 ## Lokal starten
 
@@ -48,6 +63,10 @@ js/data.js            Produkte, Schätzpreise, Rezepte, Coach-Tipps  <- hier Inh
 js/logic.js           Reine Logik ohne DOM (getestet in tests/)
 js/store.js           Speichern, Export/Import, Fotos, Rezeptbilder
 js/ai.js              KI-Anbieter (austauschbar) und Prompts
+js/cloud.js           Familien-Konto: Login, Passkey, Abgleich (Supabase)
+js/config.js          Supabase-Adresse und öffentlicher Schlüssel
+supabase/setup.sql    Datenbank-Einrichtung
+vendor/               Supabase-Bibliothek (feste Version, MIT-Lizenz)
 js/app.js             Oberfläche: Tabs, Seiten, Sheets, Aktionen
 sw.js                 Offline-Cache (bei Änderungen VERSION hochzählen)
 ```

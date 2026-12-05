@@ -2,6 +2,8 @@ import { CATALOG, RECIPES, STORES, COACH_TIPS, KID_TIPS } from './data.js';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { PROVIDERS, inventoryPrompt, recipePrompt, analyzePhotos, testConnection } from './ai.js';
+import * as C from './cloud.js';
+const { cloud, cloudEnabled } = C;
 
 // ---------------- Zustand ----------------
 let S = load();
@@ -9,7 +11,8 @@ const ui = { tab: 'start', stack: [], pushed: false, selected: new Set(), shopVi
 let photoList = [];
 const photoURL = new Map();
 
-const commit = (fn) => { fn(S); save(S); render(); };
+const persist = () => { save(S); schedulePush(); };
+const commit = (fn) => { fn(S); persist(); render(); };
 const member = () => S.family.members.find((m) => m.id === S.activeMember) || S.family.members[0];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const eur = (x) => (x ?? 0).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
@@ -34,6 +37,7 @@ const TABS = [['start', 'Start'], ['plan', 'Wochenplan'], ['fotos', 'Fotos'], ['
 function render() {
   const app = document.getElementById('app');
   app.querySelectorAll('.screen[data-key]').forEach((el) => { ui.scroll[el.dataset.key] = el.scrollTop; });
+  if (cloudEnabled && ui.auth) { app.innerHTML = authScreen(); bindAuth(app); return; }
   if (!S.onboarded) { app.innerHTML = onboarding(); bind(app); return; }
   const base = `<section class="screen ${ui.tabChanged ? 'enter' : ''}" data-key="tab-${ui.tab}">${VIEWS[ui.tab]()}</section>`;
   const pushed = ui.stack.map((p, i) => `<section class="screen push ${i === ui.stack.length - 1 && ui.pushed ? '' : 'noanim'}" style="${i === ui.stack.length - 1 && ui.pushed ? '' : 'animation:none'}" data-key="push-${p.type}-${p.id || ''}">${PAGES[p.type](p)}</section>`).join('');
@@ -325,7 +329,7 @@ PAGES.coach = () => {
   const field = (k, label, unit, ph) => `<div class="row"><div class="main">${label}</div><input inputmode="decimal" data-mfield="${k}" value="${m[k] ?? ''}" placeholder="${ph}"><span class="val">${unit}</span></div>`;
   return `<div class="navbar"><button class="back" data-back>Zurück</button><span></span></div>
   <h1 class="largetitle">Coach</h1>
-  <div class="seg"><span class="thumb" style="left:calc(${idx * segW}% + 2px);width:calc(${segW}% - 4px)"></span>${S.family.members.map((x) => `<button data-member="${x.id}">${esc(x.name)}</button>`).join('')}</div>
+  ${S.family.members.length > 1 ? `<div class="seg"><span class="thumb" style="left:calc(${idx * segW}% + 2px);width:calc(${segW}% - 4px)"></span>${S.family.members.map((x) => `<button data-member="${x.id}">${esc(x.name)}</button>`).join('')}</div>` : `<p class="subtitle">${esc(m.name)} · nur für dich sichtbar</p>`}
   <div class="hero">${ring(st.p, 96, m.goal ? `${Math.round(st.p * 100)}%` : '🎯')}
     <div>${st.t ? `<div class="sm">Tagesziel</div><div class="big">${st.t.target} kcal</div><div class="sm">Bedarf ca. ${st.t.tdee} kcal − 500 kcal${weeks ? ` · Ziel in ca. ${weeks} Wochen` : ''}</div>` : '<div class="big">Los geht’s</div><div class="sm">Trag unten deine Daten ein.</div>'}</div></div>
   ${m.log.length > 1 ? chart(m) : ''}
@@ -382,7 +386,7 @@ PAGES.settings = () => {
     <div class="row"><div class="main">Modell</div><input data-ai="model" value="${esc(ai.model)}" placeholder="${P.defaultModel || ''}"></div>
     <button class="row" data-act="test-ai"><div class="main" style="color:var(--blue)">Verbindung testen</div></button>
   </div>
-  <p class="footnote">${ai.provider === 'claude' ? 'Claude kostet pro Foto ca. 1–2 Cent (Standardmodell). ' + P.cheapHint + '. ' : ai.provider === 'gemini' ? 'Gemini hat ein Gratis-Kontingent mit Limits; Google darf Gratis-Daten zur Verbesserung nutzen. ' : 'OpenAI kostet pro Foto wenige Cent. '}Schlüssel holen: <a href="${P.keyUrl}" target="_blank" rel="noopener">${P.keyUrl.replace('https://', '')}</a>. Der Schlüssel bleibt nur auf diesem Gerät und wird nicht exportiert. Ohne Schlüssel funktioniert alles per Kopieren in einen beliebigen KI-Chat.</p>
+  <p class="footnote">${ai.provider === 'claude' ? 'Claude kostet pro Foto ca. 1–2 Cent (Standardmodell). ' + P.cheapHint + '. ' : ai.provider === 'gemini' ? 'Gemini hat ein Gratis-Kontingent mit Limits; Google darf Gratis-Daten zur Verbesserung nutzen. ' : 'OpenAI kostet pro Foto wenige Cent. '}Schlüssel holen: <a href="${P.keyUrl}" target="_blank" rel="noopener">${P.keyUrl.replace('https://', '')}</a>. ${cloudEnabled ? 'Der Schlüssel gilt für die ganze Familie und ist nur für angemeldete Familienmitglieder lesbar.' : 'Der Schlüssel bleibt nur auf diesem Gerät und wird nicht exportiert.'} Ohne Schlüssel funktioniert alles per Kopieren in einen beliebigen KI-Chat.</p>
 
   <div class="caption">Läden</div>
   <div class="group">
@@ -398,11 +402,12 @@ PAGES.settings = () => {
     <label class="row chev"><div class="ic" style="background:#34c759;color:#fff">⬇︎</div><div class="main"><div class="t">Daten importieren</div></div><input type="file" accept="application/json,.json" hidden data-import></label>
     <button class="row chev" data-act="copy-ai-recipe"><div class="ic" style="background:#af52de;color:#fff">✨</div><div class="main"><div class="t">Rezept-Auftrag für beliebige KI kopieren</div></div></button>
   </div>
-  <p class="footnote">Gemeinsamer Login mit Sync kommt als nächster Schritt (kostenloser Datenbank-Tarif). Bis dahin: exportieren und auf dem anderen Handy importieren.</p>
+  <p class="footnote">${cloudEnabled ? 'Vorrat, Einkauf, Wochenplan und der KI-Schlüssel sind für die ganze Familie gleich. Coach-Daten sieht nur die jeweilige Person. Fotos bleiben auf dem Gerät.' : 'Ohne Familien-Konto: exportieren und auf dem anderen Handy importieren.'}</p>
+  ${cloudEnabled && cloud.user ? '<div class="btns"><button class="btn secondary" data-act="switch-member">Konto & Familie</button></div>' : ''}
   <div class="caption">Bildnachweise</div>
   <div class="group plain">${RECIPES.filter((r) => r.credit).map((r) => `<a class="row" href="${r.credit.url}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><div class="main"><div class="t" style="font-size:15px">${esc(r.name)}</div><div class="s">${esc(r.credit.by)}${r.credit.license ? ` · ${esc(r.credit.license)} · Wikimedia Commons` : ''}</div></div></a>`).join('')}</div>
   <div class="btns"><button class="btn danger" data-act="reset">Alle Daten löschen</button></div>
-  <p class="footnote center mt">Essensplaner · Daten nur auf diesem Gerät</p>`;
+  <p class="footnote center mt">Essensplaner · ${cloudEnabled ? (ui.syncError ? `Abgleich wartet: ${esc(ui.syncError)}` : 'mit Familien-Konto verbunden') : 'Daten nur auf diesem Gerät'}</p>`;
 };
 
 // ---------------- Onboarding ----------------
@@ -486,8 +491,8 @@ function bind(root) {
   root.querySelectorAll('[data-filter-set]').forEach((b) => (b.onclick = () => { ui.recipeFilter = b.dataset.filterSet; render(); }));
   root.querySelectorAll('[data-act]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); ACT[b.dataset.act]?.(b); }));
   root.querySelectorAll('[data-start-as]').forEach((b) => (b.onclick = () => commit((s) => { s.activeMember = b.dataset.startAs; s.onboarded = true; })));
-  root.querySelectorAll('[data-member-name]').forEach((i) => (i.onchange = () => { S.family.members.find((m) => m.id === i.dataset.memberName).name = i.value.trim() || (i.dataset.memberName === 'p1' ? 'Ich' : 'Partnerin'); save(S); }));
-  root.querySelectorAll('[data-family]').forEach((i) => (i.onchange = () => { S.family[i.dataset.family] = i.value.trim(); save(S); }));
+  root.querySelectorAll('[data-member-name]').forEach((i) => (i.onchange = () => { S.family.members.find((m) => m.id === i.dataset.memberName).name = i.value.trim() || (i.dataset.memberName === 'p1' ? 'Ich' : 'Partnerin'); persist(); }));
+  root.querySelectorAll('[data-family]').forEach((i) => (i.onchange = () => { S.family[i.dataset.family] = i.value.trim(); persist(); }));
   root.querySelectorAll('[data-portions]').forEach((b) => (b.onclick = () => commit((s) => { s.family.servings = Math.max(1, Math.min(8, s.family.servings + Number(b.dataset.portions))); })));
   root.querySelectorAll('[data-shopdays]').forEach((b) => (b.onclick = () => commit((s) => { s.settings.shopDays = Math.max(1, Math.min(7, s.settings.shopDays + Number(b.dataset.shopdays))); })));
   root.querySelectorAll('[data-ai]').forEach((i) => (i.onchange = () => commit((s) => { s.settings.ai[i.dataset.ai] = i.value.trim(); if (i.dataset.ai === 'provider') s.settings.ai.model = ''; })));
@@ -520,7 +525,7 @@ function bind(root) {
   root.querySelectorAll('[data-upload]').forEach((i) => (i.onchange = () => addPhotos([...i.files])));
   root.querySelectorAll('[data-recipe-photo]').forEach((i) => (i.onchange = () => setRecipePhoto(i.dataset.recipePhoto, i.files[0])));
   root.querySelectorAll('[data-import]').forEach((i) => (i.onchange = async () => {
-    try { S = importState(await i.files[0].text(), S); save(S); render(); toast('Daten importiert'); } catch (e) { toast(e.message); }
+    try { const me = cloudEnabled ? member() : null; S = importState(await i.files[0].text(), S); if (me) { S.family.members = [me]; S.activeMember = 'me'; } persist(); render(); toast('Daten importiert'); } catch (e) { toast(e.message); }
   }));
   const drop = root.querySelector('#drop');
   if (drop) {
@@ -531,7 +536,8 @@ function bind(root) {
 }
 
 const ACT = {
-  'switch-member': () => sheet(`<h3>Wer bist du?</h3><div class="group">${S.family.members.map((m) => `<button class="row" data-who="${m.id}"><div class="avatar">${esc(m.name[0])}</div><div class="main">${esc(m.name)}</div>${m.id === S.activeMember ? '<span class="check on"></span>' : ''}</button>`).join('')}</div>`,
+  'switch-member': () => (cloudEnabled && cloud.user ? accountSheet() : ACT['switch-member-local']()),
+  'switch-member-local': () => sheet(`<h3>Wer bist du?</h3><div class="group">${S.family.members.map((m) => `<button class="row" data-who="${m.id}"><div class="avatar">${esc(m.name[0])}</div><div class="main">${esc(m.name)}</div>${m.id === S.activeMember ? '<span class="check on"></span>' : ''}</button>`).join('')}</div>`,
     (sh) => sh.querySelectorAll('[data-who]').forEach((b) => (b.onclick = () => { closeSheet(); commit((s) => { s.activeMember = b.dataset.who; }); }))),
   'week-prev': () => { ui.weekOffset--; render(); },
   'week-next': () => { ui.weekOffset++; render(); },
@@ -643,7 +649,11 @@ const ACT = {
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   },
   'edit-prices': () => priceSheet(),
-  reset: () => { if (confirm('Wirklich alle Daten auf diesem Gerät löschen?')) { localStorage.clear(); indexedDB.deleteDatabase('essen-planer-fotos'); location.reload(); } },
+  reset: async () => {
+    if (!confirm(cloudEnabled ? 'Vorrat, Einkaufsliste und Wochenplan für die ganze Familie leeren?' : 'Wirklich alle Daten auf diesem Gerät löschen?')) return;
+    if (cloudEnabled && cloud.household) { commit((st) => { st.pantry = []; st.shopping = []; st.plan = []; st.history = []; }); return toast('Geleert'); }
+    localStorage.clear(); indexedDB.deleteDatabase('essen-planer-fotos'); location.reload();
+  },
 };
 
 function pantryText() {
@@ -776,7 +786,7 @@ function priceSheet() {
       const v = Number(i.value.replace(',', '.'));
       const o = S.settings.priceOverrides;
       if (v > 0) (o[name] ||= {})[s] = v; else if (o[name]) { delete o[name][s]; if (!Object.keys(o[name]).length) delete o[name]; }
-      save(S);
+      persist();
     }));
     sh.querySelector('[data-close]').addEventListener('click', render);
   });
@@ -852,13 +862,247 @@ function cook(recipeId, servings, entryId) {
   toast(res.emptied.length ? `Guten Appetit! ${res.emptied.length} Artikel aufgebraucht → Einkaufsliste` : 'Guten Appetit! Vorrat aktualisiert');
 }
 
+// ---------------- Familien-Konto (Cloud) ----------------
+const UID_KEY = 'essen-cloud-uid';
+const COACH_FIELDS = ['sex', 'age', 'height', 'weight', 'goal', 'start', 'activity', 'log'];
+const coachOf = (m) => Object.fromEntries(COACH_FIELDS.map((k) => [k, m[k] ?? null]));
+const sharedOf = (st) => ({
+  pantry: st.pantry, shopping: st.shopping, plan: st.plan, history: st.history.slice(-200), favorites: st.favorites,
+  family: { kidName: st.family.kidName, servings: st.family.servings, dislikes: st.family.dislikes },
+  settings: { shopDays: st.settings.shopDays, favorite: st.settings.favorite, stores: st.settings.stores, priceOverrides: st.settings.priceOverrides },
+});
+
+function applyShared(doc, ai) {
+  if (doc && Object.keys(doc).length) {
+    for (const k of ['pantry', 'shopping', 'plan', 'history', 'favorites']) if (Array.isArray(doc[k])) S[k] = doc[k];
+    Object.assign(S.family, doc.family || {});
+    Object.assign(S.settings, doc.settings || {});
+  }
+  if (ai && Object.keys(ai).length) S.settings.ai = { ...S.settings.ai, ...ai };
+}
+
+/** Beide haben gleichzeitig geändert: Listen nach id zusammenführen, eigene Änderung gewinnt. */
+function mergeShared(remote, local) {
+  const out = { ...remote, ...local };
+  for (const k of ['pantry', 'shopping', 'plan']) {
+    const ids = new Set((local[k] || []).map((x) => x.id));
+    out[k] = [...(local[k] || []), ...((remote?.[k] || []).filter((x) => !ids.has(x.id)))];
+  }
+  return out;
+}
+
+let pushTimer = null, pushing = false, dirty = false;
+function schedulePush() {
+  if (!cloudEnabled || !cloud.household) return;
+  dirty = true;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(pushNow, 700);
+}
+async function pushNow() {
+  if (pushing || !cloud.household) return;
+  pushing = true;
+  try {
+    while (dirty) {
+      dirty = false;
+      let r = await C.saveShared(sharedOf(S), S.settings.ai);
+      if (r.conflict) {
+        const localAi = S.settings.ai;
+        applyShared(mergeShared(r.remote.state, sharedOf(S)), localAi.key ? localAi : r.remote.ai);
+        save(S);
+        r = await C.saveShared(sharedOf(S), S.settings.ai);
+        if (r.conflict) dirty = true;
+        softRender();
+      }
+      const m = member();
+      await C.saveProfile(m.name, coachOf(m));
+    }
+    ui.syncError = null;
+  } catch (e) {
+    ui.syncError = e.message;
+    dirty = true; // beim nächsten Speichern oder Öffnen erneut versuchen
+  } finally {
+    pushing = false;
+  }
+}
+
+/** Neu zeichnen, ohne beim Tippen oder in einem offenen Sheet zu stören. */
+function softRender() {
+  const a = document.activeElement;
+  if (document.querySelector('.sheet') || (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) return;
+  render();
+}
+
+function onRemote(row) {
+  if (dirty || pushing) return; // eigener Stand wird gleich gespeichert und dabei zusammengeführt
+  cloud.rev = row.rev;
+  applyShared(row.state, row.ai);
+  save(S);
+  softRender();
+}
+
+async function pullNow() {
+  if (!cloudEnabled || !cloud.household || !cloud.user) return;
+  if (dirty) return pushNow();
+  try {
+    const row = await C.fetchHousehold();
+    if (row.rev > cloud.rev) onRemote(row);
+    ui.syncError = null;
+  } catch (e) { ui.syncError = e.message; }
+}
+
+/** Nach der Anmeldung: Profil und Familie laden und in die App übernehmen. */
+async function enterCloud() {
+  ui.auth = 'loading'; ui.authError = null; render();
+  try {
+    const local = member();
+    await C.loadAll(ui.pendingName || (local.name !== 'Ich' ? local.name : ''));
+    if (!cloud.household) { ui.auth = 'family'; return render(); }
+    adoptCloud();
+  } catch (e) {
+    ui.auth = cloud.user ? 'family' : 'login'; ui.authError = e.message; render();
+  }
+}
+
+function adoptCloud() {
+  const p = cloud.profile, h = cloud.household;
+  const sameDeviceUser = !localStorage.getItem(UID_KEY) || localStorage.getItem(UID_KEY) === cloud.user.id;
+  const local = member();
+  const hasCoach = p.coach && Object.keys(p.coach).length > 0;
+  const base = { sex: 'm', age: null, height: null, weight: null, goal: null, start: null, activity: 1.4, log: [] };
+  const me = { ...base, ...(hasCoach ? p.coach : sameDeviceUser ? coachOf(local) : {}), id: 'me', name: p.name || ui.pendingName || 'Ich' };
+  if (!Array.isArray(me.log)) me.log = [];
+  S.family.members = [me];
+  S.activeMember = 'me';
+  S.onboarded = true;
+  const empty = !h.state || !Object.keys(h.state).length;
+  if (!empty) applyShared(h.state, h.ai);
+  localStorage.setItem(UID_KEY, cloud.user.id);
+  save(S);
+  ui.auth = null; ui.pendingName = null;
+  render();
+  if (empty || !hasCoach || p.name !== me.name) schedulePush(); // erster Upload der vorhandenen Daten
+  C.subscribe(onRemote).catch(() => {});
+}
+
+function authScreen() {
+  const err = ui.authError ? `<p class="footnote" style="color:var(--red);text-align:center;margin:10px 0 0">${esc(ui.authError)}</p>` : '';
+  const head = (emoji, title, sub) => `<div class="center"><div style="font-size:64px;animation:float 3s ease-in-out infinite">${emoji}</div><h1 class="largetitle">${title}</h1><p style="color:var(--label2);margin-top:-6px">${sub}</p></div>`;
+  const wrap = (inner) => `<section class="screen enter" style="inset:0;display:flex;flex-direction:column;justify-content:center;padding-bottom:calc(32px + var(--safe-b))"><div class="stagger">${inner}</div></section>`;
+  const field = (attrs, ph) => `<div class="row"><input ${attrs} placeholder="${ph}" style="text-align:left"></div>`;
+  if (ui.auth === 'loading') return wrap(head('🥗', 'Essensplaner', 'Einen Moment …') + '<div class="center mt"><span class="spinner" style="display:inline-block;border-color:var(--fill);border-top-color:var(--tint)"></span></div>');
+  if (ui.auth === 'signup') return wrap(`${head('👋', 'Konto anlegen', 'Einmalig, dauert eine Minute.')}
+    <form data-form="signup"><div class="group mt">
+      ${field('name="name" autocomplete="given-name" required', 'Dein Vorname')}
+      ${field('name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="off" required', 'E-Mail')}
+      ${field('name="password" type="password" autocomplete="new-password" minlength="8" required', 'Passwort (mind. 8 Zeichen)')}
+    </div>
+    <p class="footnote">Das Passwort ist nur die Reserve. Im nächsten Schritt richtest du Face ID als Passkey ein.</p>${err}
+    <div class="btns"><button class="btn" type="submit">Konto anlegen</button><button class="btn secondary" type="button" data-auth="login">Ich habe schon ein Konto</button></div></form>`);
+  if (ui.auth === 'passkey') return wrap(`${head('🔑', 'Passkey einrichten', 'Ab jetzt mit Face ID oder Touch ID anmelden, ohne Passwort.')}${err}
+    <div class="btns"><button class="btn" data-auth-act="register-passkey">Passkey erstellen</button><button class="btn secondary" data-auth-act="skip-passkey">Später</button></div>`);
+  if (ui.auth === 'family') return wrap(`${head('🏡', 'Eure Familie', 'Alle in der Familie sehen denselben Vorrat, Einkauf und Wochenplan.')}
+    <div class="btns"><button class="btn" data-auth-act="create-family">Neue Familie anlegen</button></div>
+    <div class="caption">Oder beitreten</div>
+    <form data-form="join"><div class="group"><div class="row"><input name="code" autocapitalize="characters" autocomplete="off" placeholder="Einladungscode" style="text-align:left" required><button class="btn small" type="submit">Beitreten</button></div></div></form>
+    <p class="footnote">Den Code findet die erste Person in der App: oben rechts auf den Kreis mit dem Buchstaben tippen.</p>${err}
+    <div class="btns"><button class="btn secondary" data-auth-act="logout">Abmelden</button></div>`);
+  return wrap(`${head('🥗', 'Essensplaner', 'Gesund abnehmen, günstig einkaufen, und das Kind isst mit.')}
+    ${C.passkeySupported() ? '<div class="btns"><button class="btn" data-auth-act="passkey-login">🔑 Mit Passkey anmelden</button></div><div class="caption center" style="margin:18px 0 8px">oder mit Passwort</div>' : ''}
+    <form data-form="login"><div class="group">
+      ${field('name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="off" required', 'E-Mail')}
+      ${field('name="password" type="password" autocomplete="current-password" required', 'Passwort')}
+    </div>${err}
+    <div class="btns"><button class="btn secondary" type="submit">Anmelden</button><button class="btn secondary" type="button" data-auth="signup">Neu hier? Konto anlegen</button></div></form>`);
+}
+
+function bindAuth(root) {
+  const busy = async (btn, fn) => {
+    const old = btn?.innerHTML;
+    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>'; }
+    ui.authError = null;
+    try { await fn(); } catch (e) { ui.authError = e.message; if (btn) { btn.disabled = false; btn.innerHTML = old; } render(); }
+  };
+  root.querySelectorAll('[data-auth]').forEach((b) => (b.onclick = () => { ui.auth = b.dataset.auth; ui.authError = null; render(); }));
+  root.querySelectorAll('[data-form]').forEach((f) => (f.onsubmit = (e) => {
+    e.preventDefault();
+    const d = Object.fromEntries(new FormData(f));
+    const btn = f.querySelector('[type=submit]');
+    if (f.dataset.form === 'login') busy(btn, async () => { await C.signIn(d.email.trim(), d.password); await enterCloud(); });
+    if (f.dataset.form === 'signup') busy(btn, async () => {
+      await C.signUp(d.email.trim(), d.password);
+      ui.pendingName = d.name.trim();
+      ui.auth = C.passkeySupported() ? 'passkey' : 'loading'; render();
+      if (ui.auth === 'loading') await enterCloud();
+    });
+    if (f.dataset.form === 'join') busy(btn, async () => { await C.joinHousehold(d.code); adoptCloud(); });
+  }));
+  const acts = {
+    'passkey-login': async () => { await C.signInWithPasskey(); await enterCloud(); },
+    'register-passkey': async () => { await C.registerPasskey(); toast('Passkey eingerichtet ✓'); await enterCloud(); },
+    'skip-passkey': () => enterCloud(),
+    'create-family': async () => { await C.createHousehold(); adoptCloud(); },
+    logout: async () => { await C.signOut(); ui.auth = 'login'; render(); },
+  };
+  root.querySelectorAll('[data-auth-act]').forEach((b) => (b.onclick = () => busy(b, acts[b.dataset.authAct])));
+}
+
+function accountSheet() {
+  const m = member();
+  sheet(`<div class="hdr"><span style="width:60px"></span><h3>Konto & Familie</h3><button data-close style="color:var(--blue);font-weight:600">Fertig</button></div>
+    <div class="group">
+      <div class="row"><div class="main">Name</div><input data-acc-name value="${esc(m.name)}"></div>
+      <div class="row"><div class="main">E-Mail</div><span class="val" style="font-size:14px">${esc(cloud.user?.email || '')}</span></div>
+    </div>
+    <div class="caption">Familie einladen</div>
+    <div class="group"><button class="row" data-copy-code><div class="main"><div class="t" style="font:600 22px ui-monospace,Menlo,monospace;letter-spacing:3px">${esc(cloud.household?.invite_code || '–')}</div><div class="s">Einladungscode · antippen zum Kopieren</div></div></button></div>
+    <p class="footnote">Dein Partner legt in der App ein eigenes Konto an und gibt diesen Code ein.</p>
+    <div class="btns">
+      ${C.passkeySupported() ? '<button class="btn" data-add-passkey>🔑 Passkey auf diesem Gerät einrichten</button>' : ''}
+      <button class="btn danger" data-logout>Abmelden</button>
+    </div>
+    <p class="footnote center">${ui.syncError ? `Abgleich wartet: ${esc(ui.syncError)}` : 'Alles abgeglichen ✓'}</p>`, (sh) => {
+    sh.querySelector('[data-acc-name]').onchange = (e) => { m.name = e.target.value.trim() || m.name; persist(); };
+    sh.querySelector('[data-copy-code]').onclick = async () => { await copy(cloud.household?.invite_code || ''); toast('Code kopiert'); };
+    sh.querySelector('[data-add-passkey]')?.addEventListener('click', async (e) => {
+      const b = e.currentTarget; b.disabled = true;
+      try { await C.registerPasskey(); toast('Passkey eingerichtet ✓'); } catch (err) { toast(err.message); }
+      b.disabled = false;
+    });
+    sh.querySelector('[data-logout]').onclick = async () => {
+      if (!confirm('Auf diesem Gerät abmelden?')) return;
+      closeSheet(true);
+      if (dirty) await pushNow();
+      try { await C.signOut(); } catch { /* offline: lokal trotzdem abmelden */ }
+      localStorage.removeItem(UID_KEY); localStorage.removeItem('essen-planer-v1');
+      S = load(); ui.auth = 'login'; ui.stack = []; ui.tab = 'start'; render();
+    };
+    sh.querySelector('[data-close]').addEventListener('click', () => setTimeout(render, 300));
+  });
+}
+
+async function startCloud() {
+  ui.auth = 'loading'; render();
+  try {
+    if (await C.init()) return enterCloud();
+    ui.auth = 'login'; render();
+  } catch (e) {
+    // Offline oder Server nicht erreichbar: mit dem letzten Stand weiterarbeiten, falls schon angemeldet
+    if (localStorage.getItem(UID_KEY)) { ui.auth = null; ui.syncError = 'offline'; render(); }
+    else { ui.auth = 'login'; ui.authError = 'Keine Verbindung. Bitte Internet prüfen.'; render(); }
+  }
+}
+
 // ---------------- Start ----------------
 (async function init() {
   try {
     photoList = await photos.all();
     for (const p of photoList) photoURL.set(p.id, URL.createObjectURL(p.blob));
   } catch { /* privates Fenster o. ä. */ }
-  render();
+  if (cloudEnabled) {
+    await startCloud();
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') (cloud.user ? pullNow() : !ui.auth && startCloud()); });
+    window.addEventListener('online', () => (cloud.user ? pullNow() : !ui.auth && startCloud()));
+  } else render();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
 })();
 
