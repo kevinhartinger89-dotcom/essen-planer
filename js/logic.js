@@ -366,7 +366,7 @@ export function mergeShopping(list, items, source = '') {
   for (const it of items) {
     const ex = out.find((i) => i.name === it.name && !i.checked);
     if (ex) ex.qty = source === 'sum' ? ex.qty + it.qty : Math.max(ex.qty, it.qty);
-    else out.push({ id: uid(), name: it.name, qty: it.qty, unit: it.unit || unitOf(it.name), checked: false, source });
+    else out.push({ id: uid(), name: it.name, qty: it.qty, unit: it.unit || unitOf(it.name), checked: false, source: source === 'sum' ? 'plan' : source });
   }
   return out;
 }
@@ -515,4 +515,46 @@ export function autoPlan({ days, taken = [], pantry = [], servings = 2, recent =
     }
   });
   return out;
+}
+
+/**
+ * Improvisieren: Was kann man weglassen, was ersetzen?
+ * opt: Gericht klappt auch ohne. alt: Ersatz, falls im Vorrat.
+ */
+export const SWAPS = {
+  'Mais': { opt: true }, 'Champignons': { opt: true, alt: ['Zucchini', 'Paprika'] }, 'Blattsalat': { opt: true }, 'Reibekäse': { opt: true },
+  'Vollkornbrot': { opt: true }, 'Zwiebeln': { opt: true }, 'Knoblauch': { opt: true }, 'Tomaten': { opt: true }, 'Gurke': { opt: true },
+  'Spinat (TK)': { opt: true, alt: ['Brokkoli', 'Erbsen (TK)'] }, 'Erbsen (TK)': { opt: true, alt: ['Mais', 'Brokkoli'] },
+  'Paprika': { opt: true, alt: ['Zucchini', 'Karotten'] }, 'Zucchini': { opt: true, alt: ['Paprika', 'Karotten', 'Brokkoli'] },
+  'Karotten': { alt: ['Zucchini', 'Paprika'] }, 'Brokkoli': { alt: ['Zucchini', 'Erbsen (TK)', 'Spinat (TK)'] },
+  'Kidneybohnen': { alt: ['Weiße Bohnen', 'Kichererbsen'] }, 'Weiße Bohnen': { alt: ['Kidneybohnen', 'Kichererbsen'] }, 'Kichererbsen': { alt: ['Weiße Bohnen', 'Kidneybohnen'] },
+  'Rote Linsen': { alt: ['Tellerlinsen'] }, 'Tellerlinsen': { alt: ['Rote Linsen'] },
+  'Vollkornnudeln': { alt: ['Nudeln'] }, 'Nudeln': { alt: ['Vollkornnudeln'] }, 'Reis': { alt: ['Nudeln', 'Vollkornnudeln'] },
+  'Hähnchenbrust': { alt: ['Putenbrust', 'Tofu'] }, 'Putenbrust': { alt: ['Hähnchenbrust', 'Tofu'] }, 'Rinderhackfleisch': { alt: ['Rote Linsen', 'Tellerlinsen'] },
+  'Naturjoghurt': { alt: ['Magerquark'] }, 'Magerquark': { alt: ['Naturjoghurt'] }, 'Feta': { alt: ['Reibekäse'] }, 'Kokosmilch': { alt: ['Naturjoghurt'] },
+  'Burgerbrötchen': { alt: ['Vollkornbrot', 'Vollkorn-Wraps'] }, 'Vollkorn-Wraps': { alt: ['Vollkornbrot'] }, 'Hummus': { opt: true, alt: ['Naturjoghurt'] },
+};
+
+/** Fehlende Zutaten eines Gerichts mit Tipp: weglassen oder Ersatz aus dem Vorrat. */
+export function improvise(recipe, pantry, servings) {
+  return recipeMatch(recipe, pantry, servings).missing.map((m) => {
+    const sw = SWAPS[m.name] || {};
+    // Ersatz nur vorschlagen, wenn ungefähr genug davon im Vorrat ist und er nicht schon im Rezept steckt
+    const enough = (a) => pantryQty(pantry, a) >= (unitOf(a) === unitOf(m.name) ? m.need * 0.6 : 1e-9) && pantryQty(pantry, a) > 0;
+    const alt = (sw.alt || []).find((a) => !recipe.ing.some(([n]) => n === a) && enough(a)) || null;
+    return { name: m.name, qty: m.need - m.have, optional: !!sw.opt, alt };
+  });
+}
+
+/**
+ * Was noch auf die Einkaufsliste muss, damit alle geplanten (nicht gekochten) Gerichte reichen.
+ * Berücksichtigt, was schon auf der Liste steht. names: nur diese Zutaten.
+ */
+export function shoppingDelta(plan, pantry, shopping, names = null) {
+  const onList = {};
+  for (const i of shopping.filter((x) => !x.checked)) onList[i.name] = (onList[i.name] || 0) + i.qty;
+  return missingForPlan(plan, pantry)
+    .filter((x) => !names || names.includes(x.name))
+    .map((x) => ({ name: x.name, qty: x.qty - (onList[x.name] || 0), unit: x.unit }))
+    .filter((x) => x.qty > 1e-9);
 }

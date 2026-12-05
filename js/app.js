@@ -42,7 +42,7 @@ function render() {
   const base = `<section class="screen ${ui.tabChanged ? 'enter' : ''}" data-key="tab-${ui.tab}">${VIEWS[ui.tab]()}</section>`;
   const pushed = ui.stack.map((p, i) => `<section class="screen push ${i === ui.stack.length - 1 && ui.pushed ? '' : 'noanim'}" style="${i === ui.stack.length - 1 && ui.pushed ? '' : 'animation:none'}" data-key="push-${p.type}-${p.id || ''}">${PAGES[p.type](p)}</section>`).join('');
   const openShop = S.shopping.filter((i) => !i.checked).length;
-  const tabbar = `<nav class="tabbar">${TABS.map(([k, label]) => `<button data-tab="${k}" class="${ui.tab === k ? 'on' : ''}">${I[k]}<span>${label}</span>${k === 'einkauf' && openShop ? `<i class="dot">${openShop}</i>` : ''}</button>`).join('')}</nav>`;
+  const tabbar = `<nav class="tabbar"><div class="brand">🥗 Essensplaner</div>${TABS.map(([k, label]) => `<button data-tab="${k}" class="${ui.tab === k ? 'on' : ''}">${I[k]}<span>${label}</span>${k === 'einkauf' && openShop ? `<i class="dot">${openShop}</i>` : ''}</button>`).join('')}</nav>`;
   app.innerHTML = base + pushed + tabbar;
   app.querySelectorAll('.screen[data-key]').forEach((el) => { if (ui.scroll[el.dataset.key] && !(ui.pushed && el.classList.contains('push'))) el.scrollTop = ui.scroll[el.dataset.key]; });
   ui.tabChanged = false; ui.pushed = false;
@@ -140,6 +140,10 @@ VIEWS.start = () => {
   ${lastPhoto && S.pantry.length ? `<p class="footnote" style="margin:-4px 4px 8px">Basis: Vorrat vom ${new Date(lastPhoto.created).toLocaleDateString('de-DE')}${S.pantry.length ? ` · ${S.pantry.length} Artikel` : ''}</p>` : ''}
   <div class="hscroll">${ranked.slice(0, 6).map((x) => recipeCard(x)).join('')}</div>
 
+  ${S.pantry.length ? `<div class="section-h"><h2>Neue Ideen zum Einkaufen</h2><button class="link" data-push="rezepte">Alle</button></div>
+  <p class="footnote" style="margin:-4px 4px 8px">Unabhängig vom Vorrat. Beim Einplanen sage ich dir, was ihr weglassen oder ersetzen könnt.</p>
+  <div class="hscroll">${ideas(ranked.slice(0, 6)).map((x) => recipeCard(x)).join('')}</div>` : ''}
+
   <div class="section-h"><h2>Für ${esc(S.family.kidName)}</h2><button class="link" data-push="rezepte" data-filter="kind">Alle</button></div>
   <div class="hscroll">${kids.map((x) => recipeCard(x)).join('')}</div>
   <div class="kidbox" style="margin-top:0">🌱 <b>Langsam ranführen:</b> ${esc(KID_TIPS[Math.floor(Date.now() / 864e5) % KID_TIPS.length])}</div>
@@ -154,6 +158,17 @@ function entryNote(e) {
   if (e.double) return ' · doppelte Menge, Rest für morgen';
   return '';
 }
+
+/** Abwechslung unabhängig vom Vorrat: täglich andere Gerichte, die gerade nicht schon oben stehen. */
+function ideas(shown) {
+  const skip = new Set([...shown.map((x) => x.recipe.id), ...recentIds()]);
+  const day = Math.floor(Date.now() / 864e5);
+  return L.rankRecipes(S.pantry, S.family.servings, { meal: 'Hauptgericht' })
+    .filter((x) => !skip.has(x.recipe.id))
+    .map((x) => ({ x, k: ((hash(x.recipe.id) + day * 7919) % 1009) }))
+    .sort((a, b) => a.k - b.k).slice(0, 6).map((o) => o.x);
+}
+function hash(t) { let h = 0; for (const c of t) h = (h * 31 + c.charCodeAt(0)) % 100003; return h; }
 
 function planRow(e) {
   const r = L.recipeById(e.recipeId);
@@ -635,7 +650,7 @@ const ACT = {
   },
   'soon-to-shop': () => {
     const entries = S.plan.filter((e) => nextDays().includes(e.date));
-    shopSuggestSheet(L.missingForPlan(entries, S.pantry), `Für die nächsten ${S.settings.shopDays} Tage`, entries.length);
+    shopSuggestSheet(L.shoppingDelta(entries, S.pantry, S.shopping), `Für die nächsten ${S.settings.shopDays} Tage`, entries.length);
   },
   'select-all': () => { const list = photoList.filter((p) => p.kind === 'vorrat'); ui.selected = ui.selected.size === list.length ? new Set() : new Set(list.map((p) => p.id)); render(); },
   'delete-photos': async () => {
@@ -1204,30 +1219,47 @@ function planRecipeSheet(recipeId) {
 function afterPlanned(recipeId, servings) {
   const r = L.recipeById(recipeId);
   const m = L.recipeMatch(r, S.pantry, servings);
-  // Was schon auf der Einkaufsliste steht, nicht noch einmal vorschlagen
-  const miss = m.missing.map((x) => ({ name: x.name, qty: x.need - x.have })).filter((x) => !S.shopping.some((i) => !i.checked && i.name === x.name && i.qty >= x.qty - 1e-9));
-  if (!miss.length) return toast(m.missing.length ? 'Eingeplant · Fehlendes steht schon auf der Liste' : 'Eingeplant · alles im Vorrat ✓');
-  setTimeout(() => shopSuggestSheet(miss, r.name, 1, m.items.filter((x) => x.ok).length), 320);
+  if (!m.missing.length) return toast('Eingeplant · alles im Vorrat ✓');
+  // Mengen für alle kommenden Gerichte zusammenrechnen, minus was schon auf der Liste steht
+  const delta = L.shoppingDelta(S.plan.filter((e) => e.date >= today()), S.pantry, S.shopping, r.ing.map(([n]) => n));
+  if (!delta.length) return toast('Eingeplant · Fehlendes steht schon auf der Liste');
+  const tips = Object.fromEntries(L.improvise(r, S.pantry, servings).map((x) => [x.name, x]));
+  setTimeout(() => shopSuggestSheet(delta, r.name, 1, m.items.filter((x) => x.ok).length, tips), 320);
 }
 
 /** Einkaufsvorschlag: fehlende Zutaten mit dem günstigsten Laden, wichtigster Laden zuerst. */
-function shopSuggestSheet(items, title, dishes = 0, haveCount = 0) {
+function shopSuggestSheet(items, title, dishes = 0, haveCount = 0, tips = {}) {
   if (!items.length) return toast(dishes ? 'Alles im Vorrat ✓' : 'Nichts geplant');
   const list = items.map((x) => ({ ...x, id: L.uid(), unit: L.unitOf(x.name), checked: false }));
+  // Improvisieren: Was es als Ersatz im Vorrat gibt, wird erst mal nicht gekauft
+  const skip = new Set(list.filter((x) => tips[x.name]?.alt).map((x) => x.name));
+  const tipLine = (t, it) => (!t ? (Object.keys(tips).length ? '<div class="s">für eure anderen geplanten Gerichte</div>' : '') : (it.qty > t.qty + 1e-6 ? '<div class="s">inkl. Menge für eure anderen geplanten Gerichte</div>' : '')
+    + (t.alt ? `<div class="tip">💡 Stattdessen ${esc(t.alt)} aus dem Vorrat nehmen</div>` : t.optional ? '<div class="tip">💡 Geht auch ohne, kann weg</div>' : ''));
   const plan = shopPlan(list);
   const first = plan.order[0];
   sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Später</button><h3>Einkaufsvorschlag</h3><span style="width:60px"></span></div>
     <p class="footnote" style="margin:0 0 6px">${esc(title)}: ${haveCount ? `${haveCount} Zutaten habt ihr schon, ` : ''}${list.length} fehlen.${first ? ` Am günstigsten zuerst zu <b>${STORES[first].name}</b>.` : ''}</p>
     ${plan.order.map((s, i) => `<div class="store-h"><span class="store-logo" style="background:${STORES[s].color};color:${STORES[s].text}">${STORES[s].name.toUpperCase()}</span><span class="footnote" style="margin:0">${i + 1}. Stopp${plan.byStore[s].offers ? ` · ${plan.byStore[s].offers} im Angebot` : ''}</span><span class="sum">${eur(plan.byStore[s].total)}</span></div>
-      <div class="group">${plan.byStore[s].items.map((it) => `<div class="row"><div class="ic" style="background:var(--fill)">${L.productOf(it.name)?.emoji || '🥫'}</div><div class="main"><div class="t">${esc(it.name)}</div><div class="s">${L.productOf(it.name) ? `${it.packs}× ${L.fmtQty(L.productOf(it.name).pack, L.productOf(it.name).unit)}` : L.fmtQty(it.qty, it.unit)}${it.offer ? ` · 🏷️ ${offerWhen(it.offer)}` : ''}</div></div><span class="val">${eur(it.price)}</span></div>`).join('')}</div>`).join('')}
+      <div class="group">${plan.byStore[s].items.map((it) => `<button class="row sug ${skip.has(it.name) ? 'off' : ''}" data-sug="${esc(it.name)}" style="width:100%;text-align:left"><span class="check ${skip.has(it.name) ? '' : 'on'}"></span><div class="ic" style="background:var(--fill)">${L.productOf(it.name)?.emoji || '🥫'}</div><div class="main"><div class="t">${esc(it.name)}</div><div class="s">${L.productOf(it.name) ? `${it.packs}× ${L.fmtQty(L.productOf(it.name).pack, L.productOf(it.name).unit)}` : L.fmtQty(it.qty, it.unit)}${it.offer ? ` · 🏷️ ${offerWhen(it.offer)}` : ''}</div>${tipLine(tips[it.name], it)}</div><span class="val">${eur(it.price)}</span></button>`).join('')}</div>`).join('')}
     ${plan.unknown.length ? `<div class="caption">Ohne Preis</div><div class="group">${plan.unknown.map((it) => `<div class="row"><div class="main">${esc(it.name)}</div><span class="val">${L.fmtQty(it.qty, it.unit)}</span></div>`).join('')}</div>` : ''}
     ${plan.order.length > 1 ? `<p class="footnote">Alles in einem Laden: ${Object.entries(plan.single).sort((a, b) => a[1] - b[1]).map(([s, v]) => `${STORES[s].name} ${eur(v)}`).join(' · ')}</p>` : ''}
-    <div class="btns"><button class="btn" data-add>🛒 ${list.length} auf die Einkaufsliste</button></div>
+    ${Object.keys(tips).length ? '<p class="footnote">Tippe auf eine Zutat, um sie wegzulassen oder doch zu kaufen.</p>' : ''}
+    <div class="btns"><button class="btn" data-add>🛒 ${list.length - skip.size} auf die Einkaufsliste</button></div>
     <p class="footnote">${plan.offerCount ? '🏷️ = gefundenes Angebot. ' : ''}Sonst Schätzpreise.${searchReady() ? ' Aktuelle Angebote prüfst du in der Einkaufsliste.' : ''}</p>`, (sh) => {
-    sh.querySelector('[data-add]').onclick = () => {
+    const addBtn = sh.querySelector('[data-add]');
+    sh.querySelectorAll('[data-sug]').forEach((row) => (row.onclick = () => {
+      const n = row.dataset.sug;
+      if (skip.has(n)) skip.delete(n); else skip.add(n);
+      row.classList.toggle('off', skip.has(n)); row.querySelector('.check').classList.toggle('on', !skip.has(n));
+      addBtn.textContent = list.length - skip.size ? `🛒 ${list.length - skip.size} auf die Einkaufsliste` : 'Nichts kaufen, wir improvisieren';
+    }));
+    addBtn.onclick = () => {
       closeSheet();
-      commit((st) => { st.shopping = L.mergeShopping(st.shopping, list.map(({ name, qty, unit }) => ({ name, qty, unit })), 'plan'); });
-      toast(`${list.length} Zutaten auf der Einkaufsliste`);
+      const buy = list.filter((x) => !skip.has(x.name));
+      if (!buy.length) return toast('Alles klar, ohne Einkauf');
+      // Nur die Differenz kommt dazu; steht etwas schon auf der Liste, wird die Menge erhöht
+      commit((st) => { st.shopping = L.mergeShopping(st.shopping, buy.map(({ name, qty, unit }) => ({ name, qty, unit })), 'sum'); });
+      toast(`${buy.length} Zutaten auf der Einkaufsliste`);
     };
   });
 }

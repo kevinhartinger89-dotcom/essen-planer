@@ -110,7 +110,7 @@ test('Filter: vegetarisch, vegan, viel Eiweiß, One-Pot; kein Fleisch am Knochen
   assert.equal(tag('haehnchen-reis-pfanne').veggie, false);
   assert.equal(tag('linsen-bolognese').vegan, true);
   assert.equal(tag('puten-geschnetzeltes').highProtein, true);
-  assert.ok(!RECIPES.some((r) => /wings|schenkel|keule|rind|hack/i.test(JSON.stringify(r.ing))));
+  assert.ok(!RECIPES.some((r) => /wings|schenkel|keule|rind|hack/i.test(JSON.stringify(r.ing)) && r.id !== 'chili-con-carne'), 'Rinderhack nur im ausdrücklich gewünschten Chili con Carne');
   assert.ok(RECIPES.filter((r) => r.salad).length >= 3);
   assert.ok(RECIPES.filter((r) => L.recipeTags(r).vegan).length >= 6);
 });
@@ -151,4 +151,24 @@ test('Neue Gerichte: veganer Burger und Falafel vegan, Maultaschen vegetarisch u
   assert.ok(L.recipeTags(m).veggie && !L.recipeTags(m).vegan && m.kid && m.reheat);
   assert.equal(L.findProduct('vegetarische Maultaschen')?.name, 'Gemüse-Maultaschen');
   assert.equal(L.findProduct('Burger Buns')?.name, 'Burgerbrötchen');
+});
+
+test('Improvisieren und Mengen über mehrere Gerichte zusammenrechnen', () => {
+  const chili = L.recipeById('chili-con-carne');
+  const pantry = [{ name: 'Weiße Bohnen', qty: 800, unit: 'g' }, { name: 'Zwiebeln', qty: 1000, unit: 'g' }];
+  const tips = Object.fromEntries(L.improvise(chili, pantry, 3).map((x) => [x.name, x]));
+  assert.equal(tips['Kidneybohnen'].alt, 'Weiße Bohnen');
+  assert.ok(tips['Mais'].optional);
+  assert.ok(!tips['Zwiebeln'], 'Zwiebeln sind da');
+  assert.ok(!tips['Rinderhackfleisch'].optional);
+  // Zwei Gerichte mit Kidneybohnen: Liste wächst mit
+  const plan = [{ recipeId: 'chili-con-carne', servings: 3 }, { recipeId: 'chili-sin-carne', servings: 3 }];
+  const d1 = L.shoppingDelta(plan.slice(0, 1), [], []);
+  let list = L.mergeShopping([], d1, 'sum');
+  assert.equal(list.find((i) => i.name === 'Kidneybohnen').qty, 300);
+  const d2 = L.shoppingDelta(plan, [], list);
+  assert.equal(d2.find((i) => i.name === 'Kidneybohnen').qty, 375);
+  list = L.mergeShopping(list, d2, 'sum');
+  assert.equal(list.find((i) => i.name === 'Kidneybohnen').qty, 675);
+  assert.equal(L.shoppingDelta(plan, [], list).length, 0, 'nichts doppelt');
 });

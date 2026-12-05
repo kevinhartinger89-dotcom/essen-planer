@@ -279,6 +279,14 @@ export const RECIPES = [
     steps: ['Eier 9 Minuten hart kochen, abschrecken und vierteln.', 'Salat waschen und zupfen, Gurke in Scheiben schneiden.', 'Joghurt mit Zitronensaft, Salz, Pfeffer und Kräutern verrühren.', 'Salat mit Dressing mischen, Eier darauf, Brot dazu.'],
   },
   {
+    id: 'chili-con-carne', reheat: true, name: 'Chili con Carne mit magerem Rinderhack', kcal: 520, time: 35, onepot: true, kid: false, meal: 'Hauptgericht',
+    photo: 'https://www.themealdb.com/images/media/meals/wqurxy1511453156.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🌶️',
+    kidTip: 'Vor dem Schärfen eine Portion für das Kind abnehmen, mit Reis oder Nudeln. Bohnen und Mais dürfen am Rand liegen bleiben.',
+    device: 'Thermomix: Zwiebel 5 Sek./Stufe 5, Hack 5 Min./120 °C/Linkslauf anbraten, alles dazu, 20 Min./100 °C/Linkslauf/Stufe 1.',
+    ing: [['Rinderhackfleisch', 90], ['Kidneybohnen', 100], ['Mais', 50], ['Passierte Tomaten', 150], ['Paprika', 0.5], ['Zwiebeln', 30], ['Reis', 50]],
+    steps: ['Mageres Rinderhack (Tatar oder höchstens 5 % Fett) ohne Öl krümelig anbraten.', 'Zwiebel und Paprika würfeln und kurz mitbraten.', 'Passierte Tomaten, abgetropfte Bohnen und Mais dazu, mit Paprikapulver, Kreuzkümmel und Salz würzen, 20 Minuten köcheln.', 'Reis kochen und dazu servieren. Schärfe am Tisch nach Geschmack.'],
+  },
+  {
     id: 'veggie-burger', name: 'Veganer Burger mit Ofen-Pommes', kcal: 560, time: 30, kid: true, fastfood: true, meal: 'Hauptgericht',
     photo: 'https://www.themealdb.com/images/media/meals/44bzep1761848278.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🍔',
     kidTip: 'Burger zum Selberbauen: Sie belegt ihr Brötchen selbst, Pommes und Ketchup kennt sie. Tomate und Gurke liegen nur daneben.',
