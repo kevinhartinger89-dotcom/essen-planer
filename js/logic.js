@@ -134,7 +134,7 @@ export function rankRecipes(pantry, servings, { meal, kidOnly, recent = [] } = {
     .map((r) => {
       const m = recipeMatch(r, pantry, servings);
       const penalty = recent.includes(r.id) ? 0.35 : 0;
-      return { recipe: r, ...m, rank: m.score - penalty + (r.kid ? 0.05 : 0) - r.kcal / 20000 };
+      return { recipe: r, ...m, rank: m.score - penalty + (r.kid ? 0.05 : 0) + (r.fav ? 0.06 : 0) - r.kcal / 20000 };
     })
     .sort((a, b) => b.rank - a.rank);
 }

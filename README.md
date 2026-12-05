@@ -71,7 +71,8 @@ Zutatennamen müssen genau so im `CATALOG` stehen (der Test prüft das).
 ergänzen. Die Antwort muss nur eine Liste `[{"name","menge","einheit"}]` oder Zeilen wie `Nudeln 500 g` sein.
 
 **Regeln für Inhalte:** kein Schweinefleisch, unter ca. 550 kcal pro Portion, möglichst eine Variante für das Kind
-(isst Nudeln, Chicken Nuggets, Tomatensauce, Gemüsesuppe).
+(isst Nudeln, Chicken Nuggets, Tomatensauce, Gemüsesuppe). Gemüse nicht verstecken, sondern sichtbar zum Probieren
+anbieten. Optional `device:` für Hinweise zu Thermomix oder Airfryer.
 
 ## Datenformat (Export)
 

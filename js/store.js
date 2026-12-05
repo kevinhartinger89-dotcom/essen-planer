@@ -5,7 +5,7 @@ export const defaultState = () => ({
   version: 1,
   family: {
     members: [
-      { id: 'p1', name: 'Anton', sex: 'm', age: null, height: null, weight: null, goal: null, start: null, activity: 1.4, log: [] },
+      { id: 'p1', name: 'Ich', sex: 'm', age: null, height: null, weight: null, goal: null, start: null, activity: 1.4, log: [] },
       { id: 'p2', name: 'Partnerin', sex: 'w', age: null, height: null, weight: null, goal: null, start: null, activity: 1.4, log: [] },
     ],
     kidName: 'Kind',
@@ -18,7 +18,7 @@ export const defaultState = () => ({
   plan: [], // { id, date, slot: 'Mittag'|'Abend'|'Frühstück', recipeId, servings, cooked }
   history: [], // { date, recipeId }
   favorites: [],
-  settings: { favorite: 'penny', stores: ['edeka', 'penny', 'netto'], priceOverrides: {}, ai: { enabled: false, provider: 'claude', key: '', model: '' } },
+  settings: { shopDays: 2, favorite: 'penny', stores: ['edeka', 'penny', 'netto'], priceOverrides: {}, ai: { enabled: false, provider: 'claude', key: '', model: '' } },
   onboarded: false,
 });
 

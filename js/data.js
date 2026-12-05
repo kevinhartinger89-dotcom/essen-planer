@@ -12,11 +12,16 @@ export const STORES = {
 export const CATALOG = [
   { name: 'Hähnchenbrust', cat: 'Fleisch & Fisch', unit: 'g', pack: 1000, p: [9.99, 8.49, 8.49], emoji: '🍗', kcal100: 110 },
   { name: 'Hähnchenschenkel', cat: 'Fleisch & Fisch', unit: 'g', pack: 1000, p: [4.99, 3.99, 3.99], emoji: '🍗', kcal100: 180 },
+  { name: 'Putenbrust', cat: 'Fleisch & Fisch', unit: 'g', pack: 500, p: [5.99, 4.99, 4.99], emoji: '🍗', kcal100: 105, alias: ['pute', 'putenschnitzel', 'putenfleisch'] },
+  { name: 'Rindfleisch (Steak)', cat: 'Fleisch & Fisch', unit: 'g', pack: 400, p: [9.99, 7.99, 7.99], emoji: '🥩', kcal100: 130, alias: ['rinderfilet', 'rindersteak', 'rindfleisch', 'steak', 'hüftsteak'] },
+  { name: 'Geflügelwiener', cat: 'Kühlregal', unit: 'g', pack: 200, p: [1.99, 1.49, 1.49], emoji: '🌭', kcal100: 200, alias: ['putenwiener', 'geflügelwürstchen', 'wiener'] },
   { name: 'Chicken Nuggets', cat: 'Tiefkühl', unit: 'g', pack: 750, p: [4.49, 3.49, 3.49], emoji: '🍗', kcal100: 250, alias: ['nuggets', 'hähnchen nuggets'] },
   { name: 'Rinderhackfleisch', cat: 'Fleisch & Fisch', unit: 'g', pack: 500, p: [4.99, 4.29, 4.29], emoji: '🥩', kcal100: 220, alias: ['hackfleisch', 'rinderhack', 'hack'] },
   { name: 'Lachs (TK)', cat: 'Tiefkühl', unit: 'g', pack: 250, p: [4.99, 3.99, 3.99], emoji: '🐟', kcal100: 200, alias: ['lachs', 'lachsfilet'] },
   { name: 'Nudeln', cat: 'Trocken', unit: 'g', pack: 500, p: [1.29, 0.89, 0.89], emoji: '🍝', kcal100: 355, alias: ['spaghetti', 'penne', 'fusilli', 'pasta', 'makkaroni'] },
   { name: 'Vollkornnudeln', cat: 'Trocken', unit: 'g', pack: 500, p: [1.49, 1.19, 1.19], emoji: '🍝', kcal100: 340 },
+  { name: 'Spätzle', cat: 'Kühlregal', unit: 'g', pack: 500, p: [1.99, 1.49, 1.49], emoji: '🍝', kcal100: 160, alias: ['eierspätzle', 'knöpfle'] },
+  { name: 'Tellerlinsen', cat: 'Trocken', unit: 'g', pack: 500, p: [1.79, 1.29, 1.29], emoji: '🫘', kcal100: 330, alias: ['braune linsen', 'linsen braun'] },
   { name: 'Reis', cat: 'Trocken', unit: 'g', pack: 1000, p: [2.29, 1.79, 1.79], emoji: '🍚', kcal100: 350, alias: ['basmatireis', 'langkornreis'] },
   { name: 'Haferflocken', cat: 'Trocken', unit: 'g', pack: 500, p: [0.99, 0.69, 0.69], emoji: '🥣', kcal100: 370 },
   { name: 'Rote Linsen', cat: 'Trocken', unit: 'g', pack: 500, p: [1.99, 1.49, 1.49], emoji: '🫘', kcal100: 340, alias: ['linsen'] },
@@ -34,6 +39,7 @@ export const CATALOG = [
   { name: 'Karotten', cat: 'Obst & Gemüse', unit: 'g', pack: 1000, p: [1.29, 0.99, 0.99], emoji: '🥕', kcal100: 36, alias: ['möhren', 'karotte', 'möhre'] },
   { name: 'Zucchini', cat: 'Obst & Gemüse', unit: 'g', pack: 500, p: [1.49, 1.29, 1.29], emoji: '🥒', kcal100: 20 },
   { name: 'Paprika', cat: 'Obst & Gemüse', unit: 'Stk', pack: 3, p: [2.49, 1.99, 1.99], emoji: '🫑', kcal100: 0 },
+  { name: 'Champignons', cat: 'Obst & Gemüse', unit: 'g', pack: 400, p: [1.99, 1.69, 1.69], emoji: '🍄', kcal100: 22, alias: ['pilze', 'champignon'] },
   { name: 'Brokkoli', cat: 'Obst & Gemüse', unit: 'g', pack: 500, p: [1.79, 1.49, 1.49], emoji: '🥦', kcal100: 35 },
   { name: 'Gurke', cat: 'Obst & Gemüse', unit: 'Stk', pack: 1, p: [0.79, 0.59, 0.59], emoji: '🥒', kcal100: 0 },
   { name: 'Bananen', cat: 'Obst & Gemüse', unit: 'g', pack: 1000, p: [1.99, 1.49, 1.49], emoji: '🍌', kcal100: 90, alias: ['banane'] },
@@ -53,27 +59,31 @@ export const CATALOG = [
 export const KCAL_PER_PIECE = { Eier: 80, Paprika: 40, Knoblauch: 4, Gurke: 20, 'Vollkorn-Wraps': 180 };
 
 // Mengen je 1 Portion (Erwachsener). kcal = Schätzung je Erwachsenen-Portion.
+// fav: true = Lieblingsgericht der Familie (wird etwas bevorzugt).
 // kid: true = das Kind isst es so (Nudeln, Nuggets, Tomatensauce, Suppe).
 // img: Suchbegriff für Inspirationsbilder (TheMealDB), imgFallback: Hauptzutat.
 export const RECIPES = [
   {
-    id: 'nudeln-tomate-versteckt', name: 'Nudeln mit Tomatensauce & verstecktem Gemüse', kcal: 450, time: 25, kid: true, meal: 'Hauptgericht',
+    id: 'nudeln-tomate-versteckt', name: 'Nudeln mit Tomatensauce & Gemüse', kcal: 450, time: 25, kid: true, meal: 'Hauptgericht',
     img: 'Arrabiata', imgFallback: 'Penne_Rigate', emoji: '🍝',
-    kidTip: 'Gemüse fein pürieren, dann sieht die Sauce aus wie immer.',
+    kidTip: 'Nichts verstecken: pure Tomatensauce zu den Nudeln, dazu 2–3 Gemüsestücke zum Probieren auf einem Extra-Tellerchen. Ohne Druck.',
+    device: 'Thermomix: Zwiebel 5 Sek./Stufe 5, mit Öl 3 Min./120 °C andünsten, Tomaten dazu 10 Min./100 °C/Stufe 1.',
     ing: [['Vollkornnudeln', 90], ['Passierte Tomaten', 150], ['Karotten', 50], ['Zucchini', 50], ['Zwiebeln', 30], ['Olivenöl', 5]],
-    steps: ['Zwiebel, Karotte und Zucchini fein würfeln und in Öl 5 Minuten andünsten.', 'Passierte Tomaten dazu, 10 Minuten köcheln, salzen und fein pürieren.', 'Nudeln nach Packung kochen und mit der Sauce mischen.'],
+    steps: ['Zwiebel fein würfeln und in Öl andünsten, passierte Tomaten dazu, 10 Minuten köcheln, salzen.', 'Für das Kind jetzt eine Portion pure Sauce abnehmen.', 'Karotte und Zucchini klein würfeln, in der restlichen Sauce 8 Minuten mitgaren.', 'Nudeln nach Packung kochen und mit der Sauce servieren.'],
   },
   {
     id: 'ofen-nuggets', name: 'Knusprige Ofen-Nuggets mit Kartoffelspalten', kcal: 480, time: 35, kid: true, meal: 'Hauptgericht',
     img: 'Chicken Parmentier', imgFallback: 'Chicken_Breast', emoji: '🍗',
-    kidTip: 'Wie gekaufte Nuggets, nur mit viel weniger Fett. Tomatensauce zum Dippen.',
+    kidTip: 'Wie gekaufte Nuggets, nur mit viel weniger Fett. Tomatensauce zum Dippen, ein paar Gurkensticks daneben.',
+    device: 'Airfryer: Nuggets 12 Minuten bei 200 °C, Kartoffelspalten 18 Minuten bei 190 °C, je einmal schütteln.',
     ing: [['Hähnchenbrust', 150], ['Paniermehl', 25], ['Eier', 0.5], ['Kartoffeln', 200], ['Olivenöl', 5]],
     steps: ['Ofen auf 220 °C (Umluft 200 °C) vorheizen.', 'Kartoffeln in Spalten schneiden, mit Öl und Salz aufs Blech.', 'Hähnchen in Stücke schneiden, durch verquirltes Ei und Paniermehl ziehen.', 'Alles 20–25 Minuten backen, einmal wenden.'],
   },
   {
     id: 'gemuesesuppe', name: 'Bunte Gemüsesuppe mit Buchstabennudeln', kcal: 260, time: 30, kid: true, meal: 'Suppe',
     img: 'Vegetable Soup', imgFallback: 'Carrots', emoji: '🥣',
-    kidTip: 'Mit Buchstabennudeln wird es zum Spiel.',
+    kidTip: 'Mit Buchstabennudeln wird es zum Spiel. Lasst sie das Gemüse selbst in den Topf werfen.',
+    device: 'Thermomix: Gemüse in Stücken mit Wasser und Brühe 18 Min./100 °C/Linkslauf/Stufe 1, Nudeln die letzten 8 Minuten dazu.',
     ing: [['Karotten', 80], ['Kartoffeln', 100], ['Zucchini', 60], ['Erbsen (TK)', 40], ['Nudeln', 30], ['Gemüsebrühe', 5], ['Zwiebeln', 30]],
     steps: ['Gemüse klein würfeln.', 'Zwiebel kurz andünsten, Gemüse und 400 ml Wasser je Portion mit Brühe dazugeben.', '15 Minuten köcheln, Nudeln und Erbsen dazu und weitere 8 Minuten garen.'],
   },
@@ -95,6 +105,7 @@ export const RECIPES = [
     id: 'tomatensuppe', name: 'Cremige Tomatensuppe mit Brot', kcal: 300, time: 20, kid: true, meal: 'Suppe',
     img: 'Tomato Soup', imgFallback: 'Tomatoes', emoji: '🍅',
     kidTip: 'Mit ein paar Nudeln in der Suppe isst das Kind mit.',
+    device: 'Thermomix: alles 15 Min./100 °C/Stufe 1 garen, dann 30 Sek./Stufe 8 pürieren.',
     ing: [['Passierte Tomaten', 250], ['Zwiebeln', 30], ['Karotten', 50], ['Gemüsebrühe', 5], ['Milch', 30], ['Vollkornbrot', 50]],
     steps: ['Zwiebel und Karotte würfeln und andünsten.', 'Tomaten und 150 ml Wasser mit Brühe dazu, 12 Minuten köcheln.', 'Pürieren, Milch einrühren, mit Brot servieren.'],
   },
@@ -116,6 +127,7 @@ export const RECIPES = [
     id: 'ofen-haehnchen-gemuese', name: 'Hähnchenschenkel mit Ofengemüse', kcal: 520, time: 50, kid: false, meal: 'Hauptgericht',
     img: 'Roast Chicken', imgFallback: 'Chicken_Legs', emoji: '🍗',
     kidTip: 'Fleisch vom Knochen lösen, mit Kartoffeln servieren.',
+    device: 'Airfryer: Schenkel 25 Minuten bei 180 °C, Gemüse parallel im Ofen oder danach 12 Minuten bei 190 °C.',
     ing: [['Hähnchenschenkel', 250], ['Kartoffeln', 200], ['Karotten', 100], ['Zucchini', 100], ['Olivenöl', 5]],
     steps: ['Ofen auf 200 °C vorheizen.', 'Gemüse grob schneiden, mit Öl, Salz und Paprikapulver mischen.', 'Schenkel würzen und aufs Gemüse legen, 40–45 Minuten backen.'],
   },
@@ -155,6 +167,58 @@ export const RECIPES = [
     steps: ['Nudeln kochen.', 'Hähnchenwürfel anbraten, Erbsen dazu.', 'Milch angießen, Käse einrühren, kurz einköcheln und mit den Nudeln mischen.'],
   },
   {
+    id: 'linsen-spaetzle', fav: true, name: 'Linsen mit Spätzle (leicht, mit Geflügelwienern)', kcal: 530, time: 40, kid: true, meal: 'Hauptgericht',
+    img: 'Lentil', imgFallback: 'Lentils', emoji: '🫘',
+    kidTip: 'Spätzle sind wie Nudeln: für das Kind pur mit etwas Sauce, ein Löffel Linsen zum Probieren daneben.',
+    device: 'Thermomix: Zwiebel und Karotte 5 Sek./Stufe 5, andünsten, Linsen mit 350 ml Wasser je Portion 30 Min./100 °C/Linkslauf/Stufe 1.',
+    ing: [['Tellerlinsen', 70], ['Spätzle', 100], ['Geflügelwiener', 50], ['Karotten', 50], ['Zwiebeln', 30], ['Gemüsebrühe', 5]],
+    steps: ['Zwiebel und Karotte fein würfeln und andünsten.', 'Linsen mit 350 ml Wasser je Portion und Brühe dazu, 30 Minuten weich köcheln.', 'Mit einem Schuss Essig, Salz und Pfeffer abschmecken, Wiener in Scheiben darin erwärmen.', 'Spätzle in der Pfanne oder in heißem Wasser erwärmen und dazu servieren.'],
+  },
+  {
+    id: 'kaesspaetzle-leicht', fav: true, name: 'Kässpätzle leicht mit Gurkensalat', kcal: 490, time: 20, kid: true, meal: 'Hauptgericht',
+    img: 'Macaroni', imgFallback: 'Cheese', emoji: '🧀',
+    kidTip: 'Geht meistens wie Käsenudeln durch. Zwiebeln für das Kind weglassen, Gurkenscheiben daneben.',
+    ing: [['Spätzle', 150], ['Reibekäse', 40], ['Zwiebeln', 60], ['Olivenöl', 5], ['Gurke', 0.25], ['Naturjoghurt', 30]],
+    steps: ['Zwiebeln in Ringe schneiden und in wenig Öl langsam goldbraun braten.', 'Spätzle in der Pfanne erwärmen, Käse unterheben und schmelzen lassen.', 'Gurke hobeln, mit Joghurt, Salz, Pfeffer und Dill anmachen.', 'Röstzwiebeln über die Spätzle geben. Weniger Käse als im Original, dafür eine große Portion Salat.'],
+  },
+  {
+    id: 'wrap-pizza', fav: true, name: 'Knusprige Wrap-Pizza mit Pilzen & Paprika', kcal: 390, time: 15, kid: true, meal: 'Hauptgericht',
+    img: 'Pizza', imgFallback: 'Mozzarella', emoji: '🍕',
+    kidTip: 'Für das Kind eine Margherita nur mit Tomatensauce und Käse. Sie darf selbst belegen.',
+    device: 'Airfryer: 5–6 Minuten bei 190 °C, wird besonders knusprig.',
+    ing: [['Vollkorn-Wraps', 1], ['Passierte Tomaten', 60], ['Reibekäse', 40], ['Champignons', 50], ['Paprika', 0.25]],
+    steps: ['Ofen auf 220 °C vorheizen (oder Airfryer nutzen).', 'Wrap mit passierten Tomaten bestreichen, mit Oregano und Salz würzen.', 'Mit Pilzen, Paprika und Käse belegen.', '8 Minuten backen, bis der Rand knusprig ist. Spart gegenüber normaler Pizza etwa die Hälfte der Kalorien.'],
+  },
+  {
+    id: 'haehnchen-reis-curry', fav: true, name: 'Reis-Curry mit Hähnchen & Gemüse', kcal: 520, time: 30, kid: false, meal: 'Hauptgericht',
+    img: 'Chicken Curry', imgFallback: 'Chicken_Breast', emoji: '🍛',
+    kidTip: 'Für das Kind vor dem Würzen Reis und Hähnchen pur abnehmen, Sauce zum Tunken extra.',
+    device: 'Thermomix: Sauce 12 Min./100 °C/Linkslauf/Stufe 1, Reis im Gareinsatz darüber.',
+    ing: [['Hähnchenbrust', 130], ['Reis', 70], ['Kokosmilch', 50], ['Paprika', 0.5], ['Karotten', 50], ['Zwiebeln', 30]],
+    steps: ['Reis nach Packung kochen.', 'Hähnchen in Würfel schneiden und anbraten, herausnehmen.', 'Zwiebel, Karotte und Paprika anbraten, Currypulver kurz mitrösten.', 'Kokosmilch und 100 ml Wasser je Portion angießen, 8 Minuten köcheln, Hähnchen zurückgeben. Wer mag, schärft am Tisch nach.'],
+  },
+  {
+    id: 'puten-geschnetzeltes', name: 'Puten-Geschnetzeltes mit Pilzen & Nudeln', kcal: 510, time: 25, kid: true, meal: 'Hauptgericht',
+    img: 'Stroganoff', imgFallback: 'Mushrooms', emoji: '🍄',
+    kidTip: 'Für das Kind Nudeln mit etwas Sauce, Fleisch und Pilze zum Probieren daneben.',
+    ing: [['Putenbrust', 150], ['Champignons', 100], ['Nudeln', 70], ['Milch', 80], ['Zwiebeln', 30], ['Olivenöl', 5]],
+    steps: ['Nudeln kochen.', 'Pute in Streifen scharf anbraten, herausnehmen.', 'Zwiebel und Pilze braten, mit Milch und etwas Nudelwasser ablöschen, 5 Minuten einköcheln.', 'Pute zurück in die Pfanne, mit Salz, Pfeffer und Paprikapulver abschmecken.'],
+  },
+  {
+    id: 'rinderstreifen-gemuese', name: 'Rinderstreifen mit Pfannengemüse & Reis', kcal: 480, time: 25, kid: false, meal: 'Hauptgericht',
+    img: 'Beef', imgFallback: 'Beef', emoji: '🥩',
+    kidTip: 'Für das Kind Reis mit Tomatensauce, ein Stück Fleisch und ein Brokkoli-„Bäumchen“ zum Probieren.',
+    ing: [['Rindfleisch (Steak)', 130], ['Reis', 60], ['Paprika', 0.5], ['Brokkoli', 100], ['Zucchini', 80], ['Olivenöl', 5]],
+    steps: ['Reis kochen.', 'Fleisch in dünne Streifen schneiden, sehr heiß 2 Minuten anbraten, herausnehmen.', 'Gemüse 5 Minuten bissfest braten, mit Sojasauce oder Salz würzen.', 'Fleisch unterheben. Wer es scharf mag, gibt Chili dazu.'],
+  },
+  {
+    id: 'ruehrei-pilze', name: 'Rührei mit Pilzen & Vollkornbrot', kcal: 320, time: 10, kid: true, meal: 'Frühstück',
+    img: 'Omelette', imgFallback: 'Eggs', emoji: '🍳',
+    kidTip: 'Für das Kind Rührei pur, die Pilze extra auf den Tellerrand.',
+    ing: [['Eier', 2], ['Champignons', 80], ['Vollkornbrot', 50], ['Olivenöl', 3]],
+    steps: ['Pilze in Scheiben schneiden und in wenig Öl goldbraun braten.', 'Eier verquirlen, salzen, zu den Pilzen geben und bei mittlerer Hitze stocken lassen.', 'Mit Schnittlauch bestreuen, dazu eine Scheibe Vollkornbrot.'],
+  },
+  {
     id: 'overnight-oats', name: 'Overnight Oats mit Banane', kcal: 350, time: 5, kid: true, meal: 'Frühstück',
     img: 'Porridge', imgFallback: 'Oats', emoji: '🥣',
     kidTip: 'Mit Banane süß genug, ohne Zucker.',
@@ -168,6 +232,18 @@ export const RECIPES = [
     ing: [['Magerquark', 150], ['Äpfel', 100], ['Haferflocken', 20]],
     steps: ['Quark mit einem Schuss Milch cremig rühren.', 'Apfel reiben oder würfeln, unterheben.', 'Haferflocken darüberstreuen, mit Zimt würzen.'],
   },
+];
+
+// Wählerische Esser langsam heranführen (ohne Druck, ohne Verstecken)
+export const KID_TIPS = [
+  'Neues Essen braucht oft 10 bis 15 Anläufe. Immer wieder anbieten, nie zwingen.',
+  'Ein bekanntes Lieblingsessen auf den Teller, das Neue in Mini-Portion daneben.',
+  'Nichts untermixen: Vertrauen ist wichtiger als ein versteckter Löffel Gemüse.',
+  'Beim Kochen helfen lassen. Was man selbst gewaschen oder gerührt hat, probiert man eher.',
+  'Probieren heißt nicht aufessen. Schon Anfassen oder Riechen ist ein Schritt.',
+  'Gemüse roh und knackig anbieten: Gurke, Karotte, Paprika mit einem Dip.',
+  'Esst gemeinsam das Gleiche. Kinder machen nach, was die Eltern mit Freude essen.',
+  'Nicht mit Nachtisch belohnen und nicht schimpfen. Ruhig bleiben, morgen wieder anbieten.',
 ];
 
 export const COACH_TIPS = [

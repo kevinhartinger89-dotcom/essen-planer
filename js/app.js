@@ -1,4 +1,4 @@
-import { CATALOG, RECIPES, STORES, COACH_TIPS } from './data.js';
+import { CATALOG, RECIPES, STORES, COACH_TIPS, KID_TIPS } from './data.js';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { PROVIDERS, inventoryPrompt, recipePrompt, analyzePhotos, testConnection } from './ai.js';
@@ -102,14 +102,14 @@ VIEWS.start = () => {
   const greet = h < 11 ? 'Guten Morgen' : h < 18 ? 'Hallo' : 'Guten Abend';
   const st = memberStats(m);
   const ranked = L.rankRecipes(S.pantry, S.family.servings, { meal: 'Hauptgericht', recent: recentIds() });
-  const kids = L.rankRecipes(S.pantry, S.family.servings, { kidOnly: true, recent: recentIds() }).slice(0, 5);
+  const kids = L.rankRecipes(S.pantry, S.family.servings, { meal: 'Hauptgericht', kidOnly: true, recent: recentIds() }).slice(0, 6);
   const todays = S.plan.filter((e) => e.date === today());
   const plan = L.cheapestPlan(S.shopping, { favorite: S.settings.favorite, overrides: S.settings.priceOverrides, enabled: S.settings.stores });
   const tip = COACH_TIPS[Math.floor(Date.now() / 864e5) % COACH_TIPS.length];
   const lastPhoto = photoList.find((p) => p.kind === 'vorrat');
   return `
   <div class="navbar"><button class="action" data-push="settings" aria-label="Einstellungen">${I.gear}</button><button class="avatar" data-act="switch-member">${esc(m.name[0] || '?')}</button></div>
-  <h1 class="largetitle">${greet}, ${esc(m.name)}</h1>
+  <h1 class="largetitle">${greet}${m.name && m.name !== 'Ich' ? `, ${esc(m.name)}` : ''}</h1>
   <p class="subtitle">${dayName(today(), true)}</p>
   <div class="stagger">
   <button class="hero" data-push="coach" style="width:100%;text-align:left">
@@ -136,6 +136,7 @@ VIEWS.start = () => {
 
   <div class="section-h"><h2>Für ${esc(S.family.kidName)}</h2><button class="link" data-push="rezepte" data-filter="kind">Alle</button></div>
   <div class="hscroll">${kids.map((x) => recipeCard(x)).join('')}</div>
+  <div class="kidbox" style="margin-top:0">🌱 <b>Langsam ranführen:</b> ${esc(KID_TIPS[Math.floor(Date.now() / 864e5) % KID_TIPS.length])}</div>
 
   <div class="section-h"><h2>Coach-Tipp</h2></div>
   <div class="tipcard"><div class="e">💡</div><div>${esc(tip)}</div></div>
@@ -156,11 +157,14 @@ VIEWS.plan = () => {
   const days = L.weekDates(ui.weekOffset);
   const kw = isoWeek(new Date(days[0] + 'T12:00'));
   const missing = L.missingForPlan(S.plan.filter((e) => days.includes(e.date)), S.pantry);
+  const soon = L.missingForPlan(S.plan.filter((e) => nextDays().includes(e.date)), S.pantry);
+  const n = S.settings.shopDays;
   return `
   <div class="navbar"><span></span><button class="action" data-act="autofill">Automatisch füllen</button></div>
   <h1 class="largetitle">Wochenplan</h1>
   <div class="navbar" style="margin-bottom:10px"><button class="btn small secondary" data-act="week-prev">‹ Vorher</button><b>KW ${kw}</b><button class="btn small secondary" data-act="week-next">Nächste ›</button></div>
-  ${missing.length ? `<button class="btn secondary" data-act="plan-to-shop" style="margin-bottom:12px">🛒 ${missing.length} fehlende Zutaten auf die Einkaufsliste</button>` : ''}
+  ${soon.length ? `<button class="btn" data-act="soon-to-shop" style="margin-bottom:10px">🛒 Einkauf ${n === 1 ? 'heute' : `nächste ${n} Tage`}: ${soon.length} Zutaten</button>` : ''}
+  ${missing.length > soon.length ? `<button class="btn secondary" data-act="plan-to-shop" style="margin-bottom:12px">Ganze Woche: ${missing.length} Zutaten auf die Liste</button>` : ''}
   <div class="week">${days.map((d, i) => `
     <div class="day ${d === today() ? 'today' : ''}" style="animation-delay:${i * 0.04}s">
       <div class="dh"><b>${new Date(d + 'T12:00').toLocaleDateString('de-DE', { weekday: 'long' })}</b><span>${new Date(d + 'T12:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}</span></div>
@@ -173,6 +177,11 @@ VIEWS.plan = () => {
     </div>`).join('')}</div>
   <p class="footnote mt">Tipp: „Gekocht“ antippen, dann zieht die App die Zutaten vom Vorrat ab und setzt Leeres auf die Einkaufsliste.</p>`;
 };
+
+/** Die Tage bis zum nächsten Einkauf (heute + shopDays - 1). */
+function nextDays() {
+  return Array.from({ length: S.settings.shopDays }, (_, i) => { const d = new Date(); d.setDate(d.getDate() + i); return L.isoDate(d); });
+}
 
 function isoWeek(d) {
   const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
@@ -296,6 +305,7 @@ PAGES.rezept = ({ id }) => {
     ${m.items.map((x) => { const p = L.productOf(x.name); return `<div class="row ing-row"><div class="ic" style="background:var(--fill)">${p?.emoji || '•'}</div><div class="main"><div class="t">${esc(x.name)}</div></div><span class="val ${x.ok ? 'have' : 'miss'}">${L.fmtQty(x.need, p?.unit || 'g')} ${x.ok ? '✓' : x.have ? '· zu wenig' : '· fehlt'}</span></div>`; }).join('')}
   </div>
   <div class="kidbox">⭐ <b>Für ${esc(S.family.kidName)}:</b> ${esc(r.kidTip)}</div>
+  ${r.device ? `<div class="kidbox" style="background:rgba(0,122,255,.1)">🔧 <b>Mit euren Geräten:</b> ${esc(r.device)}</div>` : ''}
   <div class="caption">Zubereitung</div>
   <ol class="group steps">${r.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
   <div class="btns">
@@ -378,6 +388,7 @@ PAGES.settings = () => {
   <div class="group">
     ${Object.entries(STORES).map(([k, v]) => `<div class="row"><span class="store-logo" style="background:${v.color};color:${v.text}">${v.name.toUpperCase()}</span><div class="main"></div><button class="check ${s.stores.includes(k) ? 'on' : ''}" data-store-toggle="${k}"></button></div>`).join('')}
     <div class="row"><div class="main">Bei Gleichstand</div><select data-setting="favorite">${Object.entries(STORES).map(([k, v]) => `<option value="${k}" ${s.favorite === k ? 'selected' : ''}>${v.name}</option>`).join('')}</select></div>
+    <div class="row"><div class="main">Einkaufen alle</div><div class="stepper"><button data-shopdays="-1">−</button><span>${s.shopDays} ${s.shopDays === 1 ? 'Tag' : 'Tage'}</span><button data-shopdays="1">+</button></div></div>
     <button class="row chev" data-act="edit-prices"><div class="main">Preise anpassen</div><span class="val">${Object.keys(s.priceOverrides).length || ''}</span></button>
   </div>
 
@@ -406,7 +417,7 @@ function onboarding() {
       </div>
       <div class="caption" style="text-align:left">Wer nutzt die App auf diesem Handy?</div>
       <div class="group" style="text-align:left">
-        ${S.family.members.map((m) => `<div class="row"><input data-member-name="${m.id}" value="${esc(m.name)}" style="text-align:left"><button class="btn small" data-start-as="${m.id}">Das bin ich</button></div>`).join('')}
+        ${S.family.members.map((m, i) => `<div class="row"><input data-member-name="${m.id}" value="${['Ich', 'Partnerin'].includes(m.name) ? '' : esc(m.name)}" placeholder="${i ? 'Name Partner/in' : 'Dein Name'}" style="text-align:left"><button class="btn small" data-start-as="${m.id}">Das bin ich</button></div>`).join('')}
       </div>
     </div></section>`;
 }
@@ -475,9 +486,10 @@ function bind(root) {
   root.querySelectorAll('[data-filter-set]').forEach((b) => (b.onclick = () => { ui.recipeFilter = b.dataset.filterSet; render(); }));
   root.querySelectorAll('[data-act]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); ACT[b.dataset.act]?.(b); }));
   root.querySelectorAll('[data-start-as]').forEach((b) => (b.onclick = () => commit((s) => { s.activeMember = b.dataset.startAs; s.onboarded = true; })));
-  root.querySelectorAll('[data-member-name]').forEach((i) => (i.onchange = () => { S.family.members.find((m) => m.id === i.dataset.memberName).name = i.value.trim() || 'Ich'; save(S); }));
+  root.querySelectorAll('[data-member-name]').forEach((i) => (i.onchange = () => { S.family.members.find((m) => m.id === i.dataset.memberName).name = i.value.trim() || (i.dataset.memberName === 'p1' ? 'Ich' : 'Partnerin'); save(S); }));
   root.querySelectorAll('[data-family]').forEach((i) => (i.onchange = () => { S.family[i.dataset.family] = i.value.trim(); save(S); }));
   root.querySelectorAll('[data-portions]').forEach((b) => (b.onclick = () => commit((s) => { s.family.servings = Math.max(1, Math.min(8, s.family.servings + Number(b.dataset.portions))); })));
+  root.querySelectorAll('[data-shopdays]').forEach((b) => (b.onclick = () => commit((s) => { s.settings.shopDays = Math.max(1, Math.min(7, s.settings.shopDays + Number(b.dataset.shopdays))); })));
   root.querySelectorAll('[data-ai]').forEach((i) => (i.onchange = () => commit((s) => { s.settings.ai[i.dataset.ai] = i.value.trim(); if (i.dataset.ai === 'provider') s.settings.ai.model = ''; })));
   root.querySelectorAll('[data-setting]').forEach((i) => (i.onchange = () => commit((s) => { s.settings[i.dataset.setting] = i.value; })));
   root.querySelectorAll('[data-store-toggle]').forEach((b) => (b.onclick = () => commit((s) => { const k = b.dataset.storeToggle; s.settings.stores = s.settings.stores.includes(k) ? s.settings.stores.filter((x) => x !== k) : [...s.settings.stores, k]; if (!s.settings.stores.length) s.settings.stores = [k]; })));
@@ -528,9 +540,12 @@ const ACT = {
     let pantry = S.pantry.map((i) => ({ ...i }));
     const used = S.plan.filter((e) => days.includes(e.date)).map((e) => e.recipeId);
     const added = [];
+    const isSoup = (id) => L.recipeById(id)?.meal === 'Suppe';
+    const maxSoups = Math.max(1, Math.floor(days.length / 2)); // Abwechslung: nicht nur Suppen
     for (const d of days) for (const slot of ['Mittag', 'Abend']) {
       if (S.plan.some((e) => e.date === d && e.slot === slot)) continue;
-      const ranked = L.rankRecipes(pantry, S.family.servings, { meal: 'Hauptgericht', recent: [...recentIds(), ...used] });
+      const soupsFull = used.filter(isSoup).length >= maxSoups;
+      const ranked = L.rankRecipes(pantry, S.family.servings, { meal: 'Hauptgericht', recent: [...recentIds(), ...used] }).filter((x) => !(soupsFull && x.recipe.meal === 'Suppe'));
       // Abends eher leichter, mittags Kind-taugliches bevorzugen
       const pick = ranked.find((x) => !used.includes(x.recipe.id) && (slot === 'Abend' ? x.recipe.kcal <= 520 : x.recipe.kid)) || ranked.find((x) => !used.includes(x.recipe.id)) || ranked[0];
       used.push(pick.recipe.id);
@@ -544,6 +559,11 @@ const ACT = {
   'plan-to-shop': () => {
     const days = L.weekDates(ui.weekOffset);
     const miss = L.missingForPlan(S.plan.filter((e) => days.includes(e.date)), S.pantry);
+    commit((s) => { s.shopping = L.mergeShopping(s.shopping, miss, 'plan'); });
+    toast(`${miss.length} Zutaten auf der Einkaufsliste`);
+  },
+  'soon-to-shop': () => {
+    const miss = L.missingForPlan(S.plan.filter((e) => nextDays().includes(e.date)), S.pantry);
     commit((s) => { s.shopping = L.mergeShopping(s.shopping, miss, 'plan'); });
     toast(`${miss.length} Zutaten auf der Einkaufsliste`);
   },
