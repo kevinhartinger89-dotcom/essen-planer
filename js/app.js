@@ -2,7 +2,7 @@ import { CATALOG, RECIPES, STORES, COACH_TIPS, KID_TIPS, SEASON_LIST } from './d
 import * as CH from './charts.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v27';
+export const APP_VERSION = 'v28';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -445,7 +445,7 @@ VIEWS.plan = () => {
       }).join('')}
     </div>`).join('')}</div>
   ${(() => { const wk = S.plan.filter((e) => days.includes(e.date)); const inCal = wk.filter((e) => e.cal).length; return `<div class="btns"><button class="btn secondary" data-act="export-ics">📆 ${inCal && inCal === wk.length ? 'Alles im Kalender' : inCal ? `${wk.length - inCal} neue in den Kalender` : 'Woche in den Kalender'}</button></div>
-  ${inCal ? `<p class="footnote center">📆 = schon im Kalender (${inCal}). Wird nicht doppelt übertragen. <button class="link" data-act="cal-reset">Markierung zurücksetzen</button></p>` : ''}`; })()}
+  ${inCal ? `<p class="footnote center">📆 = schon im Kalender (${inCal}). Wird nicht doppelt übertragen. <button class="link" data-act="cal-reset" style="color:var(--blue)">Markierung zurücksetzen</button></p>` : ''}`; })()}
   <p class="footnote mt">Tipp: „Gekocht“ antippen, dann zieht die App die Zutaten vom Vorrat ab und setzt Leeres auf die Einkaufsliste.</p>`;
 };
 
