@@ -26,7 +26,8 @@ Läuft im Browser und lässt sich auf dem iPhone über „Teilen > Zum Home-Bild
   Automatisch mit eigenem API-Schlüssel (Einstellungen > KI): Claude, Gemini oder OpenAI. Das kostet je nach Anbieter.
 - **Daten liegen nur auf dem Gerät** (localStorage + IndexedDB). Teilen mit der Partnerin über
   Einstellungen > Daten exportieren/importieren. Ein gemeinsamer Login mit Sync ist noch nicht gebaut.
-- **Rezeptbilder** kommen von TheMealDB (kostenlos) und dienen nur als Inspiration. Sie zeigen nicht exakt das Rezept.
+- **Rezeptbilder** sind je Rezept fest ausgesucht (TheMealDB und Wikimedia Commons, kostenlos) und dienen als
+  Inspiration. Bildnachweise stehen in der App unter Einstellungen.
 - kcal-Angaben sind Schätzungen. Die App ersetzt keine ärztliche Beratung.
 
 ## Lokal starten
@@ -61,7 +62,7 @@ Zutatennamen müssen genau so im `CATALOG` stehen (der Test prüft das).
 
 ```js
 { id: 'mein-rezept', name: 'Name', kcal: 450, time: 25, kid: true, meal: 'Hauptgericht',
-  img: 'englischer Suchbegriff', imgFallback: 'Chicken', emoji: '🍲', kidTip: 'Tipp fürs Kind',
+  photo: 'https://…/bild.jpg', credit: { by: 'Quelle', url: 'https://…' }, emoji: '🍲', kidTip: 'Tipp fürs Kind',
   ing: [['Nudeln', 90], ['Passierte Tomaten', 150]], steps: ['Schritt 1', 'Schritt 2'] }
 ```
 

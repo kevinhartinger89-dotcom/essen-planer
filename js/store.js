@@ -109,27 +109,8 @@ export async function shrink(file, max = 1600) {
   }
 }
 
-// ---------- Rezeptbilder (TheMealDB, kostenlos, nur Inspiration) ----------
-const IMG_KEY = 'essen-planer-img-cache';
-const imgCache = (() => { try { return JSON.parse(localStorage.getItem(IMG_KEY)) || {}; } catch { return {}; } })();
-
-export async function recipeImage(recipe) {
-  if (recipe.id in imgCache) return imgCache[recipe.id];
-  const hash = [...recipe.id].reduce((a, c) => a + c.charCodeAt(0), 0);
-  let url = null;
-  try {
-    const r = await fetch(`https://www.themealdb.com/api/json/v1/1/search.php?s=${encodeURIComponent(recipe.img)}`);
-    const j = await r.json();
-    if (j.meals?.length) url = j.meals[hash % j.meals.length].strMealThumb;
-    if (!url && recipe.imgFallback) {
-      const r2 = await fetch(`https://www.themealdb.com/api/json/v1/1/filter.php?i=${encodeURIComponent(recipe.imgFallback)}`);
-      const j2 = await r2.json();
-      if (j2.meals?.length) url = j2.meals[hash % j2.meals.length].strMealThumb;
-    }
-  } catch {
-    return null; // offline: nicht cachen, später erneut versuchen
-  }
-  imgCache[recipe.id] = url;
-  localStorage.setItem(IMG_KEY, JSON.stringify(imgCache));
-  return url;
+// ---------- Rezeptbilder ----------
+// Jedes Rezept hat ein fest zugeordnetes Bild (recipe.photo). Keine automatische Suche mehr.
+export function recipeImage(recipe) {
+  return recipe.photo || null;
 }

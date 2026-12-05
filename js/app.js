@@ -140,7 +140,7 @@ VIEWS.start = () => {
 
   <div class="section-h"><h2>Coach-Tipp</h2></div>
   <div class="tipcard"><div class="e">💡</div><div>${esc(tip)}</div></div>
-  <p class="footnote center mt">Rezeptbilder: TheMealDB, nur zur Inspiration.</p>`;
+  <p class="footnote center mt">Bilder dienen als Inspiration. Nachweise unter Einstellungen.</p>`;
 };
 
 function planRow(e) {
@@ -399,6 +399,8 @@ PAGES.settings = () => {
     <button class="row chev" data-act="copy-ai-recipe"><div class="ic" style="background:#af52de;color:#fff">✨</div><div class="main"><div class="t">Rezept-Auftrag für beliebige KI kopieren</div></div></button>
   </div>
   <p class="footnote">Gemeinsamer Login mit Sync kommt als nächster Schritt (kostenloser Datenbank-Tarif). Bis dahin: exportieren und auf dem anderen Handy importieren.</p>
+  <div class="caption">Bildnachweise</div>
+  <div class="group plain">${RECIPES.filter((r) => r.credit).map((r) => `<a class="row" href="${r.credit.url}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><div class="main"><div class="t" style="font-size:15px">${esc(r.name)}</div><div class="s">${esc(r.credit.by)}${r.credit.license ? ` · ${esc(r.credit.license)} · Wikimedia Commons` : ''}</div></div></a>`).join('')}</div>
   <div class="btns"><button class="btn danger" data-act="reset">Alle Daten löschen</button></div>
   <p class="footnote center mt">Essensplaner · Daten nur auf diesem Gerät</p>`;
 };
@@ -461,7 +463,6 @@ async function copy(text) {
 }
 
 // ---------------- Bilder ----------------
-const recipeImgCache = new Map();
 function hydrateImages(root) {
   root.querySelectorAll('img[data-rimg]').forEach(async (img) => {
     const id = img.dataset.rimg;
@@ -469,8 +470,7 @@ function hydrateImages(root) {
     let url = null;
     const own = S.recipePhotos?.[id];
     if (own && photoURL.get(own)) url = photoURL.get(own);
-    else if (recipeImgCache.has(id)) url = recipeImgCache.get(id);
-    else { url = await recipeImage(r); recipeImgCache.set(id, url); }
+    else url = recipeImage(r);
     if (!url) return;
     img.onload = () => { img.classList.add('loaded'); img.style.opacity = 1; if (img.style.position === 'absolute') { img.style.width = '100%'; img.style.height = '100%'; img.style.objectFit = 'cover'; img.style.inset = '0'; } };
     img.src = url;
