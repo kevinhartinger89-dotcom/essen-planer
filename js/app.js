@@ -3,7 +3,7 @@ import * as CH from './charts.js';
 import { I as IC } from './icons.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v38';
+export const APP_VERSION = 'v39';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -774,9 +774,9 @@ VIEWS.vorrat = () => {
     <div class="group">${list.sort((a, b) => a.name.localeCompare(b.name)).map((it) => {
       const p = L.productOf(it.name);
       const low = p && it.qty < p.pack * 0.25;
-      return `<div class="row"><button class="ic" style="background:var(--fill)" data-edit-pantry="${it.id}">${prodIcon(it.name, true)}</button>
+      return `<div class="swipe" data-swipe="${it.id}"><button class="swipe-del" data-swipe-del="${it.id}" data-list="pantry">Löschen</button><div class="row"><button class="ic" style="background:var(--fill)" data-edit-pantry="${it.id}">${prodIcon(it.name, true)}</button>
         <button class="main" data-edit-pantry="${it.id}" style="text-align:left"><div class="t">${esc(it.name)}</div>${low ? '<div class="s" style="color:var(--orange)">Fast leer</div>' : ''}</button>
-        <div class="stepper"><button data-step="${it.id}|-1" aria-label="weniger">−</button><span>${L.fmtQty(it.qty, it.unit)}</span><button data-step="${it.id}|1" aria-label="mehr">+</button></div></div>`;
+        <div class="stepper"><button data-step="${it.id}|-1" aria-label="weniger">−</button><span>${L.fmtQty(it.qty, it.unit)}</span><button data-step="${it.id}|1" aria-label="mehr">+</button></div></div></div>`;
     }).join('')}</div>`).join('')}
   ${S.pantry.length ? '<div class="btns"><button class="btn secondary" data-act="copy-pantry">Vorrat als Text kopieren (für andere KI)</button></div>' : ''}`;
 };
@@ -827,7 +827,8 @@ VIEWS.einkauf = () => {
     ${open.length && singles.length > 1 ? `<div class="caption">Alles in einem Laden</div><div class="group plain">${singles.map(([s, v], i) => `<div class="row"><div class="main">${STORES[s].name}${i === 0 ? ' <span class="badge green">günstigster</span>' : ''}</div><span class="val">${eur(v)}</span></div>`).join('')}</div>
     <p class="footnote">🏷️ = Angebot, das Claude im Netz gefunden hat, mit Quelle (tippen zeigt sie). Alle anderen Preise sind Schätzungen aus typischen Prospekt- und Regalpreisen, keine Live-Preise. Eigene Preise unter Einstellungen > Preise.</p>` : ''}
   ` : `${L.aisleGroups(open).map(([cat, items]) => `<div class="caption">${esc(cat)}</div><div class="group">${items.map((it) => row(it, null)).join('')}</div>`).join('')}`}
-  ${done.length ? `<div class="caption">Erledigt</div><div class="group">${done.map((it) => row(it, null)).join('')}</div>
+  ${done.length ? `<div class="caption" style="display:flex;justify-content:space-between;align-items:center"><span>Erledigt (${done.length})</span><button class="link" data-act="toggle-done" style="font-size:15px;text-transform:none;color:var(--blue)">${S.settings.hideDone ? 'Einblenden' : 'Ausblenden'}</button></div>
+    ${S.settings.hideDone ? '' : `<div class="group">${done.map((it) => row(it, null)).join('')}</div>`}
     <p class="footnote">Abgehakt = im Wagen. In den Vorrat kommt es erst beim Abschließen.</p>` : ''}
   ${S.shopping.length ? `<div class="btns two"><button class="btn" data-act="finish-shop">✅ Einkauf abschließen</button><label class="btn secondary" style="display:flex;align-items:center;justify-content:center;gap:6px">🧾 Kassenzettel<input type="file" accept="image/*" data-receipt hidden></label></div>
     <p class="footnote center">Kassenzettel: Claude liest Artikel und echte Preise, du bestätigst vor dem Buchen.</p>` : ''}`;
@@ -1356,6 +1357,7 @@ function bind(root) {
 }
 
 const ACT = {
+  'toggle-done': () => commit((s) => { s.settings.hideDone = !s.settings.hideDone; }),
   'cheat-day': () => cheatDaySheet(),
   'cheat-today': () => cheatSheet(today(), 'Abend'),
   taste: () => tasteSheet(false),
@@ -2183,9 +2185,10 @@ function wireSwipe(root) {
     row.addEventListener('click', (e) => { if (el.classList.contains('open') || mode === 'x') { e.stopPropagation(); e.preventDefault(); if (mode !== 'x') { el.classList.remove('open'); row.style.transform = ''; } mode = null; } }, true);
   });
   root.querySelectorAll('[data-swipe-del]').forEach((b) => (b.onclick = () => {
-    const it = S.shopping.find((x) => x.id === b.dataset.swipeDel); if (!it) return;
+    const list = b.dataset.list === 'pantry' ? 'pantry' : 'shopping'; // Vorrat: nur weg, nichts auf die Einkaufsliste
+    const it = S[list].find((x) => x.id === b.dataset.swipeDel); if (!it) return;
     const el = b.closest('.swipe'); el.classList.add('gone');
-    setTimeout(() => { commit((s) => { s.shopping = s.shopping.filter((x) => x.id !== it.id); }); toast(`${it.name} gelöscht`); }, 220);
+    setTimeout(() => { commit((s) => { s[list] = s[list].filter((x) => x.id !== it.id); }); toast(`${it.name} gelöscht`); }, 220);
   }));
 }
 
