@@ -11,6 +11,8 @@ export const defaultState = () => ({
     kidName: 'Kind',
     servings: 2.5, // 2 Erwachsene + 1 Kind ≈ 2,5 Portionen
     dislikes: '',
+    cuisines: null, // Lieblingsküchen (IDs aus CUISINES); null = noch nie gefragt
+    cuisineNote: '', // eigene Worte, z. B. "Omas Rouladen, griechisch"
   },
   activeMember: 'p1',
   pantry: [],
@@ -22,7 +24,7 @@ export const defaultState = () => ({
   priceLog: [], // Preisverlauf: { name, store, price (je Packung), date, src: 'bon'|'hand' }
   offers: { checked: 0, plz: '', hint: '', items: [] }, // gefundene Prospekt-Angebote (mit Quelle und Gültigkeit)
   watch: [], // Merkliste: { id, name, target, checked, result }
-  settings: { shopDays: 2, favorite: 'penny', stores: ['edeka', 'penny', 'netto'], priceOverrides: {}, plz: '', searchModel: 'claude-sonnet-5-5', clever: true, ai: { enabled: false, provider: 'claude', key: '', model: '' } },
+  settings: { shopDays: 2, favorite: 'penny', stores: ['edeka', 'penny', 'netto'], priceOverrides: {}, plz: '', searchModel: 'claude-sonnet-5-5', clever: true, cheatDay: '', ai: { enabled: false, provider: 'claude', key: '', model: '' } },
   onboarded: false,
 });
 

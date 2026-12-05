@@ -4,7 +4,7 @@
 //  - "gemini": Google Gemini API mit eigenem Schlüssel (Gratis-Kontingent mit Limits)
 //  - "openai": OpenAI API (ChatGPT) mit eigenem Schlüssel (kostenpflichtig, wenige Cent pro Foto)
 // Der Schlüssel bleibt nur auf diesem Gerät (localStorage) und geht direkt an den Anbieter.
-import { CATALOG } from './data.js';
+import { CATALOG, CUISINES } from './data.js';
 
 export const PROVIDERS = {
   manual: { name: 'Jede KI per Kopieren (kostenlos)', needsKey: false },
@@ -65,6 +65,12 @@ async function post(url, headers, body) {
   return { res, j };
 }
 
+/** Satz zu den Lieblingsküchen für alle Aufträge an die KI ("" wenn nichts gewählt). */
+export function tasteLine(taste) {
+  if (!taste) return '';
+  return `\nUnsere Lieblingsküchen (Schwerpunkt für ALLE Vorschläge, unabhängig vom Abnehmen): ${taste}. Schlag vor allem Gerichte aus diesen Richtungen vor, leicht und alltagstauglich gekocht; ab und zu etwas anderes zur Abwechslung ist okay.`;
+}
+
 export function inventoryPrompt(known = []) {
   const names = CATALOG.map((p) => `${p.name} (${p.unit})`).join(', ');
   const extra = known.filter((n) => !CATALOG.some((p) => p.name === n));
@@ -84,9 +90,9 @@ Regeln:
 - Keine Getränke außer Milch, keine Gewürze.${extra.length ? `\n- Diese Namen stehen schon in unserem Vorrat. Erkennst du eines davon wieder, verwende genau diesen Namen: ${extra.join(', ')}.` : ''}`;
 }
 
-export function recipePrompt({ pantryText, people, dislikes }) {
+export function recipePrompt({ pantryText, people, dislikes, taste = '' }) {
   return `Wir sind eine Familie (${people}). Ziel: abnehmen, günstig kochen. Kein Schweinefleisch. Wenig Fleisch: lieber eiweißreich vegetarisch oder gesunde Salate. Wenn Fleisch, dann mager wie Hähnchenbrust oder Pute, nichts mit Knochen, Fett oder Sehnen (keine Chicken Wings oder Schenkel).
-Das Kind (4 Jahre) isst nur Nudeln, Chicken Nuggets, Tomatensauce und Gemüsesuppe.${dislikes ? `\nMögen wir nicht: ${dislikes}.` : ''}
+Das Kind (4 Jahre) isst nur Nudeln, Chicken Nuggets, Tomatensauce und Gemüsesuppe.${dislikes ? `\nMögen wir nicht: ${dislikes}.` : ''}${tasteLine(taste)}
 Unser Vorrat:
 ${pantryText}
 
@@ -279,20 +285,21 @@ export async function testConnection({ provider, key, model }) {
 }
 
 // ---------- Eigene Rezepte aus dem Vorrat (Claude schreibt sie) ----------
-export function customRecipePrompt({ focus, pantry, catalog, people, dislikes, exclude = [] }) {
-  return `Wir sind eine Familie (${people}). Ziel: abnehmen, günstig, schnell. Kein Schweinefleisch. Fleisch nur mager (Hähnchenbrust, Pute, mageres Rind), nichts mit Knochen, Fett oder Sehnen. Wir mögen schwäbische Küche, Soße, Salate, vegetarisch.
-Das Kind (4 Jahre) ist wählerisch: mag Nudeln, Chicken Nuggets, Tomatensauce, Gemüsesuppe, Maultaschen. Gemüse nicht verstecken.${dislikes ? `\nMögen wir nicht: ${dislikes}.` : ''}
+export function customRecipePrompt({ focus, pantry, catalog, people, dislikes, exclude = [], taste = '' }) {
+  return `Wir sind eine Familie (${people}). Ziel: abnehmen, günstig, schnell. Kein Schweinefleisch. Fleisch nur mager (Hähnchenbrust, Pute, mageres Rind), nichts mit Knochen, Fett oder Sehnen. Wir mögen Soße, Salate, vegetarisch.
+Das Kind (4 Jahre) ist wählerisch: mag Nudeln, Chicken Nuggets, Tomatensauce, Gemüsesuppe, Maultaschen. Gemüse nicht verstecken.${dislikes ? `\nMögen wir nicht: ${dislikes}.` : ''}${tasteLine(taste)}
 
 Gerade neu im Vorrat, unbedingt verwenden: ${focus.join(', ')}
 Weiterer Vorrat: ${pantry || '(fast leer)'}
 ${exclude.length ? `Diese Gerichte gibt es schon, bitte nicht wiederholen: ${exclude.join(', ')}\n` : ''}
-Schreib 4 deutlich verschiedene, alltagstaugliche Hauptgerichte aus verschiedenen Küchen (z. B. schwäbisch, italienisch, asiatisch, orientalisch, Salat, veganes Fast Food) (450–600 kcal pro Erwachsenen-Portion), die das Neue verwenden und möglichst viel aus dem Vorrat nehmen.
+Schreib 4 deutlich verschiedene, alltagstaugliche Hauptgerichte ${taste ? `(mindestens 3 davon aus unseren Lieblingsküchen, gern gemischt)` : 'aus verschiedenen Küchen (z. B. schwäbisch, italienisch, asiatisch, orientalisch, Salat, veganes Fast Food)'} (450–600 kcal pro Erwachsenen-Portion), die das Neue verwenden und möglichst viel aus dem Vorrat nehmen.
 Zutaten NUR mit diesen Namen (genau so geschrieben), Menge pro Erwachsenen-Portion in der angegebenen Einheit:
 ${catalog}
 Gewürze, Essig, Salz, Kräuter nicht als Zutat, sondern in den Schritten nennen.
 
 Antworte nur mit JSON:
-{"rezepte":[{"name":"…","emoji":"ein Emoji","kcal":520,"zeit_min":25,"kind":true,"vorkochen":false,"zutaten":[["Katalogname",150]],"schritte":["…","…"],"kind_tipp":"…"}]}`;
+{"rezepte":[{"name":"…","emoji":"ein Emoji","kueche":["italienisch"],"kcal":520,"zeit_min":25,"kind":true,"vorkochen":false,"zutaten":[["Katalogname",150]],"schritte":["…","…"],"kind_tipp":"…"}]}
+"kueche": 1–2 passende Werte aus: ${CUISINES.map((c) => c.id).join(', ')}.`;
 }
 
 /** Eine reine Text-Anfrage an Claude (eigener Schlüssel oder freigegebener Zugang). */
@@ -313,6 +320,7 @@ export async function askClaude({ provider, key }, prompt, { model = 'claude-son
 export function chatSystem(context, catalog = '') {
   return `Du bist der Assistent im Essensplaner einer Familie. Antworte auf Deutsch, kurz und freundlich (meist 1–4 Sätze, Aufzählungen nur wenn nötig). Nutze NUR die Daten unten; wenn etwas nicht drinsteht, sag das ehrlich.
 Familienregeln: kein Schweinefleisch, abnehmen, Fleisch nur mager, das Kind (4) ist wählerisch.
+Richte Ideen und neue Rezepte nach den LIEBLINGSKÜCHEN der Familie (siehe Daten unten) aus, unabhängig vom Abnehmziel; leicht gekocht ist gut, aber der Geschmack soll zur Küche passen.
 Preise in der App sind Schätzungen.
 
 Wenn es passt, schlage am Ende bis zu 3 Aktionen vor, als letzte Zeile genau so:
@@ -321,7 +329,7 @@ Nur Rezept-IDs aus der Liste verwenden. Keine Aktionen erfinden, die nicht helfe
 
 Nennt jemand ein Gericht oder will Ideen, liefere SOFORT ein konkretes Rezept als Aktion, ohne Rückfrage: passt eines aus der Liste, nimm {"typ":"rezept","id":"…"} (die App zeigt dann Knöpfe zum Ansehen, Einplanen und „Fehlendes in den Einkaufskorb“, abgeglichen mit dem Vorrat). Nenne im Text kurz, was davon schon im Vorrat ist.
 Fragt jemand nach einem Gericht, das es in der Rezeptliste nicht gibt (z. B. Flammkuchen), dann NICHT nachfragen und NICHT auf andere Gerichte ausweichen, sondern sofort selbst ein passendes, leichtes Familienrezept schreiben: im Text 1–2 Sätze dazu (was es ist, kcal, Zeit, was davon im Vorrat ist), und das Rezept als Aktion:
-{"typ":"neues_rezept","rezept":{"name":"…","emoji":"🫓","kcal":520,"zeit_min":25,"kind":true,"vorkochen":false,"zutaten":[["Katalogname",Menge pro Erwachsenen-Portion]],"schritte":["…"],"kind_tipp":"…"}}
+{"typ":"neues_rezept","rezept":{"name":"…","emoji":"🫓","kueche":["…"],"kcal":520,"zeit_min":25,"kind":true,"vorkochen":false,"zutaten":[["Katalogname",Menge pro Erwachsenen-Portion]],"schritte":["…"],"kind_tipp":"…"}}
 Zutaten dabei NUR mit diesen Katalognamen (Einheit in Klammern), Gewürze, Salz, Kräuter nur in den Schritten nennen:
 ${catalog}
 
