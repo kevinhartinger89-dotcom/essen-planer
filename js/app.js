@@ -2,7 +2,7 @@ import { CATALOG, RECIPES, STORES, COACH_TIPS, KID_TIPS, SEASON_LIST } from './d
 import * as CH from './charts.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v31';
+export const APP_VERSION = 'v32';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -315,9 +315,27 @@ function chatSheet() {
   });
 }
 
+// ---------------- Preisverlauf ----------------
+function logPrice(s, name, store, price, date, src) {
+  s.priceLog ||= [];
+  // gleicher Tag + Laden: nur den neuesten Preis behalten
+  s.priceLog = s.priceLog.filter((x) => !(x.name === name && x.store === store && x.date === date));
+  s.priceLog.push({ name, store, price, date: date || today(), src });
+}
+const priceHist = (name) => (S.priceLog || []).filter((x) => x.name === name || L.kindOf(x.name) === L.kindOf(name)).sort((a, b) => a.date.localeCompare(b.date));
+function lastPaid(name) { const h = priceHist(name).filter((x) => x.src === 'bon'); return h[h.length - 1] || null; }
+function priceHistoryHtml(name) {
+  const h = priceHist(name);
+  if (!h.length) return '<p class="footnote">Noch kein Preisverlauf. Er entsteht mit jedem Kassenzettel oder wenn ihr einen Preis korrigiert.</p>';
+  const fd = (d) => new Date(d + 'T12:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric', year: '2-digit' });
+  const first = h[0].price, last = h[h.length - 1].price, diff = last - first;
+  const chart = h.length >= 2 ? CH.line('Preisverlauf', `${diff > 0.005 ? '▲' : diff < -0.005 ? '▼' : '='} ${eur(Math.abs(diff))} seit ${fd(h[0].date)}`, h.slice(-20).map((x) => ({ label: `${fd(x.date)} ${STORES[x.store]?.name || x.store}`, value: x.price })), { unit: ' €', dec: 2 }) : '';
+  return `${chart}<div class="group plain" style="margin-top:8px">${h.slice(-8).reverse().map((x) => `<div class="row"><div class="main">${fd(x.date)} · ${STORES[x.store]?.name || esc(x.store)}<div class="s">${x.src === 'bon' ? '🧾 Kassenzettel' : '✏️ von Hand'}</div></div><span class="val">${eur(x.price)}</span></div>`).join('')}</div>`;
+}
+
 // ---------------- Einkauf abschließen / Kassenzettel ----------------
 /** Vorschau: jeder Artikel einzeln an/aus, Menge anpassbar. Erst "Buchen" ändert Vorrat, Liste und (beim Bon) die bestätigten Preise. */
-function finishSheet(items, { store = null, title = 'Einkauf abschließen' } = {}) {
+function finishSheet(items, { store = null, title = 'Einkauf abschließen', date = null } = {}) {
   const st = items.map((x) => ({ ...x, on: true }));
   const draw = (sh) => {
     sh.querySelector('[data-list]').innerHTML = st.map((it, i) => `<div class="row"><button class="check ${it.on ? 'on' : ''}" data-tog="${i}"></button>
@@ -344,10 +362,10 @@ function finishSheet(items, { store = null, title = 'Einkauf abschließen' } = {
         s.pantry = L.addToPantry(s.pantry, chosen.map(({ name, qty, unit }) => ({ name, qty, unit })));
         // Von der Liste: genau diese Einträge; vom Bon: passende Artikel (auch Sorten, z. B. Feldsalat für Blattsalat)
         s.shopping = s.shopping.filter((i) => !(ids.has(i.id) || (!ids.size && kinds.has(L.kindOf(i.name)))));
-        if (store) for (const x of chosen) if (x.perPack && L.productOf(x.name)) s.settings.priceOverrides[x.name] = { ...(s.settings.priceOverrides[x.name] || {}), [store]: x.perPack };
+        if (store) for (const x of chosen) if (x.perPack && L.productOf(x.name)) { s.settings.priceOverrides[x.name] = { ...(s.settings.priceOverrides[x.name] || {}), [store]: x.perPack }; logPrice(s, x.name, store, x.perPack, date, 'bon'); }
       });
       toast(`${chosen.length} Artikel im Vorrat ✓`);
-      afterAdd(chosen.map((x) => x.name));
+      if (chosen.length <= 6) afterAdd(chosen.map((x) => x.name)); // großer Einkauf: keine Extra-Karte, die Startseite zeigt sie
     };
   });
 }
@@ -359,7 +377,7 @@ async function receiptFlow(file) {
     const j = await readReceipt(file, S.settings.ai);
     const r = L.receiptItems(j);
     if (!r.items.length) throw new Error('Auf dem Foto wurden keine Artikel erkannt. Bitte den Bon gerade und ganz aufs Bild nehmen.');
-    finishSheet(r.items, { store: r.store, title: `🧾 ${r.items.length} Artikel erkannt` });
+    finishSheet(r.items, { store: r.store, date: /^\d{4}-\d{2}-\d{2}$/.test(r.date || '') && r.date <= today() ? r.date : today(), title: `🧾 ${r.items.length} Artikel erkannt` });
   } catch (e) { errorSheet('Kassenzettel nicht gelesen', e.message); }
 }
 
@@ -675,7 +693,7 @@ VIEWS.einkauf = () => {
     <span class="thumb" style="left:${ui.shopView === 'laden' ? '2px' : '50%'};width:calc(50% - 2px)"></span>
     <button data-shopview="laden">Nach Laden</button><button data-shopview="liste">Liste</button></div>`;
   const row = (it, price, offer) => `<div class="row ${it.checked ? 'done' : ''}"><button class="check ${it.checked ? 'on' : ''}" data-check="${it.id}" aria-label="abhaken"></button>
-    <button class="main" data-edit-shop="${it.id}" style="text-align:left"><div class="t">${esc(it.name)}</div><div class="s">${L.productOf(it.name) ? `${L.packsFor(it.name, it.qty)}× ${L.fmtQty(L.productOf(it.name).pack, L.productOf(it.name).unit)} · für ${L.fmtQty(it.qty, it.unit)}` : L.fmtQty(it.qty, it.unit)}</div>${forRow(it)}</button>${links(it)}
+    <button class="main" data-edit-shop="${it.id}" style="text-align:left"><div class="t">${esc(it.name)}</div><div class="s">${L.productOf(it.name) ? `${L.packsFor(it.name, it.qty)}× ${L.fmtQty(L.productOf(it.name).pack, L.productOf(it.name).unit)} · für ${L.fmtQty(it.qty, it.unit)}` : L.fmtQty(it.qty, it.unit)}</div>${(() => { const lp = lastPaid(it.name); return lp ? `<div class="s">🧾 zuletzt ${eur(lp.price)} bei ${STORES[lp.store]?.name || esc(lp.store)}, ${new Date(lp.date + 'T12:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })}</div>` : ''; })()}${forRow(it)}</button>${links(it)}
     ${price != null ? `<span class="val" style="text-align:right">${eur(price)}${it.store && S.settings.priceOverrides[it.name]?.[it.store] != null && !offer ? '<br><span style="font-size:11px;color:var(--tint-dark)">✓ bestätigt</span>' : ''}${offer ? `<br><span class="badge green" style="font-size:11px">🏷️ ${offerWhen(offer)}</span>` : ''}</span>` : ''}</div>`;
   const singles = Object.entries(plan.single).sort((a, b) => a[1] - b[1]);
   return `
@@ -1698,7 +1716,8 @@ function editShop(id) {
   sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>${esc(it.name)}</h3><button data-save style="color:var(--blue);font-weight:600">Sichern</button></div>
     <div class="group"><div class="row"><div class="main">Menge</div><input data-qty inputmode="decimal" value="${Math.round(it.qty * 10) / 10}"><span class="val">${it.unit}</span></div></div>
     ${rows.length ? `<div class="caption">Preis pro ${L.fmtQty(p.pack, p.unit)} · antippen zum Korrigieren</div><div class="group plain">${rows.map((r, i) => `<div class="row"><span class="store-logo" style="background:${STORES[r.s].color};color:${STORES[r.s].text}">${STORES[r.s].name.toUpperCase()}</span><div class="main" style="font-size:13px;color:var(--label2)">${r.own != null ? '✓ von euch bestätigt' : 'Schätzung'}${i === 0 ? ' · <b style="color:var(--tint-dark)">günstigster</b>' : ''}</div><input data-price="${r.s}" inputmode="decimal" value="${r.own != null ? String(r.own).replace('.', ',') : ''}" placeholder="${r.est.toFixed(2).replace('.', ',')}" style="max-width:74px;text-align:right;background:var(--fill);border-radius:8px;padding:6px 8px"><span class="val">€</span></div>`).join('')}</div>
-    <p class="footnote">${packs > 1 ? `Ihr braucht ${packs} Packungen. ` : ''}Euren echten Preis eintragen, die App merkt ihn sich für diesen Laden. Feld leeren = wieder Schätzung.</p>` : ''}
+    <p class="footnote">${packs > 1 ? `Ihr braucht ${packs} Packungen. ` : ''}Euren echten Preis eintragen, die App merkt ihn sich für diesen Laden. Feld leeren = wieder Schätzung.</p>
+    <div class="caption">Preisverlauf</div>${priceHistoryHtml(it.name)}` : ''}
     <div class="btns"><button class="btn danger" data-del>Entfernen</button></div>`, (sh) => {
     sh.querySelector('[data-save]').onclick = () => {
       const prices = {};
@@ -1706,7 +1725,7 @@ function editShop(id) {
       closeSheet();
       commit((s) => {
         s.shopping.find((x) => x.id === id).qty = Number(sh.querySelector('[data-qty]').value.replace(',', '.')) || it.qty;
-        if (p) { const o = { ...(s.settings.priceOverrides[it.name] || {}) }; for (const [k, v] of Object.entries(prices)) { if (v == null) delete o[k]; else o[k] = v; }
+        if (p) { const o = { ...(s.settings.priceOverrides[it.name] || {}) }; for (const [k, v] of Object.entries(prices)) { if (v == null) delete o[k]; else { if (o[k] !== v) logPrice(s, it.name, k, v, today(), 'hand'); o[k] = v; } }
           if (Object.keys(o).length) s.settings.priceOverrides[it.name] = o; else delete s.settings.priceOverrides[it.name]; }
       });
       if (Object.values(prices).some((v) => v != null)) toast('Preis gemerkt ✓');
@@ -1878,14 +1897,14 @@ function readInviteFromUrl() {
 const COACH_FIELDS = ['sex', 'age', 'height', 'weight', 'goal', 'start', 'activity', 'log', 'avatar'];
 const coachOf = (m) => Object.fromEntries(COACH_FIELDS.map((k) => [k, m[k] ?? null]));
 const sharedOf = (st) => ({
-  pantry: st.pantry, shopping: st.shopping, plan: st.plan, history: st.history.slice(-200), favorites: st.favorites, avoid: st.avoid || [], myRecipes: st.myRecipes || [], offers: st.offers, watch: st.watch, watchRun: st.watchRun || 0,
+  pantry: st.pantry, shopping: st.shopping, plan: st.plan, history: st.history.slice(-200), favorites: st.favorites, avoid: st.avoid || [], myRecipes: st.myRecipes || [], priceLog: (st.priceLog || []).slice(-600), offers: st.offers, watch: st.watch, watchRun: st.watchRun || 0,
   family: { kidName: st.family.kidName, servings: st.family.servings, dislikes: st.family.dislikes },
   settings: { shopDays: st.settings.shopDays, favorite: st.settings.favorite, stores: st.settings.stores, priceOverrides: st.settings.priceOverrides, plz: st.settings.plz, searchModel: st.settings.searchModel, clever: st.settings.clever },
 });
 
 function applyShared(doc, ai) {
   if (doc && Object.keys(doc).length) {
-    for (const k of ['pantry', 'shopping', 'plan', 'history', 'favorites', 'avoid', 'watch', 'myRecipes']) if (Array.isArray(doc[k])) S[k] = doc[k];
+    for (const k of ['pantry', 'shopping', 'plan', 'history', 'favorites', 'avoid', 'watch', 'myRecipes', 'priceLog']) if (Array.isArray(doc[k])) S[k] = doc[k];
     if (doc.watchRun) S.watchRun = Math.max(S.watchRun || 0, doc.watchRun);
     if (doc.offers && typeof doc.offers === 'object') S.offers = { checked: 0, plz: '', hint: '', items: [], ...doc.offers };
     cleanState();

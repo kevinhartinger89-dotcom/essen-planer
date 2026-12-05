@@ -43,22 +43,22 @@ export function stack(title, sub, parts) {
 }
 
 /** Linie mit Punkten (eine Reihe), z. B. Gewicht. pts: [{label, value}] */
-export function line(title, sub, pts, { goal = null, unit = '' } = {}) {
+export function line(title, sub, pts, { goal = null, unit = '', dec = 1 } = {}) {
   const W = 320, H = 150, top = 16, bottom = 22, left = 30, right = 12;
   // Ziel nur einzeichnen, wenn es nah ist; sonst wird die Kurve platt gedrückt
   if (goal && Math.min(...pts.map((p) => p.value)) - goal > 3) goal = null;
   const vals = pts.map((p) => p.value).concat(goal ? [goal] : []);
   let lo = Math.min(...vals), hi = Math.max(...vals);
-  const pad = Math.max(0.5, (hi - lo) * 0.15); lo -= pad; hi += pad;
+  const pad = Math.max((hi - lo) * 0.15, Math.abs(hi) * (dec > 1 ? 0.05 : 0.005), dec > 1 ? 0.05 : 0.5); lo -= pad; hi += pad;
   const x = (k) => left + (pts.length === 1 ? 0.5 : k / (pts.length - 1)) * (W - left - right);
   const y = (v) => top + (H - top - bottom) * (1 - (v - lo) / (hi - lo));
   const path = pts.map((p, k) => `${k ? 'L' : 'M'}${x(k).toFixed(1)},${y(p.value).toFixed(1)}`).join('');
-  const ticks = [lo + pad, hi - pad].map((v) => `<text x="${left - 6}" y="${y(v) + 4}" text-anchor="end" class="ax">${nf(v)}</text><line x1="${left}" x2="${W - right}" y1="${y(v)}" y2="${y(v)}" class="grid"/>`).join('');
+  const ticks = [lo + pad, hi - pad].map((v) => `<text x="${left - 6}" y="${y(v) + 4}" text-anchor="end" class="ax">${nf(v, dec > 1 ? 2 : 0)}</text><line x1="${left}" x2="${W - right}" y1="${y(v)}" y2="${y(v)}" class="grid"/>`).join('');
   const show = new Set([0, pts.length - 1]);
-  const dots = pts.map((p, k) => `<g class="hit" data-tip="${esc(`${p.label}: ${nf(p.value, 1)}${unit}`)}"><circle cx="${x(k)}" cy="${y(p.value)}" r="12" fill="transparent"/><circle cx="${x(k)}" cy="${y(p.value)}" r="4" class="dot"/>${show.has(k) ? `<text x="${x(k)}" y="${H - 6}" text-anchor="${k ? 'end' : 'start'}" class="ax">${esc(p.label)}</text>` : ''}</g>`).join('');
+  const dots = pts.map((p, k) => `<g class="hit" data-tip="${esc(`${p.label}: ${nf(p.value, dec)}${unit}`)}"><circle cx="${x(k)}" cy="${y(p.value)}" r="12" fill="transparent"/><circle cx="${x(k)}" cy="${y(p.value)}" r="4" class="dot"/>${show.has(k) ? `<text x="${x(k)}" y="${H - 6}" text-anchor="${k ? 'end' : 'start'}" class="ax">${esc(p.label)}</text>` : ''}</g>`).join('');
   const gl = goal ? `<line x1="${left}" x2="${W - right}" y1="${y(goal)}" y2="${y(goal)}" class="goal"/><text x="${W - right}" y="${y(goal) - 4}" text-anchor="end" class="ax">Ziel ${nf(goal)}${unit}</text>` : '';
   const body = `<svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="${esc(title)}">${ticks}${gl}<path d="${path}" class="ln"/>${dots}</svg>`;
-  return frame(title, sub, body, [['Datum', unit.trim() || 'Wert'], ...pts.map((p) => [p.label, nf(p.value, 1)])]);
+  return frame(title, sub, body, [['Datum', unit.trim() || 'Wert'], ...pts.map((p) => [p.label, nf(p.value, dec)])]);
 }
 
 /** Waagerechte Balken (eine Reihe), z. B. Einkauf je Laden. items: [{label, value, note}] */
