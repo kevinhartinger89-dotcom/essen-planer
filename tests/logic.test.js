@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as L from '../js/logic.js';
+import { RECIPES, CATALOG } from '../js/data.js';
+
+test('alle Rezept-Zutaten sind im Katalog, kein Schwein', () => {
+  for (const r of RECIPES) {
+    for (const [name] of r.ing) assert.ok(L.productOf(name), `${r.id}: ${name} fehlt im Katalog`);
+    assert.ok(!/schwein|speck|schinken|salami/i.test(JSON.stringify(r)), r.id);
+  }
+  assert.ok(!CATALOG.some((p) => /schwein|speck|schinken/i.test(p.name)));
+});
+
+test('Liste parsen: Text und JSON', () => {
+  const a = L.parseInventoryText('- Nudeln 500 g\nEier: 6\nHähnchenbrust, 1 kg\n2 l Milch\nSpaghetti\nSenf 1');
+  assert.deepEqual(a.map((x) => [x.name, x.qty, x.unit]), [['Nudeln', 500, 'g'], ['Eier', 6, 'Stk'], ['Hähnchenbrust', 1000, 'g'], ['Milch', 2000, 'ml'], ['Nudeln', 500, 'g'], ['Senf', 1, 'Stk']]);
+  const b = L.parseInventoryText('Hier:\n```json\n[{"name":"Karotten","menge":300,"einheit":"g"},{"name":"Eier","menge":4,"einheit":"Stk"}]\n```');
+  assert.deepEqual(b.map((x) => [x.name, x.qty]), [['Karotten', 300], ['Eier', 4]]);
+  assert.equal(L.parseInventoryText('Nudeln 2')[0].qty, 1000); // 2 Packungen
+});
+
+test('Rezept kochen zieht Vorrat ab und meldet Leeres', () => {
+  const r = L.recipeById('nudeln-tomate-versteckt');
+  let pantry = L.addToPantry([], [{ name: 'Vollkornnudeln', qty: 250 }, { name: 'Passierte Tomaten', qty: 500 }, { name: 'Karotten', qty: 1000 }]);
+  const m = L.recipeMatch(r, pantry, 2.5);
+  assert.ok(m.score > 0.4 && m.score < 1);
+  assert.ok(m.missing.some((x) => x.name === 'Zucchini'));
+  const res = L.consumeRecipe(pantry, r, 2.5);
+  assert.equal(L.pantryQty(res.pantry, 'Vollkornnudeln'), 25);
+  assert.equal(L.pantryQty(res.pantry, 'Passierte Tomaten'), 125);
+  assert.ok(res.emptied.some((e) => e.name === 'Vollkornnudeln'));
+  assert.ok(!res.emptied.some((e) => e.name === 'Karotten'));
+});
+
+test('günstigster Laden und Packungen', () => {
+  const list = L.mergeShopping([], [{ name: 'Hähnchenbrust', qty: 1200 }, { name: 'Kartoffeln', qty: 500 }, { name: 'Senf', qty: 1 }]);
+  const plan = L.cheapestPlan(list, { favorite: 'penny' });
+  assert.equal(L.packsFor('Hähnchenbrust', 1200), 2);
+  assert.equal(plan.byStore.penny.items[0].name, 'Hähnchenbrust');
+  assert.equal(plan.byStore.netto.items[0].name, 'Kartoffeln');
+  assert.equal(plan.unknown.length, 1);
+  assert.ok(Math.abs(plan.total - (2 * 8.49 + 2.69)) < 0.001);
+  assert.ok(plan.saving > 0);
+  const o = L.cheapestPlan(list, { overrides: { Kartoffeln: { edeka: 1 } } });
+  assert.equal(o.byStore.edeka.items[0].name, 'Kartoffeln');
+});
+
+test('Coach: Kalorienziel', () => {
+  const t = L.calorieTarget({ sex: 'm', age: 37, height: 180, weight: 95, activity: 1.4 });
+  assert.equal(t.bmr, 1895);
+  assert.equal(t.target, 2150);
+  assert.equal(L.calorieTarget({ sex: 'w', age: 35, height: 160, weight: 55, activity: 1.2 }).target, 1200);
+  assert.equal(L.goalProgress(95, 90, 85), 0.5);
+  assert.equal(L.weeksToGoal(90, 85), 10);
+  assert.equal(L.weekDates(0, new Date('2026-12-05T10:00')).join(), '2026-11-30,2026-12-01,2026-12-02,2026-12-03,2026-12-04,2026-12-05,2026-12-06');
+});
+
+test('Plan: fehlende Zutaten', () => {
+  const plan = [{ recipeId: 'ofen-nuggets', servings: 2, cooked: false }, { recipeId: 'ofen-nuggets', servings: 2, cooked: true }];
+  const miss = L.missingForPlan(plan, L.addToPantry([], [{ name: 'Hähnchenbrust', qty: 100 }]));
+  assert.equal(miss.find((x) => x.name === 'Hähnchenbrust').qty, 200);
+});
