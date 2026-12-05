@@ -21,6 +21,7 @@ export const defaultState = () => ({
   history: [], // { date, recipeId }
   favorites: [],
   avoid: [],
+  swipes: [], // Wischen: { id, yes, at } – daraus lernt die App euren Geschmack
   priceLog: [], // Preisverlauf: { name, store, price (je Packung), date, src: 'bon'|'hand' }
   offers: { checked: 0, plz: '', hint: '', items: [] }, // gefundene Prospekt-Angebote (mit Quelle und Gültigkeit)
   watch: [], // Merkliste: { id, name, target, checked, result }

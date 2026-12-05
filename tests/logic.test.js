@@ -250,3 +250,29 @@ test('Kosten pro Portion: Anteil, nicht ganze Packungen', () => {
   const cheaper = L.recipeCost(r, 2.5, { overrides: Object.fromEntries(r.ing.map(([n]) => [n, { penny: 0.01, netto: 0.01, edeka: 0.01 }])) });
   assert.ok(cheaper.total < c.total);
 });
+
+test('Zutat tauschen: Falafel → Kichererbsen passt Rezept an', () => {
+  const r = L.recipeById('falafel-wrap');
+  const s = L.withSwap(r, { Falafel: 'Kichererbsen' });
+  assert.ok(s.ing.some(([n]) => n === 'Kichererbsen') && !s.ing.some(([n]) => n === 'Falafel'));
+  assert.ok(s.kcal < r.kcal);
+  assert.ok(s.steps[0].includes('Airfryer') && !s.steps.join(' ').includes('Falafel'));
+  assert.ok(!L.withSwap(r, { Hummus: '' }).ing.some(([n]) => n === 'Hummus'));
+  const a = L.altsFor(r, 'Falafel', [{ name: 'Tofu', qty: 400 }]);
+  assert.equal(a.alts[0].name, 'Tofu');
+  assert.deepEqual(L.ingOf(r, { swap: { Falafel: 'Tofu' } }).find(([n]) => n === 'Tofu'), ['Tofu', 100]);
+});
+
+test('Wischen: links gewischt rutscht nach hinten, Geschmack wird gelernt', () => {
+  const now = Date.now();
+  L.setSwipes([]);
+  const id = L.rankRecipes([], 2, { meal: 'Hauptgericht' })[0].recipe.id;
+  const rank = () => L.rankRecipes([], 2, { meal: 'Hauptgericht' }).findIndex((x) => x.recipe.id === id);
+  L.setSwipes([]); const before = rank();
+  L.setSwipes([{ id, yes: false, at: now }]); const after = rank();
+  assert.ok(after > before);
+  const p = L.tasteProfile([{ id: 'haehnchen-wraps', yes: true, at: now }]);
+  assert.ok(Object.values(p).some((v) => v > 0));
+  assert.ok(!L.swipeDeck(L.rankRecipes([], 2, {}), [{ id, yes: false, at: now }], 50).some((x) => x.recipe.id === id));
+  L.setSwipes([]);
+});
