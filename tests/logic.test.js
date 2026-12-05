@@ -172,3 +172,12 @@ test('Improvisieren und Mengen über mehrere Gerichte zusammenrechnen', () => {
   assert.equal(list.find((i) => i.name === 'Kidneybohnen').qty, 675);
   assert.equal(L.shoppingDelta(plan, [], list).length, 0, 'nichts doppelt');
 });
+
+test('Einkaufsliste nach Gängen, Lieblingsgerichte und Abgelehntes beim Planen', () => {
+  const sorted = L.byAisle([{ name: 'Erbsen (TK)' }, { name: 'Milch' }, { name: 'Karotten' }, { name: 'Nudeln' }]).map((x) => x.name);
+  assert.deepEqual(sorted, ['Karotten', 'Nudeln', 'Milch', 'Erbsen (TK)']);
+  const days = ['2026-12-07', '2026-12-08', '2026-12-09'];
+  const plan = L.autoPlan({ days, servings: 3, avoid: ['wrap-pizza', 'gemuesesuppe'], favs: ['falafel-wrap'] });
+  assert.ok(!plan.some((e) => ['wrap-pizza', 'gemuesesuppe'].includes(e.recipeId)));
+  assert.ok(plan.some((e) => e.recipeId === 'falafel-wrap'));
+});

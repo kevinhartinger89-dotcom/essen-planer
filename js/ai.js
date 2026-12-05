@@ -33,6 +33,8 @@ export function resolveModel(provider, model) {
 /** Fehlermeldungen der Anbieter in verständliches Deutsch übersetzen. */
 export function explainError(status, message) {
   const msg = String(message || '');
+  // Meldungen der eigenen Server-Funktion sind schon verständlich
+  if (/freigegeben|Monatslimit|nicht eingerichtet|neu anmelden|keiner Familie|Modell nicht erlaubt/.test(msg)) return msg;
   if (/credit balance|billing|insufficient_quota|exceeded your current quota/i.test(msg)) return 'Auf dem API-Konto ist kein Guthaben. Bitte beim Anbieter unter „Billing“ Guthaben aufladen, dann erneut versuchen.';
   if (status === 401 || /invalid x-api-key|authentication|incorrect api key|api key not valid/i.test(msg)) return 'Der API-Schlüssel wird nicht akzeptiert. Bitte in den Einstellungen neu einfügen (ohne Leerzeichen).';
   if (status === 404 || /model/i.test(msg) && /not found|not_found|does not exist|unknown/i.test(msg)) return 'Dieses Modell gibt es nicht oder dein Konto darf es nicht nutzen. Bitte in den Einstellungen ein anderes Modell wählen.';
@@ -40,6 +42,16 @@ export function explainError(status, message) {
   if (status === 413 || /too large|exceeds/i.test(msg)) return 'Die Fotos sind zusammen zu groß. Bitte weniger Fotos auf einmal auswählen.';
   if (status >= 500) return 'Der Anbieter ist gerade überlastet. Bitte gleich noch einmal versuchen.';
   return msg || `Fehler ${status}`;
+}
+
+// Freigegebener Zugang: Ohne eigenen Schlüssel läuft Claude über die Server-Funktion des Admins.
+let proxy = null; // { url, apikey, token: async () => string }
+export function useProxy(p) { proxy = p; }
+export const proxyActive = () => !!proxy;
+async function claudeTarget(key) {
+  if (key) return { url: 'https://api.anthropic.com/v1/messages', headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' } };
+  if (proxy) return { url: proxy.url, headers: { 'content-type': 'application/json', apikey: proxy.apikey, authorization: `Bearer ${await proxy.token()}` } };
+  throw new Error('Kein API-Schlüssel hinterlegt (Einstellungen > KI).');
 }
 
 async function post(url, headers, body) {
@@ -95,7 +107,8 @@ export async function imageToBase64(blob, max = 1280) {
 
 /** Fotos automatisch analysieren. Liefert den Antworttext (JSON-Liste), der mit parseInventoryText gelesen wird. */
 export async function analyzePhotos(blobs, { provider, key, model }, known = []) {
-  if (!key) throw new Error('Kein API-Schlüssel hinterlegt (Einstellungen > KI).');
+  if (!key && !proxy) throw new Error('Kein API-Schlüssel hinterlegt (Einstellungen > KI).');
+  if (!key) provider = 'claude';
   const images = await Promise.all(blobs.map((b) => imageToBase64(b)));
   const prompt = inventoryPrompt(known);
   if (provider === 'claude') {
@@ -109,14 +122,8 @@ export async function analyzePhotos(blobs, { provider, key, model }, known = [])
         { type: 'text', text: prompt },
       ] }],
     };
-    const headers = {
-      'content-type': 'application/json',
-      'x-api-key': key,
-      'anthropic-version': '2023-06-01',
-      // Erlaubt den direkten Aufruf aus dem Browser. Der Schlüssel liegt nur bei der Familie.
-      'anthropic-dangerous-direct-browser-access': 'true',
-    };
-    const url = 'https://api.anthropic.com/v1/messages';
+    // Direkt aus dem Browser mit dem Schlüssel der Familie, sonst über den freigegebenen Zugang
+    const { url, headers } = await claudeTarget(key);
     let r;
     if (/^claude-(opus|sonnet|fable)/.test(m)) {
       // Bei einer Sicherheits-Ablehnung automatisch auf ein passendes Modell ausweichen
@@ -181,10 +188,9 @@ export function extractJson(text, key) {
  * Bei langen Suchen pausiert die API (pause_turn); dann wird die Anfrage unverändert fortgesetzt.
  */
 export async function webResearch({ provider, key, searchModel }, prompt, { maxSearches = 8 } = {}) {
-  if (provider !== 'claude' || !key) throw new Error('Die Preissuche braucht einen Claude-Schlüssel (Einstellungen > KI).');
+  if (key ? provider !== 'claude' : !proxy) throw new Error('Die Preissuche braucht einen Claude-Schlüssel (Einstellungen > KI).');
   const model = resolveModel('claude', searchModel || 'claude-sonnet-5-5');
-  const headers = { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' };
-  const url = 'https://api.anthropic.com/v1/messages';
+  const { url, headers } = await claudeTarget(key);
   const messages = [{ role: 'user', content: prompt }];
   let container = null, useFallback = /^claude-(opus|sonnet|fable)/.test(model), last = null;
   for (let round = 0; round < 5; round++) {

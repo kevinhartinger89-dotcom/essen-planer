@@ -305,7 +305,7 @@ export function recipeMatch(recipe, pantry, servings) {
   return { score, missing: res.filter((r) => !r.ok), items: res };
 }
 
-export function rankRecipes(pantry, servings, { meal, kidOnly, recent = [] } = {}) {
+export function rankRecipes(pantry, servings, { meal, kidOnly, recent = [], favs = [] } = {}) {
   return RECIPES
     .filter((r) => (!meal || r.meal === meal || (meal === 'Hauptgericht' && r.meal === 'Suppe')) && (!kidOnly || r.kid))
     .map((r) => {
@@ -314,7 +314,7 @@ export function rankRecipes(pantry, servings, { meal, kidOnly, recent = [] } = {
       // Wunsch der Familie: weniger Fleisch, lieber eiweißreich, vegetarisch oder Salat
       const t = recipeTags(r);
       const taste = (t.veggie ? 0.04 : 0) + (t.highProtein ? 0.03 : 0) + (t.salad ? 0.02 : 0);
-      return { recipe: r, ...m, rank: m.score - penalty + (r.kid ? 0.05 : 0) + (r.fav ? 0.06 : 0) + taste - r.kcal / 20000 };
+      return { recipe: r, ...m, rank: m.score - penalty + (r.kid ? 0.05 : 0) + (r.fav ? 0.06 : 0) + (favs.includes(r.id) ? 0.15 : 0) + taste - r.kcal / 20000 };
     })
     .sort((a, b) => b.rank - a.rank);
 }
@@ -474,7 +474,7 @@ export function mixOf(r) {
  * und am nächsten Mittag die Reste aufwärmen.
  * Jeden Tag mindestens ein Gericht, das das Kind isst.
  */
-export function autoPlan({ days, taken = [], pantry = [], servings = 2, recent = [], clever = true, start = 0 }) {
+export function autoPlan({ days, taken = [], pantry = [], servings = 2, recent = [], clever = true, start = 0, favs = [], avoid = [] }) {
   let pool = pantry.map((i) => ({ ...i }));
   const out = [];
   const used = taken.filter((e) => days.includes(e.date)).map((e) => e.recipeId);
@@ -495,14 +495,14 @@ export function autoPlan({ days, taken = [], pantry = [], servings = 2, recent =
       const lunch = at(d, 'Mittag');
       const kidDone = lunch && recipeById(lunch.recipeId)?.kid;
       const soupsFull = used.filter(isSoup).length >= maxSoups;
-      const ranked = rankRecipes(pool, servings, { meal: 'Hauptgericht', recent: [...recent, ...used] })
-        .filter((x) => !(soupsFull && x.recipe.meal === 'Suppe'));
+      const ranked = rankRecipes(pool, servings, { meal: 'Hauptgericht', recent: [...recent, ...used], favs })
+        .filter((x) => !(soupsFull && x.recipe.meal === 'Suppe') && !avoid.includes(x.recipe.id));
       const fresh = ranked.filter((x) => !used.includes(x.recipe.id));
       const fits = (r) => (slot === 'Mittag'
         ? (clever ? r.time <= 20 : r.kid)
         : r.kcal <= 560 && (!double || r.reheat) && (kidDone || r.kid));
       const want = MIX[turn % MIX.length];
-      const pick = fresh.find((x) => fits(x.recipe) && mixOf(x.recipe)[want])
+      const pick = fresh.find((x) => fits(x.recipe) && (mixOf(x.recipe)[want] || favs.includes(x.recipe.id)))
         || fresh.find((x) => fits(x.recipe))
         || fresh.find((x) => (slot === 'Abend' && double ? x.recipe.reheat : true))
         || ranked[0];
@@ -557,4 +557,17 @@ export function shoppingDelta(plan, pantry, shopping, names = null) {
     .filter((x) => !names || names.includes(x.name))
     .map((x) => ({ name: x.name, qty: x.qty - (onList[x.name] || 0), unit: x.unit }))
     .filter((x) => x.qty > 1e-9);
+}
+
+/** Reihenfolge im Laden: so läuft man typischerweise durch den Markt. */
+export const AISLES = ['Obst & Gemüse', 'Brot', 'Trocken', 'Konserven', 'Fleisch & Fisch', 'Kühlregal', 'Tiefkühl', 'Sonstiges'];
+const aisleOf = (name) => productOf(name)?.cat || 'Sonstiges';
+export function byAisle(items) {
+  const rank = (it) => { const i = AISLES.indexOf(aisleOf(it.name)); return i < 0 ? AISLES.length : i; };
+  return [...items].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'de'));
+}
+export function aisleGroups(items) {
+  const groups = new Map();
+  for (const it of byAisle(items)) { const c = aisleOf(it.name); if (!groups.has(c)) groups.set(c, []); groups.get(c).push(it); }
+  return [...groups.entries()];
 }

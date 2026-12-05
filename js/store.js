@@ -18,6 +18,7 @@ export const defaultState = () => ({
   plan: [], // { id, date, slot: 'Mittag'|'Abend'|'Frühstück', recipeId, servings, cooked }
   history: [], // { date, recipeId }
   favorites: [],
+  avoid: [],
   offers: { checked: 0, plz: '', hint: '', items: [] }, // gefundene Prospekt-Angebote (mit Quelle und Gültigkeit)
   watch: [], // Merkliste: { id, name, target, checked, result }
   settings: { shopDays: 2, favorite: 'penny', stores: ['edeka', 'penny', 'netto'], priceOverrides: {}, plz: '', searchModel: 'claude-sonnet-5-5', clever: true, ai: { enabled: false, provider: 'claude', key: '', model: '' } },

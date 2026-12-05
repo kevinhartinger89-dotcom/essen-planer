@@ -119,7 +119,7 @@ export async function loadAll(defaultName = '') {
   cloud.profile = profile;
   cloud.household = null;
   if (profile.household_id) {
-    const h = await c.from('households').select('id, invite_code, state, ai, rev, updated_by').eq('id', profile.household_id).maybeSingle();
+    const h = await c.from('households').select('id, invite_code, name, state, ai, rev, updated_by').eq('id', profile.household_id).maybeSingle();
     fail(h.error);
     cloud.household = h.data;
     cloud.rev = h.data?.rev || 0;
@@ -150,7 +150,7 @@ export async function saveShared(state, ai) {
   const { data, error } = await c.from('households').update({ state, ai }).eq('id', cloud.household.id).eq('rev', cloud.rev).select('rev');
   fail(error);
   if (data?.length) { cloud.rev = data[0].rev; return { ok: true }; }
-  const h = await c.from('households').select('id, invite_code, state, ai, rev, updated_by').eq('id', cloud.household.id).single();
+  const h = await c.from('households').select('id, invite_code, name, state, ai, rev, updated_by').eq('id', cloud.household.id).single();
   fail(h.error);
   cloud.household = h.data;
   cloud.rev = h.data.rev;
@@ -165,7 +165,7 @@ export async function saveProfile(name, coach) {
 
 export async function fetchHousehold() {
   const c = await client();
-  const h = await c.from('households').select('id, invite_code, state, ai, rev, updated_by').eq('id', cloud.household.id).single();
+  const h = await c.from('households').select('id, invite_code, name, state, ai, rev, updated_by').eq('id', cloud.household.id).single();
   fail(h.error);
   return h.data;
 }
@@ -182,4 +182,35 @@ export async function subscribe(onChange) {
       if (row && row.rev > cloud.rev) onChange(row);
     })
     .subscribe();
+}
+
+// ---------- Familie, Freigaben, Admin Center ----------
+const rpc = async (name, args) => { const c = await client(); const { data, error } = await c.rpc(name, args); fail(error); return data; };
+
+/** Zugangsdaten für die Server-Funktion (freigegebener Claude-Zugang). */
+export const proxyConfig = () => ({
+  url: `${SUPABASE_URL}/functions/v1/ai-proxy`,
+  apikey: SUPABASE_ANON_KEY,
+  token: async () => { const c = await client(); const { data } = await c.auth.getSession(); return data.session?.access_token || ''; },
+});
+
+/** Zuletzt aktiv merken (höchstens alle 2 Minuten). */
+let lastTouch = 0;
+export async function touchSeen() {
+  if (!cloud.user || Date.now() - lastTouch < 120000) return;
+  lastTouch = Date.now();
+  const c = await client();
+  await c.from('profiles').update({ last_seen: new Date().toISOString() }).eq('user_id', cloud.user.id);
+}
+export const familyMembers = () => rpc('family_members');
+export const myAccess = () => rpc('my_ai_access');
+export const sendFeedback = (msg, pg) => rpc('send_feedback', { msg, pg });
+export const adminOverview = () => rpc('admin_overview');
+export const adminSetAccess = (hid, allow, lim) => rpc('admin_set_access', { hid, allow, lim });
+export const adminFeedback = () => rpc('admin_feedback');
+export const adminFeedbackDone = (fid, isDone = true) => rpc('admin_feedback_done', { fid, is_done: isDone });
+export async function setFamilyName(name) {
+  const c = await client();
+  const { error } = await c.from('households').update({ name }).eq('id', cloud.household.id);
+  fail(error);
 }

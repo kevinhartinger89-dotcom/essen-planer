@@ -1,6 +1,7 @@
 import { CATALOG, RECIPES, STORES, COACH_TIPS, KID_TIPS } from './data.js';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
+import { useProxy, proxyActive } from './ai.js';
 import { PROVIDERS, inventoryPrompt, recipePrompt, analyzePhotos, testConnection, resolveModel, webResearch, extractJson, offersPrompt, watchPrompt } from './ai.js';
 import * as C from './cloud.js';
 const { cloud, cloudEnabled } = C;
@@ -108,7 +109,7 @@ VIEWS.start = () => {
   const h = new Date().getHours();
   const greet = h < 11 ? 'Guten Morgen' : h < 18 ? 'Hallo' : 'Guten Abend';
   const st = memberStats(m);
-  const ranked = L.rankRecipes(S.pantry, S.family.servings, { meal: 'Hauptgericht', recent: recentIds() });
+  const ranked = L.rankRecipes(S.pantry, S.family.servings, { meal: 'Hauptgericht', recent: recentIds(), favs: S.favorites || [] }).filter((x) => !(S.avoid || []).includes(x.recipe.id));
   const kids = L.rankRecipes(S.pantry, S.family.servings, { meal: 'Hauptgericht', kidOnly: true, recent: recentIds() }).slice(0, 6);
   const todays = S.plan.filter((e) => e.date === today());
   const plan = L.cheapestPlan(S.shopping, { favorite: S.settings.favorite, overrides: S.settings.priceOverrides, enabled: S.settings.stores });
@@ -132,6 +133,7 @@ VIEWS.start = () => {
   </div>
   </div>
 
+  ${guideCard()}
   ${!S.pantry.length ? `<div class="card mt center"><div style="font-size:44px">📸</div><b>Was habt ihr gerade im Haus?</b><p class="s" style="color:var(--label2);margin:6px 0 12px">Fotografiere Kühlschrank und Vorratsschrank. Danach bekommst du hier passende Rezepte.</p><button class="btn" data-tab="fotos">Fotos hochladen</button><button class="btn secondary" data-act="voice" style="margin-top:8px">🎙️ Lieber ansagen</button></div>` : ''}
 
   ${(() => { const d = (S.watch || []).filter(watchDeal); return d.length ? `<button class="card mt" data-push="merkliste" style="display:flex;gap:12px;align-items:center;width:100%;text-align:left"><div style="font-size:30px">⭐</div><div style="flex:1"><b>Merkliste: ${d.length === 1 ? 'ein Angebot' : `${d.length} Angebote`}</b><div class="footnote" style="margin:2px 0 0">${d.slice(0, 2).map((w) => `${esc(w.name)}: ${eur(w.result.price)} bei ${esc(w.result.store)}${w.result.until ? ` bis ${fmtDay(w.result.until)}` : ''}`).join('<br>')}</div></div></button>` : ''; })()}
@@ -166,12 +168,62 @@ function entryNote(e) {
 function ideas(shown) {
   const skip = new Set([...shown.map((x) => x.recipe.id), ...recentIds()]);
   const day = Math.floor(Date.now() / 864e5);
-  return L.rankRecipes(S.pantry, S.family.servings, { meal: 'Hauptgericht' })
-    .filter((x) => !skip.has(x.recipe.id))
+  return L.rankRecipes(S.pantry, S.family.servings, { meal: 'Hauptgericht', favs: S.favorites || [] })
+    .filter((x) => !skip.has(x.recipe.id) && !(S.avoid || []).includes(x.recipe.id))
     .map((x) => ({ x, k: ((hash(x.recipe.id) + day * 7919) % 1009) }))
     .sort((a, b) => a.k - b.k).slice(0, 6).map((o) => o.x);
 }
 function hash(t) { let h = 0; for (const c of t) h = (h * 31 + c.charCodeAt(0)) % 100003; return h; }
+
+/** Wer hat das Gericht wann eingetragen? */
+const stamp = () => ({ by: member()?.name || '', at: Date.now() });
+function agoText(t) {
+  if (!t) return 'noch nie';
+  const m = Math.round((Date.now() - new Date(t).getTime()) / 60000);
+  if (m < 5) return 'gerade aktiv';
+  if (m < 60) return `vor ${m} Min.`;
+  if (m < 60 * 24) return `vor ${Math.round(m / 60)} Std.`;
+  const d = Math.round(m / 1440);
+  return d === 1 ? 'gestern' : `vor ${d} Tagen`;
+}
+const whenText = (t) => new Date(t).toLocaleString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+/** Start-Hilfe für neue Familien: drei Schritte bis zur ersten Woche. */
+function guideCard() {
+  if (localStorage.getItem('essen-guide-hidden')) return '';
+  const week = L.weekDates(0);
+  const steps = [
+    ['Vorrat erfassen', 'Foto vom Kühlschrank oder ansagen', S.pantry.length > 0, 'fotos'],
+    ['Woche planen', 'Im Wochenplan „Automatisch füllen“', S.plan.some((e) => week.includes(e.date)), 'plan'],
+    ['Einkaufen', 'Fehlendes auf die Liste, günstigster Laden', S.shopping.length > 0 || S.history.length > 0, 'einkauf'],
+  ];
+  if (steps.every((x) => x[2])) return '';
+  return `<div class="card mt"><div style="display:flex;justify-content:space-between;align-items:center"><b>In drei Schritten startklar</b><button class="link" data-act="guide-hide" style="font-size:14px">Ausblenden</button></div>
+    <div class="group plain" style="margin-top:6px">${steps.map(([t, sub, ok, tab], i) => `<button class="row" data-tab="${tab}" style="width:100%;text-align:left"><span class="check ${ok ? 'on' : ''}" style="display:grid;place-items:center;font-size:13px;color:var(--label2)">${ok ? '' : i + 1}</span><div class="main"><div class="t" style="${ok ? 'text-decoration:line-through;opacity:.6' : ''}">${t}</div><div class="s">${sub}</div></div></button>`).join('')}</div></div>`;
+}
+
+/** Wochenplan als Kalenderdatei (iPhone: öffnen und „Alle hinzufügen“). */
+function exportIcs() {
+  const days = L.weekDates(ui.weekOffset);
+  const entries = S.plan.filter((e) => days.includes(e.date)).sort((a, b) => (a.date + a.slot).localeCompare(b.date + b.slot));
+  if (!entries.length) return toast('In dieser Woche ist noch nichts geplant');
+  const t = (d, hm) => `${d.replace(/-/g, '')}T${hm}00`;
+  const escI = (x) => String(x).replace(/\\/g, '\\\\').replace(/[,;]/g, (c) => '\\' + c).replace(/\n/g, '\\n');
+  const ev = entries.map((e) => {
+    const r = L.recipeById(e.recipeId); if (!r) return '';
+    const [a, b] = e.slot === 'Mittag' ? ['1200', '1245'] : ['1830', '1915'];
+    const desc = e.leftover ? 'Reste vom Vorabend aufwärmen' : `${r.time} Min. · ${r.kcal} kcal\n${r.ing.map(([n, q]) => `${n}: ${L.fmtQty(L.needQty(n, q, e.servings), L.unitOf(n))}`).join('\n')}`;
+    return ['BEGIN:VEVENT', `UID:${e.id}@essensplaner`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`, `DTSTART:${t(e.date, a)}`, `DTEND:${t(e.date, b)}`,
+      `SUMMARY:${escI((e.leftover ? '🔁 ' : '') + r.name)}`, `DESCRIPTION:${escI(desc)}`,
+      ...(e.leftover ? [] : ['BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${escI('Kochen: ' + r.name)}`, `TRIGGER:-PT${Math.max(15, r.time)}M`, 'END:VALARM']), 'END:VEVENT'].join('\r\n');
+  }).filter(Boolean);
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Essensplaner//DE', 'CALSCALE:GREGORIAN', ...ev, 'END:VCALENDAR'].join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
+  a.download = `essensplan-kw${isoWeek(new Date(days[0] + 'T12:00'))}.ics`;
+  document.body.append(a); a.click(); a.remove();
+  toast(`${ev.length} Termine mit Erinnerung vor dem Kochen`);
+}
 
 function planRow(e) {
   const r = L.recipeById(e.recipeId);
@@ -207,6 +259,7 @@ VIEWS.plan = () => {
         return `<button class="slot ${e.cooked ? 'cooked' : ''}" data-plan-entry="${e.id}" style="width:100%;text-align:left"><div class="em" style="background:linear-gradient(135deg,${grad(r.id).join(',')});position:relative">${r.emoji}<img data-rimg="${r.id}" alt="" style="position:absolute;inset:0;opacity:0"></div><div class="main" style="flex:1;min-width:0"><div class="t" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.name)}</div><div class="s" style="color:var(--label2);font-size:13px">${slot} · ${e.leftover ? '🔁 Reste von gestern' : `${r.kcal} kcal${r.time <= 20 ? ' · ⚡' : ''}${e.double ? ' · 2× für morgen' : ''}`} ${r.kid ? '· ⭐' : ''}${e.cooked ? ' · ✓' : ''}</div></div></button>`;
       }).join('')}
     </div>`).join('')}</div>
+  <div class="btns"><button class="btn secondary" data-act="export-ics">📆 Woche in den Kalender</button></div>
   <p class="footnote mt">Tipp: „Gekocht“ antippen, dann zieht die App die Zutaten vom Vorrat ab und setzt Leeres auf die Einkaufsliste.</p>`;
 };
 
@@ -226,7 +279,7 @@ VIEWS.fotos = () => {
   const list = photoList.filter((p) => p.kind === 'vorrat');
   const sel = ui.selected.size;
   const ai = S.settings.ai;
-  const auto = ai.enabled && ai.key;
+  const auto = aiReady();
   const todo = analyzeTargets().length;
   return `
   <div class="navbar"><span></span>${list.length ? `<button class="action" data-act="select-all">${sel === list.length ? 'Keine' : 'Alle'} auswählen</button>` : ''}</div>
@@ -300,11 +353,11 @@ VIEWS.einkauf = () => {
   ${ui.shopView === 'laden' ? `
     ${plan.order.map((s, i) => [s, plan.byStore[s], i]).map(([s, v, i]) => `
       <div class="store-h"><span class="store-logo" style="background:${STORES[s].color};color:${STORES[s].text}">${STORES[s].name.toUpperCase()}</span><span class="footnote" style="margin:0">${i === 0 && plan.order.length > 1 ? '1. Stopp · ' : i > 0 ? `${i + 1}. Stopp · ` : ''}${v.items.length} Artikel${v.offers ? ` · ${v.offers} im Angebot` : ''}</span><span class="sum">${eur(v.total)}</span></div>
-      <div class="group">${v.items.map((it) => row(it, it.price, it.offer)).join('')}</div>`).join('')}
+      <div class="group">${L.byAisle(v.items).map((it) => row(it, it.price, it.offer)).join('')}</div>`).join('')}
     ${plan.unknown.length ? `<div class="caption">Ohne Preis (irgendwo)</div><div class="group">${plan.unknown.map((it) => row(it, null)).join('')}</div>` : ''}
     ${open.length && singles.length > 1 ? `<div class="caption">Alles in einem Laden</div><div class="group plain">${singles.map(([s, v], i) => `<div class="row"><div class="main">${STORES[s].name}${i === 0 ? ' <span class="badge green">günstigster</span>' : ''}</div><span class="val">${eur(v)}</span></div>`).join('')}</div>
     <p class="footnote">🏷️ = Angebot, das Claude im Netz gefunden hat, mit Quelle (tippen zeigt sie). Alle anderen Preise sind Schätzungen aus typischen Prospekt- und Regalpreisen, keine Live-Preise. Eigene Preise unter Einstellungen > Preise.</p>` : ''}
-  ` : `${open.length ? `<div class="group">${open.map((it) => row(it, null)).join('')}</div>` : ''}`}
+  ` : `${L.aisleGroups(open).map(([cat, items]) => `<div class="caption">${esc(cat)}</div><div class="group">${items.map((it) => row(it, null)).join('')}</div>`).join('')}`}
   ${done.length ? `<div class="caption">Erledigt</div><div class="group">${done.map((it) => row(it, null)).join('')}</div>
     <div class="btns two"><button class="btn" data-act="shop-to-pantry">In Vorrat übernehmen</button><button class="btn secondary" data-act="clear-done">Löschen</button></div>` : ''}`;
 };
@@ -318,7 +371,8 @@ function offerWhen(o) {
   if (o.from && o.from > today()) return `ab ${fmtDay(o.from)}${o.until ? ` bis ${fmtDay(o.until)}` : ''}`;
   return o.until ? `bis ${fmtDay(o.until)}` : 'Angebot';
 }
-const searchReady = () => S.settings.ai.provider === 'claude' && !!S.settings.ai.key;
+const searchReady = () => (S.settings.ai.provider === 'claude' && !!S.settings.ai.key) || proxyActive();
+const aiReady = () => (S.settings.ai.enabled && !!S.settings.ai.key) || proxyActive();
 
 function offersCard() {
   const o = S.offers || {};
@@ -334,9 +388,82 @@ function offersCard() {
 
 // ---------------- Unterseiten ----------------
 const PAGES = {};
+PAGES.familie = () => {
+  if (!ui.members && !ui.membersLoading) loadMembers();
+  const recent = [...S.plan].filter((e) => e.at && !e.leftover).sort((a, b) => b.at - a.at).slice(0, 15);
+  return `<div class="navbar"><button class="back" data-back>Zurück</button><span></span></div>
+  <h1 class="largetitle">Familie</h1>
+  <div class="group"><div class="row"><div class="main">Familienname</div><input data-family-name value="${esc(cloud.household?.name || '')}" placeholder="z. B. Familie Winter"></div></div>
+  <p class="footnote">Den Namen sieht der Admin, damit er eure Familie erkennt.</p>
+  <div class="caption">Mitglieder</div>
+  <div class="group">${ui.members ? ui.members.map((x) => `<div class="row"><div class="avatar" style="width:40px;height:40px">${x.avatar ? `<img src="${esc(x.avatar)}" alt="" style="width:100%;height:100%;object-fit:cover">` : esc((x.name || '?')[0])}</div>
+    <div class="main"><div class="t">${esc(x.name || 'Ohne Namen')}${x.me ? ' <span class="footnote" style="margin:0">(du)</span>' : ''}</div><div class="s">${agoText(x.last_seen)}</div></div>
+    ${agoText(x.last_seen) === 'gerade aktiv' ? '<span class="badge green">aktiv</span>' : ''}</div>`).join('') : '<div class="row"><span class="spinner" style="border-color:var(--fill);border-top-color:var(--tint)"></span></div>'}</div>
+  <div class="caption">Zuletzt eingetragene Gerichte</div>
+  ${recent.length ? `<div class="group">${recent.map((e) => { const r = L.recipeById(e.recipeId); return r ? `<button class="row" data-plan-entry="${e.id}"><div class="ic" style="background:var(--fill)">${r.emoji}</div><div class="main"><div class="t">${esc(r.name)}</div><div class="s">${esc(e.by || '?')} · ${whenText(e.at)}${e.auto ? ' · automatisch' : ''} → ${dayName(e.date)} ${e.slot}</div></div></button>` : ''; }).join('')}</div>` : '<p class="footnote">Ab jetzt steht hier, wer welches Gericht wann eingetragen hat.</p>'}`;
+};
+async function loadMembers() {
+  ui.membersLoading = true;
+  try { ui.members = await C.familyMembers(); } catch (e) { ui.members = []; toast(e.message); }
+  ui.membersLoading = false; softRender(); setTimeout(softRender, 400); // falls gerade ein Fenster zugeht
+}
+
+PAGES.admin = () => {
+  if (!ui.access?.admin) return '<div class="navbar"><button class="back" data-back>Zurück</button></div><div class="empty-state">Nur für Admins.</div>';
+  if (!ui.admin && !ui.adminLoading) loadAdmin();
+  const a = ui.admin;
+  const fams = a?.families || [];
+  const open = (a?.feedback || []).filter((f) => !f.done);
+  return `<div class="navbar"><button class="back" data-back>Zurück</button><button class="action" data-act="admin-reload">Neu laden</button></div>
+  <h1 class="largetitle">Admin Center</h1>
+  <p class="subtitle">Familien freigeben, Limits setzen, Nutzung und Meldungen sehen.</p>
+  <div class="tiles"><div class="tile"><div class="k">👨‍👩‍👧 Familien</div><div class="v">${fams.length}</div></div><div class="tile"><div class="k">🔓 Freigegeben</div><div class="v">${fams.filter((f) => f.granted).length}</div></div>
+    <div class="tile"><div class="k">🤖 Anfragen 30 T.</div><div class="v">${fams.reduce((n, f) => n + Number(f.calls_30d || 0), 0)}</div></div><div class="tile"><div class="k">💬 Offene Meldungen</div><div class="v">${open.length}</div></div></div>
+  <div class="btns"><button class="btn secondary" data-act="admin-test">🔌 Gemeinsamen Zugang testen</button></div>
+  <div class="caption">Familien</div>
+  ${!a ? '<div class="center"><span class="spinner" style="border-color:var(--fill);border-top-color:var(--tint)"></span></div>' : fams.map((f) => `<div class="card mt">
+    <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>${esc(f.name || (f.members || []).map((m) => m.name).filter(Boolean).join(', ') || 'Ohne Namen')}</b>${f.is_admin_family ? '<span class="badge">deine Familie</span>' : f.own_key ? '<span class="badge">eigener Schlüssel</span>' : ''}</div>
+    <div class="footnote" style="margin:4px 0">${(f.members || []).map((m) => `${esc(m.name || '?')} (${agoText(m.last_seen)})`).join(' · ') || 'keine Mitglieder'}</div>
+    <div class="footnote" style="margin:0 0 8px">Angelegt ${new Date(f.created_at).toLocaleDateString('de-DE')} · ${f.calls_30d} Anfragen, ${f.searches_30d} Websuchen in 30 Tagen${Number(f.in_tokens_30d) ? ` · ${Math.round((Number(f.in_tokens_30d) + Number(f.out_tokens_30d)) / 1000)}k Tokens` : ''}${Number(f.open_feedback) ? ` · 💬 ${f.open_feedback} offen` : ''}</div>
+    ${f.is_admin_family ? '' : `<div class="row" style="padding:6px 0"><div class="main">Claude-Zugang freigeben</div><button class="switch ${f.granted ? 'on' : ''}" data-grant="${f.id}" aria-label="freigeben"></button></div>
+    <div class="row" style="padding:6px 0"><div class="main">Monatslimit (Anfragen)<div class="s">diesen Monat genutzt: ${f.used} von ${f.monthly_limit}</div></div><input data-limit="${f.id}" inputmode="numeric" value="${f.monthly_limit}" style="max-width:80px"></div>`}
+  </div>`).join('')}
+  <div class="caption">Meldungen</div>
+  ${a && !(a.feedback || []).length ? '<p class="footnote">Noch keine Meldungen.</p>' : ''}
+  <div class="group">${(a?.feedback || []).slice(0, 50).map((f) => `<div class="row ${f.done ? 'done' : ''}"><div class="main"><div class="t" style="white-space:pre-wrap">${esc(f.message)}</div><div class="s">${esc(f.name || '?')}${f.family ? ` · ${esc(f.family)}` : ''} · ${whenText(f.created_at)}${f.page ? ` · ${esc(f.page)}` : ''}</div></div>
+    <button class="btn small ${f.done ? 'secondary' : ''}" data-fb-done="${f.id}" data-done="${f.done ? 0 : 1}">${f.done ? 'Wieder offen' : 'Erledigt'}</button></div>`).join('')}</div>
+  <p class="footnote">Der Claude-Schlüssel für freigegebene Familien liegt nur auf dem Server (Supabase, Edge Function „ai-proxy“, Secret ANTHROPIC_API_KEY). Familien sehen ihn nie. Jede Anfrage zählt gegen ihr Monatslimit. Eine Fotoanalyse ist eine Anfrage, eine Preissuche ein bis drei.</p>`;
+};
+async function loadAdmin() {
+  ui.adminLoading = true;
+  try { const [families, feedback] = await Promise.all([C.adminOverview(), C.adminFeedback()]); ui.admin = { families: families || [], feedback: feedback || [] }; }
+  catch (e) { ui.admin = { families: [], feedback: [] }; toast(e.message); }
+  ui.adminLoading = false; softRender(); setTimeout(softRender, 400);
+}
+
+function feedbackSheet() {
+  if (!cloud.user) return toast('Melden geht, wenn ihr mit einem Familien-Konto angemeldet seid.');
+  sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>Problem melden</h3><button data-send style="color:var(--blue);font-weight:600">Senden</button></div>
+    <div class="group"><div class="row"><textarea data-msg rows="6" maxlength="2000" placeholder="Was ist passiert oder was wünschst du dir?" style="width:100%;border:0;background:none;resize:vertical"></textarea></div></div>
+    <p class="footnote">Die Nachricht geht direkt an den Admin der App, mit deinem Namen und der Seite „${esc(ui.stack.at(-1)?.type || ui.tab)}“.</p>`, (sh) => {
+    sh.querySelector('[data-send]').onclick = async () => {
+      const msg = sh.querySelector('[data-msg]').value.trim();
+      if (!msg) return toast('Bitte kurz beschreiben');
+      try { await C.sendFeedback(msg, ui.stack.at(-1)?.type || ui.tab); closeSheet(); toast('Danke! Ist angekommen.'); } catch (e) { toast(e.message); }
+    };
+  });
+}
+
+/** Freigabe und Admin-Rechte holen; ohne eigenen Schlüssel läuft Claude dann über den Server. */
+async function refreshAccess() {
+  if (!cloud.user) return;
+  try { ui.access = await C.myAccess(); } catch { ui.access = null; }
+  useProxy(!S.settings.ai.key && (ui.access?.granted || ui.access?.admin) ? C.proxyConfig() : null);
+  softRender(); setTimeout(softRender, 400);
+}
 PAGES.rezepte = () => {
   const f = ui.recipeFilter;
-  const filters = [['alle', 'Alle'], ['passt', '✓ Passt jetzt'], ['veggie', '🥦 Vegetarisch'], ['vegan', '🌱 Vegan'], ['protein', '💪 Viel Eiweiß'], ['salat', '🥗 Salate'], ['schnell', '⚡ Schnell'], ['vorkochen', '🔁 Vorkochen'], ['fastfood', '🍔 Fast Food'], ['onepot', '🍲 One-Pot'], ['kind', '⭐ Kind isst mit'], ['leicht', '🔥 Unter 400 kcal'], ['Suppe', '🥣 Suppen'], ['Frühstück', '🥐 Frühstück']];
+  const filters = [['alle', 'Alle'], ['passt', '✓ Passt jetzt'], ['veggie', '🥦 Vegetarisch'], ['vegan', '🌱 Vegan'], ['protein', '💪 Viel Eiweiß'], ['salat', '🥗 Salate'], ['fav', '♥ Favoriten'], ['schnell', '⚡ Schnell'], ['vorkochen', '🔁 Vorkochen'], ['fastfood', '🍔 Fast Food'], ['onepot', '🍲 One-Pot'], ['kind', '⭐ Kind isst mit'], ['leicht', '🔥 Unter 400 kcal'], ['Suppe', '🥣 Suppen'], ['Frühstück', '🥐 Frühstück']];
   let list = L.rankRecipes(S.pantry, S.family.servings, { recent: recentIds() });
   if (f === 'passt') list = list.filter((x) => x.score >= 0.6);
   if (f === 'kind') list = list.filter((x) => x.recipe.kid);
@@ -345,6 +472,7 @@ PAGES.rezepte = () => {
   if (f === 'vegan') list = list.filter((x) => L.recipeTags(x.recipe).vegan);
   if (f === 'protein') list = list.filter((x) => L.recipeTags(x.recipe).highProtein).sort((a, b) => L.recipeTags(b.recipe).protein - L.recipeTags(a.recipe).protein);
   if (f === 'onepot') list = list.filter((x) => x.recipe.onepot);
+  if (f === 'fav') list = list.filter((x) => (S.favorites || []).includes(x.recipe.id));
   if (f === 'schnell') list = list.filter((x) => x.recipe.time <= 20);
   if (f === 'vorkochen') list = list.filter((x) => x.recipe.reheat);
   if (f === 'fastfood') list = list.filter((x) => x.recipe.fastfood);
@@ -394,6 +522,7 @@ PAGES.rezept = ({ id }) => {
   <ol class="group steps">${r.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
   <div class="btns">
     <button class="btn" data-act="plan-recipe" data-id="${id}">📅 In den Wochenplan</button>
+    <div class="btns two" style="margin-top:0"><button class="btn secondary" data-act="toggle-fav" data-id="${id}">${(S.favorites || []).includes(id) ? '♥ Lieblingsgericht' : '♡ Lieblingsgericht'}</button><button class="btn secondary" data-act="toggle-dislike" data-id="${id}">${(S.avoid || []).includes(id) ? '🚫 Nicht mehr vorschlagen' : '👎 Mögen wir nicht'}</button></div>
     <button class="btn blue" data-act="cook-now" data-id="${id}">🍳 Heute gekocht – Vorrat abziehen</button>
     ${m.missing.length ? `<button class="btn secondary" data-act="missing-to-shop" data-id="${id}">🛒 ${m.missing.length} fehlende Zutaten auf die Liste</button>` : ''}
     <label class="btn secondary">📷 Eigenes Foto vom Gericht<input type="file" accept="image/*" hidden data-recipe-photo="${id}"></label>
@@ -449,6 +578,11 @@ PAGES.settings = () => {
   const s = S.settings, ai = s.ai, P = PROVIDERS[ai.provider] || PROVIDERS.claude;
   return `<div class="navbar"><button class="back" data-back>Zurück</button><span></span></div>
   <h1 class="largetitle">Einstellungen</h1>
+  ${cloud.user ? `<div class="group">
+    <button class="row chev" data-push="familie"><div class="ic" style="background:var(--fill)">👨‍👩‍👧</div><div class="main">Familie & Aktivität</div></button>
+    ${ui.access?.admin ? '<button class="row chev" data-push="admin"><div class="ic" style="background:var(--fill)">🛠</div><div class="main">Admin Center</div></button>' : ''}
+    <button class="row chev" data-act="feedback"><div class="ic" style="background:var(--fill)">💬</div><div class="main">Problem melden</div></button>
+  </div>` : ''}
   <div class="caption">Familie</div>
   <div class="group">
     ${S.family.members.map((m, i) => `<div class="row"><div class="main">Erwachsene/r ${i + 1}</div><input data-member-name="${m.id}" value="${esc(m.name)}"></div>`).join('')}
@@ -577,6 +711,21 @@ function bind(root) {
   root.querySelectorAll('[data-push]').forEach((b) => (b.onclick = () => { if (b.dataset.filter) ui.recipeFilter = b.dataset.filter; push(b.dataset.push); }));
   root.querySelectorAll('[data-back]').forEach((b) => (b.onclick = pop));
   root.querySelectorAll('[data-open-recipe]').forEach((b) => (b.onclick = () => push('rezept', b.dataset.openRecipe)));
+  root.querySelectorAll('[data-grant]').forEach((b) => (b.onclick = async () => {
+    const f = ui.admin.families.find((x) => x.id === b.dataset.grant);
+    try { await C.adminSetAccess(f.id, !f.granted, Number(f.monthly_limit) || 100); f.granted = !f.granted; render(); toast(f.granted ? 'Freigegeben' : 'Gesperrt'); } catch (e) { toast(e.message); }
+  }));
+  root.querySelectorAll('[data-limit]').forEach((i) => (i.onchange = async () => {
+    const f = ui.admin.families.find((x) => x.id === i.dataset.limit);
+    const lim = Math.max(0, Math.min(10000, Math.round(Number(i.value) || 0)));
+    try { await C.adminSetAccess(f.id, !!f.granted, lim); f.monthly_limit = lim; toast(`Limit: ${lim} Anfragen pro Monat`); } catch (e) { toast(e.message); }
+  }));
+  root.querySelectorAll('[data-fb-done]').forEach((b) => (b.onclick = async () => {
+    try { await C.adminFeedbackDone(Number(b.dataset.fbDone), b.dataset.done === '1'); ui.admin.feedback.find((f) => String(f.id) === b.dataset.fbDone).done = b.dataset.done === '1'; render(); } catch (e) { toast(e.message); }
+  }));
+  root.querySelectorAll('[data-family-name]').forEach((i) => (i.onchange = async () => {
+    try { await C.setFamilyName(i.value.trim().slice(0, 60)); cloud.household.name = i.value.trim().slice(0, 60); toast('Gespeichert'); } catch (e) { toast(e.message); }
+  }));
   root.querySelectorAll('[data-filter-set]').forEach((b) => (b.onclick = () => { ui.recipeFilter = b.dataset.filterSet; render(); }));
   root.querySelectorAll('[data-act]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); ACT[b.dataset.act]?.(b); }));
   root.querySelectorAll('[data-start-as]').forEach((b) => (b.onclick = () => commit((s) => { s.activeMember = b.dataset.startAs; s.onboarded = true; })));
@@ -639,13 +788,30 @@ const ACT = {
   autofill: () => {
     const days = L.weekDates(ui.weekOffset).filter((d) => d >= today());
     const clever = S.settings.clever !== false;
-    const added = L.autoPlan({ days, taken: S.plan, pantry: S.pantry, servings: S.family.servings, recent: recentIds(), clever, start: isoWeek(new Date(days[0] + 'T12:00')) })
-      .map((e) => ({ id: L.uid(), cooked: false, ...e }));
+    const added = L.autoPlan({ days, taken: S.plan, pantry: S.pantry, servings: S.family.servings, recent: recentIds(), clever, favs: S.favorites || [], avoid: S.avoid || [], start: isoWeek(new Date(days[0] + 'T12:00')) })
+      .map((e) => ({ id: L.uid(), cooked: false, ...stamp(), auto: true, ...e }));
     if (!added.length) return toast('Die Woche ist schon voll geplant');
     commit((s) => { s.plan.push(...added); });
     const rest = added.filter((e) => e.leftover).length;
     toast(`${added.length} Gerichte geplant${rest ? `, ${rest}× Reste mittags` : ''}`);
   },
+  feedback: () => feedbackSheet(),
+  'admin-reload': () => { ui.admin = null; render(); },
+  'admin-test': async (btn) => {
+    btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Teste …';
+    try {
+      const cfg = C.proxyConfig();
+      const res = await fetch(cfg.url, { method: 'POST', headers: { 'content-type': 'application/json', apikey: cfg.apikey, authorization: `Bearer ${await cfg.token()}` }, body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 20, messages: [{ role: 'user', content: 'Antworte nur mit: OK' }] }) });
+      const j = await res.json().catch(() => ({}));
+      if (res.ok) toast('✓ Gemeinsamer Zugang funktioniert');
+      else errorSheet('Gemeinsamer Zugang geht noch nicht', j.error?.message || `Fehler ${res.status}`);
+    } catch (e) { errorSheet('Gemeinsamer Zugang geht noch nicht', e.message); }
+    finally { render(); }
+  },
+  'export-ics': () => exportIcs(),
+  'toggle-fav': (b) => { const id = b.dataset.id; commit((s) => { s.favorites = (s.favorites || []).includes(id) ? s.favorites.filter((x) => x !== id) : [...(s.favorites || []), id]; s.avoid = (s.avoid || []).filter((x) => x !== id); }); toast((S.favorites || []).includes(id) ? '♥ Lieblingsgericht, kommt öfter dran' : 'Kein Lieblingsgericht mehr'); },
+  'toggle-dislike': (b) => { const id = b.dataset.id; commit((s) => { s.avoid = (s.avoid || []).includes(id) ? s.avoid.filter((x) => x !== id) : [...(s.avoid || []), id]; s.favorites = (s.favorites || []).filter((x) => x !== id); }); toast((S.avoid || []).includes(id) ? 'Wird nicht mehr automatisch vorgeschlagen' : 'Wird wieder vorgeschlagen'); },
+  'guide-hide': () => { localStorage.setItem('essen-guide-hidden', '1'); render(); },
   'toggle-clever': () => { commit((s) => { s.settings.clever = s.settings.clever === false; }); toast(S.settings.clever === false ? 'Clever kochen aus' : 'Clever kochen an'); },
   'plan-to-shop': () => {
     const days = L.weekDates(ui.weekOffset);
@@ -667,7 +833,7 @@ const ACT = {
     const sel = analyzeTargets();
     if (!sel.length) return toast('Bitte zuerst ein Foto hinzufügen');
     const ai = S.settings.ai;
-    if (!(ai.enabled && ai.key)) return manualAnalyzeSheet();
+    if (!aiReady()) return manualAnalyzeSheet();
     if (ui.analyzing) return;
     ui.analyzing = true;
     btn.disabled = true; btn.innerHTML = `<span class="spinner"></span> ${esc(aiLabel(ai))} schaut sich ${sel.length === 1 ? 'das Foto' : `${sel.length} Fotos`} an …`;
@@ -800,8 +966,7 @@ async function addPhotos(files) {
     ui.selected.add(p.id);
   }
   render();
-  const ai = S.settings.ai;
-  if (ai.enabled && ai.key) {
+  if (aiReady()) {
     const btn = document.querySelector('.screen:last-of-type [data-act="analyze"]') || document.querySelector('[data-act="analyze"]');
     if (btn) return ACT.analyze(btn);
   }
@@ -1213,7 +1378,7 @@ function pickRecipe(date, slot) {
     <div class="group">${ranked.map((x) => `<button class="row" data-choose="${x.recipe.id}"><div class="ic" style="background:linear-gradient(135deg,${grad(x.recipe.id).join(',')})">${x.recipe.emoji}</div><div class="main"><div class="t">${esc(x.recipe.name)}</div><div class="s">${Math.round(x.score * 100)}% im Vorrat · ${x.recipe.kcal} kcal${x.recipe.kid ? ' · ⭐ Kind' : ''}</div></div></button>`).join('')}</div>`, (sh) => {
     sh.querySelectorAll('[data-choose]').forEach((b) => (b.onclick = () => {
       closeSheet();
-      commit((s) => { dropSlot(s, date, slot); s.plan.push({ id: L.uid(), date, slot, recipeId: b.dataset.choose, servings: s.family.servings, cooked: false }); });
+      commit((s) => { dropSlot(s, date, slot); s.plan.push({ id: L.uid(), date, slot, recipeId: b.dataset.choose, servings: s.family.servings, cooked: false, ...stamp() }); });
       afterPlanned(b.dataset.choose, S.family.servings);
     }));
   });
@@ -1230,7 +1395,7 @@ function planRecipeSheet(recipeId) {
       closeSheet(true);
       commit((s) => {
         dropSlot(s, date, slot);
-        s.plan.push({ id: L.uid(), date, slot, recipeId, servings: sv, cooked: false });
+        s.plan.push({ id: L.uid(), date, slot, recipeId, servings: sv, cooked: false, ...stamp() });
       });
       afterPlanned(recipeId, sv);
     }));
@@ -1291,6 +1456,7 @@ function planEntrySheet(entryId) {
   const r = L.recipeById(e.recipeId);
   sheet(`<h3>${esc(r.name)}</h3>
     <div class="btns">
+      ${e.by || e.at ? `<p class="footnote" style="text-align:center;margin-top:-6px">Eingetragen${e.by ? ` von ${esc(e.by)}` : ''}${e.at ? `, ${whenText(e.at)}` : ''}${e.auto ? ' (automatisch geplant)' : ''}</p>` : ''}
       ${e.leftover ? '<p class="footnote">Reste vom Vorabend: Die Zutaten wurden schon beim Kochen abgezogen.</p>' : ''}
       ${e.double ? '<p class="footnote">Doppelte Menge kochen: Die Hälfte gibt es morgen Mittag aufgewärmt.</p>' : ''}
       ${e.cooked ? '' : e.leftover ? '<button class="btn blue" data-a="eaten">✓ Gegessen</button>' : '<button class="btn blue" data-a="cook">🍳 Gekocht – Vorrat abziehen</button>'}
@@ -1321,7 +1487,7 @@ function cook(recipeId, servings, entryId) {
     if (entryId) s.plan.find((x) => x.id === entryId).cooked = true;
     else if (!s.plan.some((x) => x.date === today() && x.recipeId === recipeId)) {
       const hour = new Date().getHours();
-      s.plan.push({ id: L.uid(), date: today(), slot: hour < 15 ? 'Mittag' : 'Abend', recipeId, servings, cooked: true });
+      s.plan.push({ id: L.uid(), date: today(), slot: hour < 15 ? 'Mittag' : 'Abend', recipeId, servings, cooked: true, ...stamp() });
     } else s.plan.find((x) => x.date === today() && x.recipeId === recipeId).cooked = true;
   });
   toast(res.emptied.length ? `Guten Appetit! ${res.emptied.length} Artikel aufgebraucht → Einkaufsliste` : 'Guten Appetit! Vorrat aktualisiert');
@@ -1344,14 +1510,14 @@ function readInviteFromUrl() {
 const COACH_FIELDS = ['sex', 'age', 'height', 'weight', 'goal', 'start', 'activity', 'log', 'avatar'];
 const coachOf = (m) => Object.fromEntries(COACH_FIELDS.map((k) => [k, m[k] ?? null]));
 const sharedOf = (st) => ({
-  pantry: st.pantry, shopping: st.shopping, plan: st.plan, history: st.history.slice(-200), favorites: st.favorites, offers: st.offers, watch: st.watch, watchRun: st.watchRun || 0,
+  pantry: st.pantry, shopping: st.shopping, plan: st.plan, history: st.history.slice(-200), favorites: st.favorites, avoid: st.avoid || [], offers: st.offers, watch: st.watch, watchRun: st.watchRun || 0,
   family: { kidName: st.family.kidName, servings: st.family.servings, dislikes: st.family.dislikes },
   settings: { shopDays: st.settings.shopDays, favorite: st.settings.favorite, stores: st.settings.stores, priceOverrides: st.settings.priceOverrides, plz: st.settings.plz, searchModel: st.settings.searchModel, clever: st.settings.clever },
 });
 
 function applyShared(doc, ai) {
   if (doc && Object.keys(doc).length) {
-    for (const k of ['pantry', 'shopping', 'plan', 'history', 'favorites', 'watch']) if (Array.isArray(doc[k])) S[k] = doc[k];
+    for (const k of ['pantry', 'shopping', 'plan', 'history', 'favorites', 'avoid', 'watch']) if (Array.isArray(doc[k])) S[k] = doc[k];
     if (doc.watchRun) S.watchRun = Math.max(S.watchRun || 0, doc.watchRun);
     if (doc.offers && typeof doc.offers === 'object') S.offers = { checked: 0, plz: '', hint: '', items: [], ...doc.offers };
     cleanState();
@@ -1476,6 +1642,8 @@ function adoptCloud() {
   render();
   if (empty || !hasCoach || p.name !== me.name) schedulePush(); // erster Upload der vorhandenen Daten
   C.subscribe(() => pullNow()).catch(() => {}); // Hinweis vom Live-Kanal: frischen Stand holen
+  C.touchSeen().catch(() => {});
+  refreshAccess();
   setTimeout(autoWatch, 5000);
 }
 
@@ -1580,6 +1748,12 @@ function accountSheet() {
       <div class="row"><div class="main">Name</div><input data-acc-name value="${esc(m.name)}"></div>
       <div class="row"><div class="main">Anmeldung</div><span class="val" style="font-size:14px">${esc(cloud.user?.email || 'Passkey, ohne Passwort')}</span></div>
     </div>
+    <div class="group mt">
+      <button class="row chev" data-goto="familie"><div class="ic" style="background:var(--fill)">👨‍👩‍👧</div><div class="main">Familie & Aktivität</div></button>
+      ${ui.access?.admin ? '<button class="row chev" data-goto="admin"><div class="ic" style="background:var(--fill)">🛠</div><div class="main">Admin Center</div></button>' : ''}
+      <button class="row chev" data-feedback><div class="ic" style="background:var(--fill)">💬</div><div class="main">Problem melden oder Wunsch schicken</div></button>
+    </div>
+    ${!S.settings.ai.key ? `<p class="footnote">${ui.access?.granted ? `✓ Eure Familie nutzt den freigegebenen Claude-Zugang (${ui.access.used} von ${ui.access.limit} Anfragen diesen Monat).` : 'Für Fotoanalyse und Preissuche: eigenen Claude-Schlüssel in den Einstellungen eintragen oder beim Admin um Freigabe bitten.'}</p>` : ''}
     <div class="caption">Familie einladen</div>
     <div class="btns" style="margin-top:0"><button class="btn" data-share-invite>💌 Einladungslink teilen</button></div>
     <p class="footnote">Link per Nachricht schicken. Wer ihn öffnet, gibt nur den Vornamen ein und bestätigt mit Face ID. Kein Passwort nötig.</p>
@@ -1591,6 +1765,8 @@ function accountSheet() {
     </div>
     <p class="footnote center">${ui.syncError ? `Abgleich wartet: ${esc(ui.syncError)}` : 'Alles abgeglichen ✓'}</p>`, (sh) => {
     sh.querySelector('[data-acc-name]').onchange = (e) => { m.name = e.target.value.trim() || m.name; persist(); };
+    sh.querySelectorAll('[data-goto]').forEach((b) => (b.onclick = () => { closeSheet(); push(b.dataset.goto); }));
+    sh.querySelector('[data-feedback]').onclick = () => { closeSheet(true); feedbackSheet(); };
     sh.querySelector('[data-avatar]').onchange = async (e) => {
       const f = e.target.files[0];
       if (!f) return;
@@ -1651,7 +1827,7 @@ window.addEventListener('error', (e) => { if (e.message && !/ResizeObserver|Scri
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') (cloud.user ? pullNow() : !ui.auth && startCloud()); });
     window.addEventListener('online', () => (cloud.user ? pullNow() : !ui.auth && startCloud()));
     // Falls der Live-Kanal einmal hängt: alle 30 Sekunden kurz nachsehen, solange die App offen ist
-    setInterval(() => { if (document.visibilityState === 'visible' && cloud.user && !ui.auth) pullNow(); }, 30000);
+    setInterval(() => { if (document.visibilityState === 'visible' && cloud.user && !ui.auth) { pullNow(); C.touchSeen().catch(() => {}); } }, 30000);
   } else { render(); setTimeout(autoWatch, 5000); }
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     // Neue App-Version: beim Zurückkommen nachsehen und von selbst neu laden, damit niemand auf altem Stand hängt

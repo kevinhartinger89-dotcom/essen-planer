@@ -301,3 +301,8 @@ textarea { width: 100%; min-height: 130px; border-radius: 12px; border: 0; backg
   .car-arrow.prev { left: -14px; } .car-arrow.prev::before { transform: translateX(2px) rotate(45deg); }
   .car-arrow.next { right: -14px; } .car-arrow.next::before { transform: translateX(-2px) rotate(-135deg); }
 }
+/* iOS-Schalter */
+.switch { width: 51px; height: 31px; border-radius: 16px; background: var(--fill); position: relative; flex: none; transition: background .25s; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.2); transition: transform .3s var(--spring); }
+.switch.on { background: var(--tint); }
+.switch.on::after { transform: translateX(20px); }
