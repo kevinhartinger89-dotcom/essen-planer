@@ -62,8 +62,11 @@ Regeln:
 - Antworte NUR mit JSON, ohne Erklärung, in genau diesem Format:
   [{"name": "Nudeln", "menge": 500, "einheit": "g"}, {"name": "Eier", "menge": 6, "einheit": "Stk"}]
 - Einheiten nur: g, ml oder Stk.
-- Verwende wenn möglich genau diese Namen: ${names}.
-- Andere Lebensmittel mit einem kurzen deutschen Namen.
+- Liste nur auf, was wirklich zu sehen ist. Lieber weglassen als raten.
+- Ist dasselbe Lebensmittel auf mehreren Fotos zu sehen, zähle es nur einmal.
+- Verwende einen dieser Namen nur, wenn es wirklich genau dieses Lebensmittel ist: ${names}.
+- Alles andere bekommt seinen eigenen kurzen deutschen Namen (z. B. "Gewürzgurken" statt "Gurke", "Mehl" statt "Paniermehl", "Frischkäse" statt "Reibekäse").
+- Stück (Stk) nur für einzeln zählbare Dinge wie Eier, Paprika oder Gurken, mit der gezählten Anzahl. Gläser, Dosen und Packungen immer in g oder ml.
 - Bei angebrochenen Packungen die Restmenge schätzen.
 - Keine Getränke außer Milch, keine Gewürze.`;
 }
@@ -98,7 +101,7 @@ export async function analyzePhotos(blobs, { provider, key, model }) {
     const m = resolveModel('claude', model);
     const body = {
       model: m,
-      max_tokens: 4000,
+      max_tokens: 8000,
       output_config: { effort: 'low' }, // einfache Erkennungsaufgabe: wenig Denkaufwand = günstiger
       messages: [{ role: 'user', content: [
         ...images.map((data) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })),

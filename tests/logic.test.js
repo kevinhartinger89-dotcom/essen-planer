@@ -72,3 +72,19 @@ test('Spracheingabe: frei gesprochene Liste wird erkannt', () => {
   assert.deepEqual(by('ein Pfund Butter und 1,5 kg Kartoffeln'), { Butter: 500, Kartoffeln: 1500 });
   assert.deepEqual(L.parseSpokenInventory('ähm also'), []);
 });
+
+test('Zuordnung ist streng, Gewicht bei Stück-Artikeln wird umgerechnet', () => {
+  const name = (n) => L.findProduct(n)?.name || null;
+  assert.equal(name('Gewürzgurken'), null);
+  assert.equal(name('Mehl'), null);
+  assert.equal(name('Frischkäse'), null);
+  assert.equal(name('Kokosmilch') === 'Milch', false);
+  assert.equal(name('Salatgurke'), 'Gurke');
+  assert.equal(name('Nudeln Penne'), 'Nudeln');
+  assert.equal(name('Bio Karotten'), 'Karotten');
+  assert.equal(name('Karotte'), 'Karotten');
+  const by = Object.fromEntries(L.parseInventoryText('[{"name":"Gurke","menge":300,"einheit":"g"},{"name":"Gewürzgurken","menge":300,"einheit":"g"},{"name":"Eier","menge":6,"einheit":"Stk"}]').map((i) => [i.name, `${i.qty} ${i.unit}`]));
+  assert.deepEqual(by, { Gurke: '1 Stk', Gewürzgurken: '300 g', Eier: '6 Stk' });
+  assert.equal(L.sanitizePantry([{ name: 'Gurke', qty: 301, unit: 'Stk' }])[0].qty, 1);
+  assert.equal(L.sanitizePantry([{ name: 'Eier', qty: 10, unit: 'Stk' }])[0].qty, 10);
+});

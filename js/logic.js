@@ -1,20 +1,39 @@
 // Reine Logik ohne DOM: Vorrat, Rezepte, Einkaufsliste, Preise, Coach.
 // Läuft im Browser und in Node (Tests: `node --test tests/`).
-import { CATALOG, RECIPES, KCAL_PER_PIECE, STORES } from './data.js';
+import { CATALOG, RECIPES, KCAL_PER_PIECE, PIECE_GRAMS, STORES } from './data.js';
 
 export const STORE_KEYS = Object.keys(STORES);
 
 const norm = (s) => String(s || '').toLowerCase().normalize('NFC').replace(/\(.*?\)/g, '').replace(/[^a-zäöüß0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 
-/** Findet den Katalog-Artikel zu einem frei geschriebenen Namen (oder null). */
+/** Einzahl/Mehrzahl angleichen: "Karotte" und "Karotten" werden gleich behandelt. */
+const stemWord = (w) => (w.length > 4 ? w.replace(/(en|n|e|s)$/, '') : w);
+const stemPhrase = (x) => x.split(' ').map(stemWord).join(' ');
+const KEYS = new Map();
+const keysOf = (p) => { if (!KEYS.has(p)) KEYS.set(p, [p.name, ...(p.alias || [])].map(norm).filter(Boolean)); return KEYS.get(p); };
+
+/**
+ * Findet den Katalog-Artikel zu einem frei geschriebenen Namen (oder null).
+ * Bewusst streng: "Gewürzgurken" ist keine Gurke, "Mehl" kein Paniermehl, "Frischkäse" kein Reibekäse.
+ * Treffer gibt es nur bei gleichem Namen (auch Einzahl/Mehrzahl) oder wenn der Katalogname als ganzes Wort vorkommt ("Nudeln Penne", "Bio Karotten").
+ */
 export function findProduct(name) {
   const n = norm(name);
   if (!n) return null;
-  let hit = CATALOG.find((p) => norm(p.name) === n || (p.alias || []).some((a) => norm(a) === n));
+  let hit = CATALOG.find((p) => keysOf(p).includes(n));
   if (hit) return hit;
-  // Plural/Teilwort: "Tomaten passiert", "Eier Bio", "Karotte"
-  hit = CATALOG.find((p) => [p.name, ...(p.alias || [])].some((a) => { const x = norm(a); return x.length > 3 && (n.includes(x) || x.includes(n)); }));
-  return hit || null;
+  const sn = stemPhrase(n);
+  hit = CATALOG.find((p) => keysOf(p).some((k) => stemPhrase(k) === sn));
+  if (hit) return hit;
+  const words = sn.split(' ');
+  let best = null, bestLen = 0;
+  for (const p of CATALOG) {
+    for (const k of keysOf(p)) {
+      if (k.length < 4 || k.length <= bestLen) continue;
+      if (stemPhrase(k).split(' ').every((w) => words.includes(w))) { best = p; bestLen = k.length; }
+    }
+  }
+  return best;
 }
 
 export const productOf = (name) => CATALOG.find((p) => p.name === name) || null;
@@ -69,7 +88,10 @@ export function parseInventoryText(text) {
 function tryJson(t) {
   const start = t.search(/[[{]/);
   if (start < 0) return null;
-  try { return JSON.parse(t.slice(start, t.lastIndexOf(t[start] === '[' ? ']' : '}') + 1)); } catch { return null; }
+  try { return JSON.parse(t.slice(start, t.lastIndexOf(t[start] === '[' ? ']' : '}') + 1)); } catch { /* evtl. abgeschnitten */ }
+  // Abgeschnittene oder kommentierte Antwort: alle vollständigen Einträge retten
+  const objs = (t.match(/\{[^{}]*\}/g) || []).map((o) => { try { return JSON.parse(o); } catch { return null; } }).filter((o) => o && (o.name || o.produkt || o.artikel));
+  return objs.length ? objs : null;
 }
 
 function normalizeItem(rawName, rawQty, rawUnit) {
@@ -87,8 +109,13 @@ function normalizeItem(rawName, rawQty, rawUnit) {
     // "Nudeln 2" -> 2 Packungen, "Nudeln 500" -> 500 g
     const n = Number(String(rawQty).replace(',', '.'));
     qty = n <= 10 ? n * p.pack : n;
+  } else if (p && p.unit === 'Stk' && /^(g|gr|gramm|kg|kilo|ml|l|liter)$/.test(unit)) {
+    // Gewicht bei Stück-Artikeln ("Gurke 300 g"): in Stück umrechnen statt 300 Stück einzutragen
+    qty = Math.max(1, Math.round(toBase(rawQty, unit, p) / (PIECE_GRAMS[p.name] || Infinity)));
   } else {
     qty = toBase(rawQty, unit, p);
+    // Unplausibel viele Stück: das war ziemlich sicher eine Gramm-Angabe
+    if (p && p.unit === 'Stk' && qty > 60) qty = Math.max(1, Math.round(qty / (PIECE_GRAMS[p.name] || Infinity)));
   }
   return { name: p ? p.name : capitalize(name), qty: Math.max(0, qty), unit: p ? p.unit : (unit.startsWith('g') ? 'g' : unit.startsWith('m') ? 'ml' : 'Stk'), known: !!p };
 }
@@ -199,6 +226,14 @@ export function parseSpokenInventory(text) {
 // ---------- Vorrat ----------
 export function pantryQty(pantry, name) {
   return pantry.filter((i) => i.name === name).reduce((s, i) => s + i.qty, 0);
+}
+
+/** Alte Fehleinträge reparieren: Stück-Artikel mit Gramm-Zahlen ("Gurke 301 Stk") in echte Stückzahlen umrechnen. */
+export function sanitizePantry(pantry) {
+  return (pantry || []).map((i) => {
+    const p = productOf(i.name);
+    return p && p.unit === 'Stk' && i.qty > 60 ? { ...i, qty: Math.max(1, Math.round(i.qty / (PIECE_GRAMS[p.name] || Infinity))) } : i;
+  });
 }
 
 export function addToPantry(pantry, items, mode = 'add') {

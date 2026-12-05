@@ -10,7 +10,7 @@ export const STORES = {
 
 // unit: g | ml | Stk  ·  pack: Packungsgröße  ·  p: Preis je Packung [Edeka, Penny, Netto]
 export const CATALOG = [
-  { name: 'Hähnchenbrust', cat: 'Fleisch & Fisch', unit: 'g', pack: 1000, p: [9.99, 8.49, 8.49], emoji: '🍗', kcal100: 110 },
+  { name: 'Hähnchenbrust', cat: 'Fleisch & Fisch', unit: 'g', pack: 1000, p: [9.99, 8.49, 8.49], emoji: '🍗', kcal100: 110, alias: ['hähnchenbrustfilet', 'hähnchenfilet', 'hähnchen', 'hühnerbrust', 'hähnchenschnitzel', 'hähnchenfleisch'] },
   { name: 'Hähnchenschenkel', cat: 'Fleisch & Fisch', unit: 'g', pack: 1000, p: [4.99, 3.99, 3.99], emoji: '🍗', kcal100: 180 },
   { name: 'Putenbrust', cat: 'Fleisch & Fisch', unit: 'g', pack: 500, p: [5.99, 4.99, 4.99], emoji: '🍗', kcal100: 105, alias: ['pute', 'putenschnitzel', 'putenfleisch'] },
   { name: 'Rindfleisch (Steak)', cat: 'Fleisch & Fisch', unit: 'g', pack: 400, p: [9.99, 7.99, 7.99], emoji: '🥩', kcal100: 130, alias: ['rinderfilet', 'rindersteak', 'rindfleisch', 'steak', 'hüftsteak'] },
@@ -18,11 +18,11 @@ export const CATALOG = [
   { name: 'Chicken Nuggets', cat: 'Tiefkühl', unit: 'g', pack: 750, p: [4.49, 3.49, 3.49], emoji: '🍗', kcal100: 250, alias: ['nuggets', 'hähnchen nuggets'] },
   { name: 'Rinderhackfleisch', cat: 'Fleisch & Fisch', unit: 'g', pack: 500, p: [4.99, 4.29, 4.29], emoji: '🥩', kcal100: 220, alias: ['hackfleisch', 'rinderhack', 'hack'] },
   { name: 'Lachs (TK)', cat: 'Tiefkühl', unit: 'g', pack: 250, p: [4.99, 3.99, 3.99], emoji: '🐟', kcal100: 200, alias: ['lachs', 'lachsfilet'] },
-  { name: 'Nudeln', cat: 'Trocken', unit: 'g', pack: 500, p: [1.29, 0.89, 0.89], emoji: '🍝', kcal100: 355, alias: ['spaghetti', 'penne', 'fusilli', 'pasta', 'makkaroni'] },
+  { name: 'Nudeln', cat: 'Trocken', unit: 'g', pack: 500, p: [1.29, 0.89, 0.89], emoji: '🍝', kcal100: 355, alias: ['spaghetti', 'penne', 'fusilli', 'pasta', 'makkaroni', 'vollkornnudeln', 'farfalle', 'tagliatelle', 'rigatoni', 'bandnudeln', 'spirelli', 'hörnchennudeln', 'spiralnudeln', 'linguine', 'tortiglioni'] },
   { name: 'Vollkornnudeln', cat: 'Trocken', unit: 'g', pack: 500, p: [1.49, 1.19, 1.19], emoji: '🍝', kcal100: 340 },
   { name: 'Spätzle', cat: 'Kühlregal', unit: 'g', pack: 500, p: [1.99, 1.49, 1.49], emoji: '🍝', kcal100: 160, alias: ['eierspätzle', 'knöpfle'] },
   { name: 'Tellerlinsen', cat: 'Trocken', unit: 'g', pack: 500, p: [1.79, 1.29, 1.29], emoji: '🫘', kcal100: 330, alias: ['braune linsen', 'linsen braun'] },
-  { name: 'Reis', cat: 'Trocken', unit: 'g', pack: 1000, p: [2.29, 1.79, 1.79], emoji: '🍚', kcal100: 350, alias: ['basmatireis', 'langkornreis'] },
+  { name: 'Reis', cat: 'Trocken', unit: 'g', pack: 1000, p: [2.29, 1.79, 1.79], emoji: '🍚', kcal100: 350, alias: ['basmatireis', 'langkornreis', 'jasminreis', 'basmati', 'parboiled reis'] },
   { name: 'Haferflocken', cat: 'Trocken', unit: 'g', pack: 500, p: [0.99, 0.69, 0.69], emoji: '🥣', kcal100: 370 },
   { name: 'Rote Linsen', cat: 'Trocken', unit: 'g', pack: 500, p: [1.99, 1.49, 1.49], emoji: '🫘', kcal100: 340, alias: ['linsen'] },
   { name: 'Paniermehl', cat: 'Trocken', unit: 'g', pack: 400, p: [1.29, 0.79, 0.79], emoji: '🍞', kcal100: 360, alias: ['semmelbrösel'] },
@@ -33,30 +33,32 @@ export const CATALOG = [
   { name: 'Mais', cat: 'Konserven', unit: 'g', pack: 300, p: [1.19, 0.89, 0.89], emoji: '🌽', kcal100: 80 },
   { name: 'Kokosmilch', cat: 'Konserven', unit: 'ml', pack: 400, p: [1.79, 1.29, 1.29], emoji: '🥥', kcal100: 170 },
   { name: 'Olivenöl', cat: 'Trocken', unit: 'ml', pack: 500, p: [5.99, 4.99, 4.99], emoji: '🫒', kcal100: 820, alias: ['öl', 'rapsöl'] },
-  { name: 'Kartoffeln', cat: 'Obst & Gemüse', unit: 'g', pack: 2500, p: [3.49, 2.79, 2.69], emoji: '🥔', kcal100: 75 },
-  { name: 'Zwiebeln', cat: 'Obst & Gemüse', unit: 'g', pack: 1000, p: [1.49, 1.19, 1.19], emoji: '🧅', kcal100: 30, alias: ['zwiebel'] },
+  { name: 'Kartoffeln', cat: 'Obst & Gemüse', unit: 'g', pack: 2500, p: [3.49, 2.79, 2.69], emoji: '🥔', kcal100: 75, alias: ['speisekartoffeln', 'kartoffel'] },
+  { name: 'Zwiebeln', cat: 'Obst & Gemüse', unit: 'g', pack: 1000, p: [1.49, 1.19, 1.19], emoji: '🧅', kcal100: 30, alias: ['zwiebel', 'speisezwiebeln', 'gemüsezwiebel', 'rote zwiebeln'] },
   { name: 'Knoblauch', cat: 'Obst & Gemüse', unit: 'Stk', pack: 3, p: [0.99, 0.89, 0.89], emoji: '🧄', kcal100: 0 },
   { name: 'Karotten', cat: 'Obst & Gemüse', unit: 'g', pack: 1000, p: [1.29, 0.99, 0.99], emoji: '🥕', kcal100: 36, alias: ['möhren', 'karotte', 'möhre'] },
   { name: 'Zucchini', cat: 'Obst & Gemüse', unit: 'g', pack: 500, p: [1.49, 1.29, 1.29], emoji: '🥒', kcal100: 20 },
-  { name: 'Paprika', cat: 'Obst & Gemüse', unit: 'Stk', pack: 3, p: [2.49, 1.99, 1.99], emoji: '🫑', kcal100: 0 },
+  { name: 'Paprika', cat: 'Obst & Gemüse', unit: 'Stk', pack: 3, p: [2.49, 1.99, 1.99], emoji: '🫑', kcal100: 0, alias: ['paprikaschote', 'paprikaschoten', 'spitzpaprika'] },
   { name: 'Champignons', cat: 'Obst & Gemüse', unit: 'g', pack: 400, p: [1.99, 1.69, 1.69], emoji: '🍄', kcal100: 22, alias: ['pilze', 'champignon'] },
   { name: 'Brokkoli', cat: 'Obst & Gemüse', unit: 'g', pack: 500, p: [1.79, 1.49, 1.49], emoji: '🥦', kcal100: 35 },
-  { name: 'Gurke', cat: 'Obst & Gemüse', unit: 'Stk', pack: 1, p: [0.79, 0.59, 0.59], emoji: '🥒', kcal100: 0 },
+  { name: 'Gurke', cat: 'Obst & Gemüse', unit: 'Stk', pack: 1, p: [0.79, 0.59, 0.59], emoji: '🥒', kcal100: 0, alias: ['salatgurke', 'schlangengurke', 'gurken', 'minigurke'] },
   { name: 'Bananen', cat: 'Obst & Gemüse', unit: 'g', pack: 1000, p: [1.99, 1.49, 1.49], emoji: '🍌', kcal100: 90, alias: ['banane'] },
   { name: 'Äpfel', cat: 'Obst & Gemüse', unit: 'g', pack: 1000, p: [2.49, 1.99, 1.99], emoji: '🍎', kcal100: 55, alias: ['apfel'] },
   { name: 'Erbsen (TK)', cat: 'Tiefkühl', unit: 'g', pack: 1000, p: [1.99, 1.49, 1.49], emoji: '🫛', kcal100: 80, alias: ['erbsen'] },
   { name: 'Spinat (TK)', cat: 'Tiefkühl', unit: 'g', pack: 750, p: [1.79, 1.29, 1.29], emoji: '🥬', kcal100: 25, alias: ['spinat'] },
-  { name: 'Eier', cat: 'Kühlregal', unit: 'Stk', pack: 10, p: [2.99, 2.49, 2.49], emoji: '🥚', kcal100: 0, alias: ['ei'] },
-  { name: 'Milch', cat: 'Kühlregal', unit: 'ml', pack: 1000, p: [1.19, 0.99, 0.99], emoji: '🥛', kcal100: 48 },
-  { name: 'Butter', cat: 'Kühlregal', unit: 'g', pack: 250, p: [2.29, 1.99, 1.99], emoji: '🧈', kcal100: 740, alias: ['süßrahmbutter', 'markenbutter'] },
+  { name: 'Eier', cat: 'Kühlregal', unit: 'Stk', pack: 10, p: [2.99, 2.49, 2.49], emoji: '🥚', kcal100: 0, alias: ['ei', 'hühnereier', 'bioeier'] },
+  { name: 'Milch', cat: 'Kühlregal', unit: 'ml', pack: 1000, p: [1.19, 0.99, 0.99], emoji: '🥛', kcal100: 48, alias: ['vollmilch', 'frischmilch', 'hmilch', 'haltbare milch', 'fettarme milch'] },
+  { name: 'Butter', cat: 'Kühlregal', unit: 'g', pack: 250, p: [2.29, 1.99, 1.99], emoji: '🧈', kcal100: 740, alias: ['süßrahmbutter', 'markenbutter', 'streichzarte butter'] },
   { name: 'Magerquark', cat: 'Kühlregal', unit: 'g', pack: 500, p: [1.29, 0.99, 0.99], emoji: '🥛', kcal100: 68, alias: ['quark'] },
   { name: 'Naturjoghurt', cat: 'Kühlregal', unit: 'g', pack: 500, p: [1.19, 0.79, 0.79], emoji: '🥛', kcal100: 65, alias: ['joghurt'] },
-  { name: 'Reibekäse', cat: 'Kühlregal', unit: 'g', pack: 200, p: [2.29, 1.79, 1.79], emoji: '🧀', kcal100: 300, alias: ['käse', 'gouda'] },
+  { name: 'Reibekäse', cat: 'Kühlregal', unit: 'g', pack: 200, p: [2.29, 1.79, 1.79], emoji: '🧀', kcal100: 300, alias: ['käse', 'gouda', 'streukäse', 'emmentaler', 'geriebener käse', 'käse gerieben'] },
   { name: 'Vollkornbrot', cat: 'Brot', unit: 'g', pack: 500, p: [1.99, 1.49, 1.49], emoji: '🍞', kcal100: 220, alias: ['brot'] },
   { name: 'Vollkorn-Wraps', cat: 'Brot', unit: 'Stk', pack: 6, p: [2.29, 1.79, 1.79], emoji: '🌯', kcal100: 0, alias: ['wraps', 'tortilla'] },
 ];
 
 // Ungefähre kcal je Stück für Stück-Artikel
+// Ungefähres Gewicht je Stück in Gramm, zum Umrechnen von Gewichtsangaben bei Stück-Artikeln.
+export const PIECE_GRAMS = { Eier: 60, Paprika: 160, Knoblauch: 5, Gurke: 400, 'Vollkorn-Wraps': 60 };
 export const KCAL_PER_PIECE = { Eier: 80, Paprika: 40, Knoblauch: 4, Gurke: 20, 'Vollkorn-Wraps': 180 };
 
 // Mengen je 1 Portion (Erwachsener). kcal = Schätzung je Erwachsenen-Portion.

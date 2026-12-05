@@ -199,6 +199,7 @@ VIEWS.fotos = () => {
   const sel = ui.selected.size;
   const ai = S.settings.ai;
   const auto = ai.enabled && ai.key;
+  const todo = analyzeTargets().length;
   return `
   <div class="navbar"><span></span>${list.length ? `<button class="action" data-act="select-all">${sel === list.length ? 'Keine' : 'Alle'} auswählen</button>` : ''}</div>
   <h1 class="largetitle">Fotos</h1>
@@ -210,10 +211,10 @@ VIEWS.fotos = () => {
     <span class="btn small" style="display:inline-flex">Foto wählen</span>
   </label>
   ${list.length ? `
-  <div class="section-h"><h2>${list.length} ${list.length === 1 ? 'Foto' : 'Fotos'}</h2><span class="footnote" style="margin:0">${sel ? `${sel} ausgewählt` : 'Antippen zum Auswählen'}</span></div>
+  <div class="section-h"><h2>${list.length} ${list.length === 1 ? 'Foto' : 'Fotos'}</h2><span class="footnote" style="margin:0">${sel ? `${sel} ausgewählt` : 'Antippen wählt einzelne aus'}</span></div>
   <div class="photos">${list.map((p) => `<button class="ph ${ui.selected.has(p.id) ? 'sel' : ''}" data-photo="${p.id}"><img src="${photoURL.get(p.id) || ''}" alt=""><span class="d">${new Date(p.created).toLocaleDateString('de-DE')}${p.analyzed ? ' · ✓' : ''}</span></button>`).join('')}</div>
   <div class="btns">
-    <button class="btn" data-act="analyze" ${sel ? '' : 'disabled'}>${auto ? `✨ ${sel || ''} Foto${sel === 1 ? '' : 's'} mit ${esc(aiLabel(ai))} analysieren` : '✨ Mit KI analysieren'}</button>
+    <button class="btn" data-act="analyze">${auto ? `✨ ${todo} Foto${todo === 1 ? '' : 's'} mit ${esc(aiLabel(ai))} analysieren` : '✨ Mit KI analysieren'}</button>
     ${sel ? '<button class="btn danger" data-act="delete-photos">Auswahl löschen</button>' : ''}
   </div>` : `<div class="empty-state"><div class="e">🧊</div>Noch keine Fotos.<br>Mach am besten je ein Foto pro Fach.</div>`}
   <div class="caption">Ohne Foto</div>
@@ -585,11 +586,13 @@ const ACT = {
     photoList = photoList.filter((p) => !ui.selected.has(p.id)); ui.selected.clear(); render();
   },
   analyze: async (btn) => {
-    const sel = photoList.filter((p) => ui.selected.has(p.id));
-    if (!sel.length) return;
+    const sel = analyzeTargets();
+    if (!sel.length) return toast('Bitte zuerst ein Foto hinzufügen');
     const ai = S.settings.ai;
     if (!(ai.enabled && ai.key)) return manualAnalyzeSheet();
-    btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Analysiere…';
+    if (ui.analyzing) return;
+    ui.analyzing = true;
+    btn.disabled = true; btn.innerHTML = `<span class="spinner"></span> ${esc(aiLabel(ai))} schaut sich ${sel.length === 1 ? 'das Foto' : `${sel.length} Fotos`} an …`;
     try {
       const text = await analyzePhotos(sel.map((p) => p.blob), ai);
       const items = L.parseInventoryText(text);
@@ -598,7 +601,7 @@ const ACT = {
       resultSheet(items);
     } catch (e) {
       errorSheet('Analyse hat nicht geklappt', e.message);
-    } finally { render(); }
+    } finally { ui.analyzing = false; if (!document.querySelector('.sheet')) render(); }
   },
   voice: () => voiceSheet(),
   'paste-list': () => manualAnalyzeSheet(true),
@@ -661,6 +664,15 @@ const ACT = {
     localStorage.clear(); indexedDB.deleteDatabase('essen-planer-fotos'); location.reload();
   },
 };
+
+/** Welche Fotos analysiert werden: die ausgewählten, sonst alle neuen, sonst alle. */
+function analyzeTargets() {
+  const list = photoList.filter((p) => p.kind === 'vorrat');
+  const chosen = list.filter((p) => ui.selected.has(p.id));
+  if (chosen.length) return chosen;
+  const fresh = list.filter((p) => !p.analyzed);
+  return fresh.length ? fresh : list;
+}
 
 function pantryText() {
   return S.pantry.map((i) => `${i.name} ${L.fmtQty(i.qty, i.unit)}`).join('\n');
@@ -781,13 +793,19 @@ function manualAnalyzeSheet(pasteOnly = false) {
   });
 }
 
+/** Auffällig große Menge (mehr als 5 Packungen oder über 30 Stück)? */
+function oddQty(it) {
+  const p = L.productOf(it.name);
+  return p ? it.qty > p.pack * 5 : (it.unit === 'Stk' ? it.qty > 30 : it.qty > 5000);
+}
+
 function resultSheet(items, { supplement = false } = {}) {
   let mode = 'add';
   // Ergänzen: Was schon im Vorrat ist, bleibt zunächst abgewählt
   const st = items.map((it) => { const have = L.pantryQty(S.pantry, it.name); return { ...it, have, on: !(supplement && have > 0) }; });
   const fresh = st.filter((x) => x.on).length;
   const draw = (sh) => {
-    sh.querySelector('[data-list]').innerHTML = st.map((it, i) => `<div class="row"><button class="check ${it.on ? 'on' : ''}" data-tog="${i}"></button><div class="main"><div class="t">${L.productOf(it.name)?.emoji || '🥫'} ${esc(it.name)}</div>${supplement && it.have > 0 ? `<div class="s">schon im Vorrat: ${L.fmtQty(it.have, it.unit)}</div>` : it.known ? '' : '<div class="s">neu, ohne Preis</div>'}</div><input inputmode="decimal" data-q="${i}" value="${Math.round(it.qty * 10) / 10}" style="max-width:70px"><span class="val">${it.unit}</span></div>`).join('');
+    sh.querySelector('[data-list]').innerHTML = st.map((it, i) => `<div class="row"><button class="check ${it.on ? 'on' : ''}" data-tog="${i}"></button><div class="main"><div class="t">${L.productOf(it.name)?.emoji || '🥫'} ${esc(it.name)}</div>${supplement && it.have > 0 ? `<div class="s">schon im Vorrat: ${L.fmtQty(it.have, it.unit)}</div>` : oddQty(it) ? '<div class="s" style="color:var(--orange)">Menge bitte prüfen</div>' : it.known ? '' : '<div class="s">neu, ohne Preis</div>'}</div><input inputmode="decimal" data-q="${i}" value="${Math.round(it.qty * 10) / 10}" style="max-width:70px"><span class="val">${it.unit}</span></div>`).join('');
     sh.querySelectorAll('[data-tog]').forEach((b) => (b.onclick = () => { st[b.dataset.tog].on = !st[b.dataset.tog].on; draw(sh); }));
     sh.querySelectorAll('[data-q]').forEach((i) => (i.onchange = () => { st[i.dataset.q].qty = Number(i.value.replace(',', '.')) || 0; }));
   };
@@ -955,6 +973,7 @@ const sharedOf = (st) => ({
 function applyShared(doc, ai) {
   if (doc && Object.keys(doc).length) {
     for (const k of ['pantry', 'shopping', 'plan', 'history', 'favorites']) if (Array.isArray(doc[k])) S[k] = doc[k];
+    S.pantry = L.sanitizePantry(S.pantry);
     Object.assign(S.family, doc.family || {});
     Object.assign(S.settings, doc.settings || {});
   }
@@ -1172,6 +1191,10 @@ async function startCloud() {
   }
 }
 
+// Nichts soll still scheitern: unerwartete Fehler kurz anzeigen
+window.addEventListener('unhandledrejection', (e) => { ui.analyzing = false; toast(`Fehler: ${e.reason?.message || e.reason || 'unbekannt'}`); });
+window.addEventListener('error', (e) => { if (e.message && !/ResizeObserver|Script error/i.test(e.message)) toast(`Fehler: ${e.message}`); });
+
 // ---------------- Start ----------------
 (async function init() {
   try {
@@ -1185,7 +1208,18 @@ async function startCloud() {
     // Falls der Live-Kanal einmal hängt: alle 30 Sekunden kurz nachsehen, solange die App offen ist
     setInterval(() => { if (document.visibilityState === 'visible' && cloud.user && !ui.auth) pullNow(); }, 30000);
   } else render();
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    // Neue App-Version: beim Zurückkommen nachsehen und von selbst neu laden, damit niemand auf altem Stand hängt
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloaded || ui.analyzing || document.querySelector('.sheet')) return;
+      reloaded = true; location.reload();
+    });
+    navigator.serviceWorker.register('./sw.js').then((reg) => {
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+    }).catch(() => {});
+  }
 })();
 
 export { S as state };
