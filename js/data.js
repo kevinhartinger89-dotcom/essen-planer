@@ -49,6 +49,8 @@ export const CATALOG = [
   { name: 'Bananen', cat: 'Obst & Gemüse', unit: 'g', pack: 1000, p: [1.99, 1.49, 1.49], emoji: '🍌', kcal100: 90, alias: ['banane'] },
   { name: 'Äpfel', variants: ['Elstar', 'Braeburn', 'Jonagold', 'Gala'], cat: 'Obst & Gemüse', unit: 'g', pack: 1000, p: [2.49, 1.99, 1.99], emoji: '🍎', kcal100: 55, alias: ['apfel'] },
   { name: 'Erbsen (TK)', cat: 'Tiefkühl', unit: 'g', pack: 1000, p: [1.99, 1.49, 1.49], emoji: '🫛', kcal100: 80, alias: ['erbsen'] },
+  { name: 'Tiefkühlpizza', cat: 'Tiefkühl', unit: 'Stk', pack: 1, p: [2.79, 1.99, 1.99], emoji: '🍕', kcal100: 0, alias: ['fertigpizza', 'tk pizza', 'steinofenpizza', 'pizza tiefgekühlt'] },
+  { name: 'Pommes (TK)', cat: 'Tiefkühl', unit: 'g', pack: 750, p: [2.29, 1.79, 1.79], emoji: '🍟', kcal100: 150, alias: ['pommes', 'pommes frites', 'ofenpommes', 'backofen pommes'] },
   { name: 'Spinat (TK)', cat: 'Tiefkühl', unit: 'g', pack: 750, p: [1.79, 1.29, 1.29], emoji: '🥬', kcal100: 25, alias: ['spinat'] },
   { name: 'Eier', cat: 'Kühlregal', unit: 'Stk', pack: 10, p: [2.99, 2.49, 2.49], emoji: '🥚', kcal100: 0, alias: ['ei', 'hühnereier', 'bioeier'] },
   { name: 'Milch', cat: 'Kühlregal', unit: 'ml', pack: 1000, p: [1.19, 0.99, 0.99], emoji: '🥛', kcal100: 48, alias: ['vollmilch', 'frischmilch', 'hmilch', 'haltbare milch', 'fettarme milch'] },
@@ -88,8 +90,8 @@ export const MEAT = ['Hähnchenbrust', 'Hähnchenschenkel', 'Putenbrust', 'Rindf
 export const ANIMAL = ['Eier', 'Milch', 'Butter', 'Magerquark', 'Naturjoghurt', 'Reibekäse', 'Feta', 'Spätzle', 'Gemüse-Maultaschen', 'Schupfnudeln'];
 
 // Ungefähres Gewicht je Stück in Gramm, zum Umrechnen von Gewichtsangaben bei Stück-Artikeln.
-export const PIECE_GRAMS = { Flammkuchenteig: 260, Eier: 60, Paprika: 160, Knoblauch: 5, Gurke: 400, 'Vollkorn-Wraps': 60, Burgerbrötchen: 60, 'Vegane Burger-Patties': 113 };
-export const KCAL_PER_PIECE = { Flammkuchenteig: 780, Eier: 80, Paprika: 40, Knoblauch: 4, Gurke: 20, 'Vollkorn-Wraps': 180, Burgerbrötchen: 160, 'Vegane Burger-Patties': 230 };
+export const PIECE_GRAMS = { Tiefkühlpizza: 350, Flammkuchenteig: 260, Eier: 60, Paprika: 160, Knoblauch: 5, Gurke: 400, 'Vollkorn-Wraps': 60, Burgerbrötchen: 60, 'Vegane Burger-Patties': 113 };
+export const KCAL_PER_PIECE = { Tiefkühlpizza: 850, Flammkuchenteig: 780, Eier: 80, Paprika: 40, Knoblauch: 4, Gurke: 20, 'Vollkorn-Wraps': 180, Burgerbrötchen: 160, 'Vegane Burger-Patties': 230 };
 
 // Mengen je 1 Portion (Erwachsener). kcal = Schätzung je Erwachsenen-Portion.
 // fav: true = Lieblingsgericht der Familie (wird etwas bevorzugt).
@@ -370,6 +372,27 @@ export const RECIPES = [
     ing: [['Mehl', 40], ['Eier', 1], ['Milch', 80], ['Gemüsebrühe', 8], ['Karotten', 60], ['Olivenöl', 4]],
     steps: ['Mehl, Eier, Milch und eine Prise Salz zu einem glatten Teig rühren, 10 Minuten ruhen lassen.', 'In wenig Öl dünne Pfannkuchen backen, aufrollen und in feine Streifen schneiden.', 'Brühe mit klein geschnittenen Karotten 10 Minuten köcheln.', 'Flädle in Teller geben, heiße Brühe darüber, mit Schnittlauch bestreuen.'],
   },
+  // Cheat Day: Fertiges ohne schlechtes Gewissen. Kommt nur am Cheat Day in den Plan, sonst nicht in die Vorschläge.
+  {
+    id: 'cheat-fertigpizza', cheat: true, name: 'Fertigpizza mit kleinem Salat', kcal: 520, time: 15, kid: true, meal: 'Hauptgericht', emoji: '🍕',
+    kidTip: 'Ihr Stück ohne Belag, nur mit Käse und Tomate, wenn sie mag.',
+    device: 'Airfryer: halbe Pizza 8–10 Minuten bei 190 °C, wird sehr knusprig.',
+    ing: [['Tiefkühlpizza', 0.5], ['Blattsalat', 30]],
+    steps: ['Pizza nach Packung backen (Ofen oder Airfryer).', 'Dazu ein paar Blätter Salat mit etwas Essig und Öl.', 'Cheat Day: genießen, heute wird nicht gezählt.'],
+  },
+  {
+    id: 'cheat-pommes-nuggets', cheat: true, name: 'Pommes mit Chicken Nuggets', kcal: 580, time: 20, kid: true, meal: 'Hauptgericht', emoji: '🍟',
+    kidTip: 'Ihr Lieblingsessen: Ketchup dazu, fertig.',
+    device: 'Airfryer: Pommes 15 Minuten bei 200 °C, Nuggets die letzten 8 Minuten dazu.',
+    ing: [['Pommes (TK)', 180], ['Chicken Nuggets', 150]],
+    steps: ['Pommes und Nuggets nach Packung backen, am besten im Airfryer.', 'Mit Ketchup oder Joghurt-Dip servieren.', 'Cheat Day: genießen, heute wird nicht gezählt.'],
+  },
+  {
+    id: 'cheat-burger-pommes', cheat: true, name: 'Burger-Abend mit Pommes', kcal: 650, time: 25, kid: true, fastfood: true, meal: 'Hauptgericht', emoji: '🍔',
+    kidTip: 'Sie baut ihren Burger selbst, Pommes und Ketchup daneben.',
+    ing: [['Burgerbrötchen', 1], ['Vegane Burger-Patties', 1], ['Pommes (TK)', 150], ['Reibekäse', 20]],
+    steps: ['Pommes nach Packung backen.', 'Patties braten, Käse obendrauf schmelzen lassen.', 'Brötchen kurz aufbacken und jeder baut seinen Burger.'],
+  },
   {
     id: 'ruehrei-pilze', name: 'Rührei mit Pilzen & Vollkornbrot', kcal: 320, time: 10, kid: true, meal: 'Frühstück',
     photo: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/11/Liat_Portal_for_Foodie_Disorder_-_Breakfast_in_Israel_scrambled_eggs_with_herbs_and_vegetables.jpg/960px-Liat_Portal_for_Foodie_Disorder_-_Breakfast_in_Israel_scrambled_eggs_with_herbs_and_vegetables.jpg', credit: { by: 'HaJunkiyada', license: 'CC BY-SA 4.0', url: 'https://commons.wikimedia.org/wiki/File:Liat_Portal_for_Foodie_Disorder_-_Breakfast_in_Israel_scrambled_eggs_with_herbs_and_vegetables.jpg' }, emoji: '🍳',
@@ -439,3 +462,27 @@ export const SEASON_LIST = [
   ['Erdbeeren', '🍓', M(5, 7)], ['Kirschen', '🍒', M(6, 8)], ['Heidelbeeren', '🫐', M(7, 9)], ['Pflaumen', '🟣', M(7, 9)],
   ['Äpfel', '🍎', M(8, 4)], ['Birnen', '🍐', M(8, 1)], ['Möhren', '🥕', M(1, 12)], ['Kartoffeln', '🥔', M(1, 12)],
 ];
+
+// ---------- Küchen-Vorlieben ----------
+// Zum Antippen beim Einstieg und in den Einstellungen. Fließt in alle Claude-Vorschläge und in die Reihenfolge der Rezepte ein.
+export const CUISINES = [
+  ['buergerlich', 'Gutbürgerlich', '🍲'], ['schwaebisch', 'Schwäbisch', '🥟'], ['fraenkisch', 'Fränkisch', '🥨'], ['bayerisch', 'Bayerisch', '🍺'],
+  ['italienisch', 'Italienisch', '🍝'], ['mediterran', 'Mediterran', '🫒'], ['griechisch', 'Griechisch', '🥙'], ['spanisch', 'Spanisch', '🥘'],
+  ['asiatisch', 'Asiatisch', '🥢'], ['indisch', 'Indisch & Curry', '🍛'], ['orientalisch', 'Orientalisch', '🧆'], ['tuerkisch', 'Türkisch', '🫓'],
+  ['mexikanisch', 'Mexikanisch', '🌮'], ['amerikanisch', 'Burger & Diner', '🍔'], ['fisch', 'Fisch', '🐟'], ['suppen', 'Suppen & Eintöpfe', '🥣'],
+  ['salate', 'Salate & Bowls', '🥗'], ['vegetarisch', 'Vegetarisch', '🥦'], ['vegan', 'Vegan', '🌱'], ['fastfood', 'Veganes Fast Food', '🍟'], ['kinder', 'Kinderessen', '🧒'],
+].map(([id, label, emoji]) => ({ id, label, emoji }));
+
+/** Welche Küche passt zu welchem festen Rezept (vegetarisch, Salate, Suppen, Kinderessen, Fast Food ergeben sich aus den Merkmalen). */
+export const RECIPE_CUISINE = {
+  'nudeln-tomate-versteckt': ['italienisch'], 'ofen-nuggets': ['amerikanisch'], 'gemuesesuppe': ['buergerlich'], 'haehnchen-reis-pfanne': ['asiatisch'],
+  'haehnchen-wraps': ['mexikanisch'], 'tomatensuppe': ['italienisch'], 'linsen-dal': ['indisch'], 'linsen-bolognese': ['italienisch'],
+  'omelett-spinat': ['buergerlich'], 'lachs-reis-brokkoli': ['fisch'], 'haehnchen-nudelsuppe': ['buergerlich'], 'kichererbsen-curry': ['indisch'],
+  'nudeln-haehnchen-erbsen': ['italienisch'], 'linsen-spaetzle': ['schwaebisch', 'buergerlich'], 'kaesspaetzle-leicht': ['schwaebisch', 'bayerisch'],
+  'wrap-pizza': ['italienisch'], 'flammkuchen-leicht': ['buergerlich'], 'haehnchen-reis-curry': ['indisch', 'asiatisch'], 'puten-geschnetzeltes': ['buergerlich'],
+  'chili-sin-carne': ['mexikanisch'], 'one-pot-pasta': ['italienisch'], 'tofu-gemuese-pfanne': ['asiatisch'], 'bohnen-spinat-topf': ['mediterran'],
+  'feta-kichererbsen-salat': ['griechisch', 'mediterran'], 'chili-con-carne': ['mexikanisch'], 'veggie-burger': ['amerikanisch'], 'falafel-wrap': ['orientalisch', 'tuerkisch'],
+  'maultaschen-bruehe': ['schwaebisch'], 'maultaschen-bratensosse': ['schwaebisch', 'buergerlich'], 'geschmaelzte-maultaschen': ['schwaebisch'],
+  'zwiebelrostbraten-spaetzle': ['schwaebisch', 'buergerlich'], 'schupfnudeln-sauerkraut': ['schwaebisch', 'fraenkisch', 'bayerisch'],
+  'nuggets-pueree-sosse': ['buergerlich'], 'cheat-fertigpizza': ['italienisch'], 'cheat-pommes-nuggets': ['amerikanisch'], 'cheat-burger-pommes': ['amerikanisch'], 'flaedlesuppe': ['schwaebisch'], 'ruehrei-pilze': ['buergerlich'],
+};

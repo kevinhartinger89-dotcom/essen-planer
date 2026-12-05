@@ -85,5 +85,7 @@ const P = {
 "cherry": "<svg class=\"lucide lucide-cherry\" xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" > <path d=\"M2 17a5 5 0 0 0 10 0c0-2.76-2.5-5-5-3-2.5-2-5 .24-5 3\"/> <path d=\"M12 17a5 5 0 0 0 10 0c0-2.76-2.5-5-5-3-2.5-2-5 .24-5 3\"/> <path d=\"M7 14c3.22-2.91 4.29-8.75 5-12 1.66 2.38 4.94 9 5 12\"/> <path d=\"M22 9c-4.29 0-7.14-2.33-10-7 5.71 0 10 4.67 10 7\"/>"
 };
 /** Inline-SVG-Icon; erbt Farbe und Größe vom Text (1em). */
-export const I = (n, cls = '') => P[n] ? `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>` : '';
+// Die Lucide-Einträge beginnen mit einem eigenen, nicht geschlossenen <svg>-Tag: nur den Inhalt verwenden, sonst landet nachfolgender Text im SVG und wird unsichtbar
+const inner = (x) => { if (!x.startsWith('<svg')) return x; const e = x.lastIndexOf('</svg>'); return x.slice(x.indexOf('>') + 1, e < 0 ? x.length : e); };
+export const I = (n, cls = '') => P[n] ? `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${inner(P[n])}</svg>` : '';
 export const has = (n) => !!P[n];

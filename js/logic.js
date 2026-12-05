@@ -1,6 +1,6 @@
 // Reine Logik ohne DOM: Vorrat, Rezepte, Einkaufsliste, Preise, Coach.
 // Läuft im Browser und in Node (Tests: `node --test tests/`).
-import { CATALOG, RECIPES, KCAL_PER_PIECE, PIECE_GRAMS, PROTEIN, MEAT, ANIMAL, STORES, SEASON } from './data.js';
+import { CATALOG, RECIPES, KCAL_PER_PIECE, PIECE_GRAMS, PROTEIN, MEAT, ANIMAL, STORES, SEASON, CUISINES, RECIPE_CUISINE } from './data.js';
 
 export const STORE_KEYS = Object.keys(STORES);
 
@@ -390,8 +390,37 @@ export function seasonFit(r, month = new Date().getMonth() + 1) {
   return { fresh: fresh.length, out, ok: fresh.length >= 2 && !out.length };
 }
 
-export function rankRecipes(pantry, servings, { meal, kidOnly, recent = [], favs = [], month = new Date().getMonth() + 1, now = Date.now() } = {}) {
+// ---------- Küchen-Vorlieben ----------
+let LIKES = [];
+/** Lieblingsküchen der Familie (IDs aus CUISINES). Gilt für alle Ranglisten, bis sie neu gesetzt werden. */
+export function setCuisineLikes(list = []) { LIKES = (list || []).filter((id) => CUISINES.some((c) => c.id === id)); }
+export const cuisineLikes = () => LIKES;
+export const cuisineLabel = (id) => CUISINES.find((c) => c.id === id)?.label || id;
+
+/** Zu welchen Küchen gehört ein Rezept? Feste Zuordnung + Angabe von Claude + Merkmale (vegetarisch, Salat, Suppe …). */
+export function cuisinesOf(r) {
+  const t = recipeTags(r);
+  const out = new Set([...(RECIPE_CUISINE[r.id] || []), ...(r.cuisines || [])]);
+  if (r.swabian) out.add('schwaebisch');
+  if (t.veggie && r.meal !== 'Frühstück') out.add('vegetarisch');
+  if (t.vegan && r.meal !== 'Frühstück') out.add('vegan');
+  if (t.salad) out.add('salate');
+  if (r.meal === 'Suppe' || (r.onepot && /suppe|topf|eintopf/i.test(r.name))) out.add('suppen');
+  if (r.fastfood && t.vegan) out.add('fastfood');
+  if (r.kid && r.meal !== 'Frühstück') out.add('kinder');
+  return [...out];
+}
+
+/** Bonus fürs Ranking: passt das Rezept zu den Lieblingsküchen? Unabhängig von Kalorien/Abnehmen. */
+export function cuisineBoost(r, likes = LIKES) {
+  if (!likes.length) return 0;
+  const hits = cuisinesOf(r).filter((c) => likes.includes(c)).length;
+  return hits ? 0.15 + Math.min(hits - 1, 2) * 0.03 : 0;
+}
+
+export function rankRecipes(pantry, servings, { meal, kidOnly, recent = [], favs = [], month = new Date().getMonth() + 1, now = Date.now(), likes = LIKES, cheat = false } = {}) {
   return RECIPES
+    .filter((r) => !!r.cheat === !!cheat)
     .filter((r) => (!meal || r.meal === meal || (meal === 'Hauptgericht' && r.meal === 'Suppe')) && (!kidOnly || r.kid))
     .map((r) => {
       const m = recipeMatch(r, pantry, servings);
@@ -401,7 +430,7 @@ export function rankRecipes(pantry, servings, { meal, kidOnly, recent = [], favs
       const taste = (t.veggie ? 0.04 : 0) + (t.highProtein ? 0.03 : 0) + (t.salad ? 0.02 : 0);
       const sf = seasonFit(r, month);
       const fb = freshBoost(r, pantry, now);
-      return { recipe: r, ...m, season: sf.ok, fresh: fb.uses, rank: m.score - penalty + fb.boost - sf.out.length * 0.05 + (sf.ok ? 0.03 : 0) + (r.kid ? 0.05 : 0) + (r.fav ? 0.06 : 0) + (favs.includes(r.id) ? 0.15 : 0) + taste - r.kcal / 20000 };
+      return { recipe: r, ...m, season: sf.ok, fresh: fb.uses, rank: m.score - penalty + fb.boost - sf.out.length * 0.05 + (sf.ok ? 0.03 : 0) + (r.kid ? 0.05 : 0) + (r.fav ? 0.06 : 0) + (favs.includes(r.id) ? 0.15 : 0) + taste + cuisineBoost(r, likes) - r.kcal / 20000 };
     })
     .sort((a, b) => b.rank - a.rank);
 }
@@ -558,13 +587,35 @@ export function mixOf(r) {
   return { kid: r.kid, veggie: t.veggie && !t.salad, salad: t.salad, protein: t.highProtein, fastfood: !!r.fastfood }; 
 }
 
+// ---------- Cheat Day ----------
+/** Ist das Datum (JJJJ-MM-TT) der Cheat Day? cheatDay = Wochentag 0 (So) … 6 (Sa), null/'' = keiner. */
+export function isCheatDay(date, cheatDay) {
+  if (cheatDay === null || cheatDay === undefined || cheatDay === '') return false;
+  return new Date(date + 'T12:00').getDay() === Number(cheatDay);
+}
+const READY_RE = /pizza|pommes|nugget|lasagne|fertig|burger|baguette|kroketten|schnitzel|frühlingsroll|döner|currywurst|chips|flammkuchen|fischstäbchen|ravioli|tortellini|instant|nudelsnack|5 minuten|eis\b|cordon/i;
+/** Fertigprodukte im Vorrat (z. B. eine Tiefkühlpizza einer Marke), passend für den Cheat Day. */
+export function readyMeals(pantry) {
+  return pantry.filter((i) => READY_RE.test(i.name) && !['Pizzatomaten', 'Passierte Tomaten', 'Flammkuchenteig'].includes(kindOf(i.name)));
+}
+/** Ein Fertigprodukt als einfaches "Rezept", damit es eingeplant und beim Kochen vom Vorrat abgezogen werden kann. */
+export function readyRecipe(item, servings = 2) {
+  const p = productOf(kindOf(item.name));
+  const unit = p?.unit || item.unit || 'Stk';
+  const per = unit === 'Stk' ? 1 / Math.max(1, servings) : Math.round((item.qty || 300) / Math.max(1, servings));
+  const kcal = p && unit !== 'Stk' && p.kcal100 ? Math.round(per * p.kcal100 / 100) : 650;
+  const slug = norm(item.name).replace(/ /g, '-').slice(0, 30) || 'fertig';
+  return { id: `fertig-${slug}`, cheat: true, ready: true, name: item.name, emoji: p?.emoji || (/pizza/i.test(item.name) ? '🍕' : /pommes/i.test(item.name) ? '🍟' : '🍽️'), kcal, time: 15, kid: true, meal: 'Hauptgericht',
+    ing: [[item.name, per]], steps: ['Nach Packungsangabe zubereiten.', 'Cheat Day: genießen, heute wird nicht gezählt.'], custom: true, created: Date.now() };
+}
+
 /**
  * Wochenplan automatisch füllen.
  * clever: mittags schnell (bis 20 Min.), jeden zweiten Abend doppelt kochen
  * und am nächsten Mittag die Reste aufwärmen.
  * Jeden Tag mindestens ein Gericht, das das Kind isst.
  */
-export function autoPlan({ days, taken = [], pantry = [], servings = 2, recent = [], clever = true, start = 0, favs = [], avoid = [] }) {
+export function autoPlan({ days, taken = [], pantry = [], servings = 2, recent = [], clever = true, start = 0, favs = [], avoid = [], cheatDay = null }) {
   let pool = pantry.map((i) => ({ ...i }));
   const out = [];
   const used = taken.filter((e) => days.includes(e.date)).map((e) => e.recipeId);
@@ -580,8 +631,13 @@ export function autoPlan({ days, taken = [], pantry = [], servings = 2, recent =
         out.push({ date: d, slot, recipeId: prev.recipeId, servings, leftover: true });
         continue;
       }
+      // Cheat Day: abends etwas Fertiges, am liebsten, was schon im Vorrat liegt
+      if (slot === 'Abend' && isCheatDay(d, cheatDay)) {
+        const c = rankRecipes(pool, servings, { cheat: true, recent: [...recent, ...used] }).filter((x) => !avoid.includes(x.recipe.id))[0];
+        if (c) { used.push(c.recipe.id); pool = consumeRecipe(pool, c.recipe, servings).pantry; out.push({ date: d, slot, recipeId: c.recipe.id, servings, cheat: true }); continue; }
+      }
       const next = days[di + 1];
-      const double = clever && slot === 'Abend' && di % 2 === 0 && next && !at(next, 'Mittag');
+      const double = clever && slot === 'Abend' && di % 2 === 0 && next && !at(next, 'Mittag') && !isCheatDay(next, cheatDay);
       const lunch = at(d, 'Mittag');
       const kidDone = lunch && recipeById(lunch.recipeId)?.kid;
       const soupsFull = used.filter(isSoup).length >= maxSoups;
@@ -679,6 +735,7 @@ export function parseCustomRecipes(json, now = Date.now()) {
       id: `eigen-${now.toString(36)}-${i}`, name: String(x.name).slice(0, 80), emoji: String(x.emoji || '🍽️').slice(0, 4),
       kcal: Math.round(Number(x.kcal) || 500), time: Math.round(Number(x.zeit_min) || 30), kid: !!x.kind, reheat: !!x.vorkochen, meal: 'Hauptgericht',
       ing: merged, steps: (x.schritte || []).map(String).slice(0, 10), kidTip: x.kind_tipp ? String(x.kind_tipp) : '', custom: true, created: now,
+      cuisines: (Array.isArray(x.kueche) ? x.kueche : [x.kueche]).map((c) => String(c || '').toLowerCase().trim()).filter((c) => CUISINES.some((k) => k.id === c)).slice(0, 3),
     };
   }).filter(Boolean);
 }

@@ -216,3 +216,28 @@ test('Bon: Joghurt mit der Ecke wird kein Naturjoghurt, Symbole passen', () => {
   assert.equal(L.emojiFor('Desperados Bier'), '🍺'); assert.equal(L.emojiFor('Wagner Pizza'), '🍕'); assert.equal(L.emojiFor('Schmand 24%'), '🥛');
   assert.equal(L.emojiFor('Erdnusslocken'), '🥨'); assert.equal(L.emojiFor('Apfelmark'), '🍎'); assert.equal(L.emojiFor('Basmatireis'), '🍚');
 });
+
+test('Küchen-Vorlieben heben passende Rezepte nach oben', () => {
+  const r = L.recipeById('linsen-spaetzle');
+  assert.ok(L.cuisinesOf(r).includes('schwaebisch'));
+  assert.equal(L.cuisineBoost(r, []), 0);
+  assert.ok(L.cuisineBoost(r, ['schwaebisch']) > 0);
+  const top = L.rankRecipes([], 2.5, { meal: 'Hauptgericht', likes: ['mexikanisch'] }).slice(0, 3).map((x) => x.recipe.id);
+  assert.ok(top.some((id) => L.cuisinesOf(L.recipeById(id)).includes('mexikanisch')));
+  const parsed = L.parseCustomRecipes({ rezepte: [{ name: 'Test', kueche: ['italienisch', 'quatsch'], zutaten: [['Nudeln', 100], ['Passierte Tomaten', 100]] }] });
+  assert.deepEqual(parsed[0].cuisines, ['italienisch']);
+});
+
+test('Cheat Day: abends etwas Fertiges, sonst nie in den Vorschlägen', () => {
+  assert.ok(!L.rankRecipes([], 2.5).some((x) => x.recipe.cheat));
+  const days = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13'];
+  const plan = L.autoPlan({ days, pantry: [{ id: 'a', name: 'Wagner Pizza', qty: 1, unit: 'Stk' }], servings: 2.5, cheatDay: 6 });
+  const sat = plan.find((e) => e.date === '2026-12-12' && e.slot === 'Abend');
+  assert.ok(sat.cheat && L.recipeById(sat.recipeId).cheat);
+  assert.ok(!plan.some((e) => e.date !== '2026-12-12' && L.recipeById(e.recipeId).cheat));
+  assert.ok(!plan.find((e) => e.date === '2026-12-13' && e.slot === 'Mittag')?.leftover || !plan.find((e) => e.date === '2026-12-12' && e.slot === 'Abend').double);
+  const ready = L.readyMeals([{ id: 'a', name: 'Wagner Pizza', qty: 1, unit: 'Stk' }, { id: 'b', name: 'Passierte Tomaten', qty: 500, unit: 'g' }]);
+  assert.deepEqual(ready.map((i) => i.name), ['Wagner Pizza']);
+  const rr = L.readyRecipe(ready[0], 2.5);
+  assert.equal(L.needQty(rr.ing[0][0], rr.ing[0][1], 2.5), 1);
+});
