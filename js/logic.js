@@ -411,6 +411,47 @@ export function cuisinesOf(r) {
   return [...out];
 }
 
+// ---- Wischen wie bei Tinder: rechts = mögen wir, links = gerade nicht. Die App lernt daraus. ----
+let SWIPES = [], PROFILE = {};
+/** Merkmale eines Rezepts, aus denen der Geschmack gelernt wird. */
+export function traitsOf(r) {
+  const t = recipeTags(r);
+  const main = r.ing.find(([n]) => MEAT.includes(n))?.[0];
+  return [t.vegan ? 'vegan' : t.veggie ? 'veggie' : 'fleisch', t.highProtein && 'eiweiss', t.salad && 'salat', r.fastfood && 'fastfood', t.quick && 'schnell', r.onepot && 'onepot', r.kid && 'kind', r.meal === 'Suppe' && 'suppe', main && `z:${main}`, ...cuisinesOf(r).map((c) => `k:${c}`)].filter(Boolean);
+}
+/** Geschmacksprofil: je Merkmal −1 (wird weggewischt) bis +1 (wird gemocht). Nur die letzte Entscheidung je Rezept zählt. */
+export function tasteProfile(swipes = []) {
+  const last = {};
+  for (const s of swipes) last[s.id] = s;
+  const w = {};
+  for (const s of Object.values(last)) {
+    const r = recipeById(s.id);
+    if (!r) continue;
+    for (const t of traitsOf(r)) { w[t] ||= [0, 0]; w[t][s.yes ? 0 : 1]++; }
+  }
+  return Object.fromEntries(Object.entries(w).map(([t, [y, n]]) => [t, (y - n) / (y + n + 2)]));
+}
+export function setSwipes(list = []) { SWIPES = Array.isArray(list) ? list : []; PROFILE = tasteProfile(SWIPES); }
+export const swipeProfile = () => PROFILE;
+/** Bonus/Malus fürs Ranking aus dem Wischen. Links gewischt = 30 Tage deutlich weiter hinten. */
+export function swipeBoost(r, swipes = SWIPES, profile = PROFILE, now = Date.now()) {
+  let b = traitsOf(r).reduce((s, t) => s + (profile[t] || 0), 0) * 0.05;
+  const s = [...swipes].reverse().find((x) => x.id === r.id);
+  if (s && !s.yes && now - s.at < 30 * 864e5) b -= 0.5;
+  else if (s?.yes) b += 0.04;
+  return Math.max(-0.6, Math.min(0.25, b));
+}
+/** Nächste Karten zum Wischen: noch nie (oder vor über 30 Tagen) gewischt, gut gerankt, etwas gemischt. */
+export function swipeDeck(ranked, swipes = SWIPES, n = 12, now = Date.now()) {
+  const recent = new Set(swipes.filter((s) => now - s.at < 30 * 864e5).map((s) => s.id));
+  const fresh = ranked.filter((x) => !recent.has(x.recipe.id));
+  // Abwechslung: abwechselnd aus der oberen und mittleren Hälfte ziehen
+  const top = fresh.slice(0, Math.ceil(fresh.length / 2)), mid = fresh.slice(Math.ceil(fresh.length / 2));
+  const out = [];
+  while (out.length < n && (top.length || mid.length)) { if (top.length) out.push(top.shift()); else out.push(mid.shift()); if (out.length % 3 === 0 && mid.length) out.push(mid.shift()); }
+  return out.slice(0, n);
+}
+
 /** Bonus fürs Ranking: passt das Rezept zu den Lieblingsküchen? Unabhängig von Kalorien/Abnehmen. */
 export function cuisineBoost(r, likes = LIKES) {
   if (!likes.length) return 0;
@@ -430,7 +471,7 @@ export function rankRecipes(pantry, servings, { meal, kidOnly, recent = [], favs
       const taste = (t.veggie ? 0.04 : 0) + (t.highProtein ? 0.03 : 0) + (t.salad ? 0.02 : 0);
       const sf = seasonFit(r, month);
       const fb = freshBoost(r, pantry, now);
-      return { recipe: r, ...m, season: sf.ok, fresh: fb.uses, rank: m.score - penalty + fb.boost - sf.out.length * 0.05 + (sf.ok ? 0.03 : 0) + (r.kid ? 0.05 : 0) + (r.fav ? 0.06 : 0) + (favs.includes(r.id) ? 0.15 : 0) + taste + cuisineBoost(r, likes) - r.kcal / 20000 };
+      return { recipe: r, ...m, season: sf.ok, fresh: fb.uses, rank: m.score - penalty + fb.boost - sf.out.length * 0.05 + (sf.ok ? 0.03 : 0) + (r.kid ? 0.05 : 0) + (r.fav ? 0.06 : 0) + (favs.includes(r.id) ? 0.15 : 0) + taste + cuisineBoost(r, likes) + swipeBoost(r) - r.kcal / 20000 };
     })
     .sort((a, b) => b.rank - a.rank);
 }
@@ -460,7 +501,63 @@ export function recipeKcal(recipe) {
 
 /** Bedarf für geplante (noch nicht gekochte) Rezepte minus Vorrat. */
 /** Zutaten eines Plan-Eintrags, mit Ersatz (z. B. Hähnchenbrust statt Putenbrust). */
-export const ingOf = (r, e) => (e?.swap ? r.ing.map(([n, q]) => [e.swap[n] || n, q]) : r.ing);
+export const ingOf = (r, e) => (e?.swap ? withSwap(r, e.swap).ing : r.ing);
+
+/** kcal einer Zutatenmenge (pro Portion). */
+export function ingKcal(name, q) {
+  const p = productOf(name);
+  if (!p) return 0;
+  if (unitOf(name) === 'Stk') return (KCAL_PER_PIECE[p.name] || (p.kcal100 && PIECE_GRAMS[p.name] ? p.kcal100 * PIECE_GRAMS[p.name] / 100 : 0)) * q;
+  return (p.kcal100 || 0) * q / 100;
+}
+
+/** Menge beim Tausch umrechnen (Stück ↔ Gramm über das Stückgewicht). */
+export function swapQty(orig, alt, q) {
+  const a = unitOf(orig), b = unitOf(alt);
+  if (a === b || (a !== 'Stk' && b !== 'Stk')) return q;
+  if (a === 'Stk') { const g = PIECE_GRAMS[kindOf(orig)]; return g ? Math.round(q * g) : q; }
+  const g = PIECE_GRAMS[kindOf(alt)]; return g ? Math.max(0.25, Math.round(q / g * 4) / 4) : 1;
+}
+
+/**
+ * Rezept mit ausgetauschten Zutaten: swap = { 'Falafel': 'Kichererbsen' }, '' = weglassen.
+ * Passt Zutaten, Mengen, Schritte und Kalorien an.
+ */
+export function withSwap(r, swap) {
+  if (!r || !swap || !Object.keys(swap).length) return r;
+  let kcal = r.kcal || 0;
+  const ing = [], notes = [];
+  for (const [n, q] of r.ing) {
+    if (!(n in swap)) { ing.push([n, q]); continue; }
+    const alt = swap[n];
+    kcal -= ingKcal(n, q);
+    if (!alt) { notes.push(`Ohne ${n}.`); continue; }
+    const q2 = swapQty(n, alt, q);
+    kcal += ingKcal(alt, q2);
+    ing.push([alt, q2]);
+    const tip = SWAPS[n]?.tips?.[alt];
+    if (tip) notes.push(tip);
+  }
+  const rep = (t) => Object.entries(swap).reduce((x, [o, a]) => (a ? x.split(o).join(a) : x), t);
+  // Hat der Ersatz eine eigene Zubereitung, ersetzt sie den ersten Schritt mit der alten Zutat
+  const steps = [...r.steps];
+  for (const [o, a] of Object.entries(swap)) {
+    const tip = a && SWAPS[o]?.tips?.[a];
+    const i = tip ? steps.findIndex((x) => x.includes(o)) : -1;
+    if (i >= 0) { steps[i] = tip; notes.splice(notes.indexOf(tip), 1); }
+  }
+  return { ...r, name: rep(r.name), ing, kcal: Math.max(0, Math.round(kcal / 10) * 10), steps: [...notes, ...steps.map(rep)], device: r.device ? rep(r.device) : r.device, kidTip: r.kidTip ? rep(r.kidTip) : r.kidTip, swapped: swap };
+}
+
+/** Alternativen für eine Zutat: Vorrat zuerst, dann bekannte Ersatzstoffe. */
+export function altsFor(r, name, pantry) {
+  const p = productOf(name), sw = SWAPS[name] || {};
+  const inRecipe = new Set(r.ing.map(([n]) => kindOf(n)));
+  const fresh = ['Fleisch & Fisch', 'Obst & Gemüse', 'Tiefkühl'];
+  const fromPantry = p && fresh.includes(p.cat) ? pantry.filter((x) => x.qty > 0 && productOf(x.name)?.cat === p.cat).map((x) => kindOf(x.name)) : [];
+  const names = [...new Set([...(sw.alt || []), ...fromPantry])].filter((n) => n !== kindOf(name) && !inRecipe.has(n));
+  return { optional: !!sw.opt, alts: names.map((n) => ({ name: n, have: pantryQty(pantry, n), tip: sw.tips?.[n] || '' })).sort((a, b) => (b.have > 0) - (a.have > 0)) };
+}
 
 export function missingForPlan(plan, pantry) {
   const need = {}, uses = {};
@@ -696,6 +793,15 @@ export const SWAPS = {
   'Vollkornnudeln': { alt: ['Nudeln'] }, 'Nudeln': { alt: ['Vollkornnudeln'] }, 'Reis': { alt: ['Nudeln', 'Vollkornnudeln'] },
   'Hähnchenbrust': { alt: ['Putenbrust', 'Tofu'] }, 'Putenbrust': { alt: ['Hähnchenbrust', 'Tofu'] }, 'Rinderhackfleisch': { alt: ['Rote Linsen', 'Tellerlinsen'] },
   'Naturjoghurt': { alt: ['Magerquark'] }, 'Magerquark': { alt: ['Naturjoghurt'] }, 'Feta': { alt: ['Reibekäse'] }, 'Kokosmilch': { alt: ['Naturjoghurt'] },
+  'Falafel': { alt: ['Kichererbsen', 'Vegane Burger-Patties', 'Tofu', 'Hähnchenbrust'], tips: {
+    'Kichererbsen': 'Kichererbsen abgießen, trocken tupfen, mit etwas Öl, Kreuzkümmel und Paprika würzen und im Airfryer bei 200 °C ca. 12 Min. knusprig rösten.',
+    'Tofu': 'Tofu ausdrücken, würfeln, mit etwas Speisestärke und Gewürzen im Airfryer bei 200 °C ca. 15 Min. knusprig backen.',
+    'Vegane Burger-Patties': 'Patties nach Packung braten und in Streifen schneiden.',
+    'Hähnchenbrust': 'Hähnchenbrust in Streifen schneiden, würzen und in der Pfanne ca. 6–8 Min. durchbraten.' } },
+  'Vegane Burger-Patties': { alt: ['Falafel', 'Tofu'] }, 'Tofu': { alt: ['Kichererbsen', 'Hähnchenbrust'] },
+  'Spätzle': { alt: ['Schupfnudeln', 'Vollkornnudeln'] }, 'Schupfnudeln': { alt: ['Spätzle', 'Kartoffeln'] }, 'Kartoffeln': { alt: ['Reis', 'Vollkornnudeln'] },
+  'Hähnchenschenkel': { alt: ['Hähnchenbrust', 'Putenbrust'] }, 'Lachs (TK)': { alt: ['Hähnchenbrust', 'Tofu'] },
+  'Schmand': { alt: ['Crème fraîche', 'Naturjoghurt'] }, 'Crème fraîche': { alt: ['Schmand', 'Naturjoghurt'] },
   'Burgerbrötchen': { alt: ['Vollkornbrot', 'Vollkorn-Wraps'] }, 'Vollkorn-Wraps': { alt: ['Vollkornbrot'] }, 'Hummus': { opt: true, alt: ['Naturjoghurt'] },
 };
 

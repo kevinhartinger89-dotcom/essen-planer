@@ -369,3 +369,13 @@ export async function readReceipt(blob, { provider, key }) {
   if (j.stop_reason === 'refusal') throw new Error('Claude konnte den Bon nicht lesen. Bitte ein schärferes Foto versuchen.');
   return extractJson((j.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(''), 'artikel');
 }
+
+// ---------- Auswärts gegessen: Kalorien schätzen ----------
+export function outsideMealPrompt(text, today) {
+  return `Jemand hat auswärts gegessen (Restaurant, Imbiss, bei Freunden) und beschreibt es so:
+"${text}"
+Heute ist ${today}. Schätze realistisch die Nährwerte für EINE Person bei einer üblichen Restaurant-Portion in Deutschland (eher großzügig, mit Öl, Soße und Beilagen).
+Erkenne Datum und Mahlzeit aus dem Text (z. B. "gestern Abend"). Fehlt beides, nimm heute und die passende Mahlzeit zur Uhrzeit.
+Antworte nur mit JSON:
+{"name":"kurzer Name des Gerichts","datum":"JJJJ-MM-TT","mahlzeit":"Frühstück|Mittag|Abend|Snack","kcal":0,"eiweiss_g":0,"kohlenhydrate_g":0,"fett_g":0,"teile":[["Bestandteil",kcal]],"hinweis":"ein kurzer Satz, z. B. was die meisten Kalorien bringt"}`;
+}
