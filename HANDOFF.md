@@ -51,6 +51,7 @@ Private Angaben der Familie (Gewicht, Namen des Kindes, Schlüssel, Admin-ID) st
 - Nach jedem Push: ~70 s warten, live `sw.js`-Version prüfen.
 
 ## 7. Offen / Ideen
+- **Nächster Wunsch (noch nicht gebaut): Küchen-Vorlieben beim Onboarding.** Neue Mitglieder/Familien tippen an, was sie gern essen (gutbürgerlich, italienisch, schwäbisch, fränkisch, asiatisch, orientalisch, mexikanisch, vegetarisch, veganes Fast Food, Salate …). Pro Familie speichern (geteilt im Haushalt), in den Einstellungen änderbar. Fließt in **alle** Claude-Prompts ein (Chat `chatSystem`, `customRecipePrompt`, Vorrat-Foto-Rezepte) und in das Ranking der eigenen Rezepte – unabhängig vom Abnehmziel.
 - Rezept-Emojis auf Farbverlauf bleiben als Platzhalter, bis das Foto geladen ist (Fotos sind fest je Rezept; eigene Claude-Rezepte haben nur das Emoji, eigenes Foto möglich).
 - Ersatz beim Kochen bucht nur Vorratsartikel derselben Abteilung; freie Zusatz-Zutaten („+ Zutat“) gibt es noch nicht.
 - Gemüse/andere Abteilungen werden beim Bon nicht automatisch als Ersatz vorgewählt (bewusst, nur Auswahl von Hand).
