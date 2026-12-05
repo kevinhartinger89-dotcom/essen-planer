@@ -37,6 +37,7 @@ const TABS = [['start', 'Start'], ['plan', 'Wochenplan'], ['fotos', 'Fotos'], ['
 function render() {
   const app = document.getElementById('app');
   app.querySelectorAll('.screen[data-key]').forEach((el) => { ui.scroll[el.dataset.key] = el.scrollTop; });
+  const hs = {}; app.querySelectorAll('.screen[data-key]').forEach((el) => el.querySelectorAll('.hscroll').forEach((h, i) => { hs[`${el.dataset.key}-${i}`] = h.scrollLeft; }));
   if (cloudEnabled && ui.auth) { app.innerHTML = authScreen(); bindAuth(app); return; }
   if (!S.onboarded) { app.innerHTML = onboarding(); bind(app); return; }
   const base = `<section class="screen ${ui.tabChanged ? 'enter' : ''}" data-key="tab-${ui.tab}">${VIEWS[ui.tab]()}</section>`;
@@ -45,6 +46,8 @@ function render() {
   const tabbar = `<nav class="tabbar"><div class="brand">🥗 Essensplaner</div>${TABS.map(([k, label]) => `<button data-tab="${k}" class="${ui.tab === k ? 'on' : ''}">${I[k]}<span>${label}</span>${k === 'einkauf' && openShop ? `<i class="dot">${openShop}</i>` : ''}</button>`).join('')}</nav>`;
   app.innerHTML = base + pushed + tabbar;
   app.querySelectorAll('.screen[data-key]').forEach((el) => { if (ui.scroll[el.dataset.key] && !(ui.pushed && el.classList.contains('push'))) el.scrollTop = ui.scroll[el.dataset.key]; });
+  app.querySelectorAll('.screen[data-key]').forEach((el) => el.querySelectorAll('.hscroll').forEach((h, i) => { const x = hs[`${el.dataset.key}-${i}`]; if (x) h.scrollLeft = x; }));
+  enhanceCarousels(app);
   ui.tabChanged = false; ui.pushed = false;
   bind(app);
   hydrateImages(app);
@@ -552,6 +555,7 @@ async function copy(text) {
 }
 
 // ---------------- Bilder ----------------
+const seenImg = new Set();
 function hydrateImages(root) {
   root.querySelectorAll('img[data-rimg]').forEach(async (img) => {
     const id = img.dataset.rimg;
@@ -561,7 +565,8 @@ function hydrateImages(root) {
     if (own && photoURL.get(own)) url = photoURL.get(own);
     else url = recipeImage(r);
     if (!url) return;
-    img.onload = () => { img.classList.add('loaded'); img.style.opacity = 1; if (img.style.position === 'absolute') { img.style.width = '100%'; img.style.height = '100%'; img.style.objectFit = 'cover'; img.style.inset = '0'; } };
+    if (seenImg.has(url)) img.classList.add('instant');
+    img.onload = () => { seenImg.add(url); img.classList.add('loaded'); img.style.opacity = 1; if (img.style.position === 'absolute') { img.style.width = '100%'; img.style.height = '100%'; img.style.objectFit = 'cover'; img.style.inset = '0'; } };
     img.src = url;
   });
 }
@@ -1672,5 +1677,39 @@ window.addEventListener('error', (e) => { if (e.message && !/ResizeObserver|Scri
     } finally { busy = false; ptr.classList.remove('busy', 'ready'); ptr.style.transition = 'transform .25s, opacity .25s'; set(0); setTimeout(() => (ptr.style.transition = ''), 260); }
   });
 })();
+
+// ---------------- Rezept-Reihen als Diashow ----------------
+// Läuft von selbst weiter, Anfassen hält sie an. Pfeile nur am PC (Maus), am Handy wischt man.
+let carouselPause = 0;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function enhanceCarousels(root) {
+  root.querySelectorAll('.hscroll').forEach((h) => {
+    if (h.parentElement.classList.contains('carousel')) return;
+    const wrap = document.createElement('div'); wrap.className = 'carousel';
+    h.before(wrap); wrap.append(h);
+    for (const dir of [-1, 1]) {
+      const b = document.createElement('button'); b.className = `car-arrow ${dir < 0 ? 'prev' : 'next'}`; b.setAttribute('aria-label', dir < 0 ? 'Zurück' : 'Weiter');
+      b.onclick = () => { carouselPause = Date.now() + 15000; slide(h, dir); };
+      wrap.append(b);
+    }
+  });
+}
+function slide(h, dir) {
+  const cards = [...h.children]; if (cards.length < 2) return;
+  const x = h.scrollLeft, end = h.scrollWidth - h.clientWidth - 4;
+  let target;
+  if (dir > 0) target = x >= end ? 0 : (cards.find((c) => c.offsetLeft - h.offsetLeft > x + 8)?.offsetLeft ?? 0) - h.offsetLeft;
+  else target = x <= 4 ? end : ([...cards].reverse().find((c) => c.offsetLeft - h.offsetLeft < x - 8)?.offsetLeft ?? 0) - h.offsetLeft;
+  h.scrollTo({ left: Math.max(0, target - parseFloat(getComputedStyle(h).paddingLeft || 0)), behavior: 'smooth' });
+}
+['touchstart', 'pointerdown', 'wheel'].forEach((t) => document.addEventListener(t, (e) => { if (e.target.closest?.('.hscroll')) carouselPause = Date.now() + 12000; }, { passive: true }));
+setInterval(() => {
+  if (reduceMotion || document.visibilityState !== 'visible' || Date.now() < carouselPause || document.querySelector('.sheet')) return;
+  const screens = document.querySelectorAll('#app .screen'); const top = screens[screens.length - 1];
+  top?.querySelectorAll('.hscroll').forEach((h) => {
+    const r = h.getBoundingClientRect();
+    if (r.bottom > 0 && r.top < innerHeight && h.scrollWidth > h.clientWidth + 4) slide(h, 1);
+  });
+}, 4500);
 
 export { S as state };
