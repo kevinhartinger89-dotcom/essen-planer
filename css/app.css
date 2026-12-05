@@ -590,3 +590,5 @@ svg.i { width: 1.1em; height: 1.1em; vertical-align: -0.18em; fill: none; stroke
 @media (max-width: 999px) { .chat-fab { width: 46px; height: 46px; font-size: 21px; } }
 .nm-when { display: block; }
 @media (prefers-color-scheme: dark) { .btn:not(.secondary):not(.danger):not(.blue), .chip.on, .tabbar button.on .dot { color: #052614; } }
+.btn { white-space: nowrap; padding: 0 14px; }
+.btn svg.i { flex: none; }

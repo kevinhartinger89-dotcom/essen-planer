@@ -3,7 +3,7 @@ import * as CH from './charts.js';
 import { I as IC } from './icons.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v40';
+export const APP_VERSION = 'v41';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -852,10 +852,10 @@ VIEWS.einkauf = () => {
     ${open.length && singles.length > 1 ? `<div class="caption">Alles in einem Laden</div><div class="group plain">${singles.map(([s, v], i) => `<div class="row"><div class="main">${STORES[s].name}${i === 0 ? ' <span class="badge green">günstigster</span>' : ''}</div><span class="val">${eur(v)}</span></div>`).join('')}</div>
     <p class="footnote">🏷️ = Angebot, das Claude im Netz gefunden hat, mit Quelle (tippen zeigt sie). Alle anderen Preise sind Schätzungen aus typischen Prospekt- und Regalpreisen, keine Live-Preise. Eigene Preise unter Einstellungen > Preise.</p>` : ''}
   ` : `${L.aisleGroups(open).map(([cat, items]) => `<div class="caption">${esc(cat)}</div><div class="group">${items.map((it) => row(it, null)).join('')}</div>`).join('')}`}
-  ${done.length ? `<div class="caption" style="display:flex;justify-content:space-between;align-items:center"><span>Erledigt (${done.length})</span><button class="link" data-act="toggle-done" style="font-size:15px;text-transform:none;color:var(--blue)">${S.settings.hideDone ? 'Einblenden' : 'Ausblenden'}</button></div>
-    ${S.settings.hideDone ? '' : `<div class="group">${done.map((it) => row(it, null)).join('')}</div>`}
+  ${done.length ? `<div class="caption" style="display:flex;justify-content:space-between;align-items:center"><span>Erledigt (${done.length})</span><button class="link" data-act="toggle-done" style="font-size:15px;text-transform:none">${S.settings.hideDone !== false ? 'Einblenden' : 'Ausblenden'}</button></div>
+    ${S.settings.hideDone !== false ? '' : `<div class="group">${done.map((it) => row(it, null)).join('')}</div>`}
     <p class="footnote">Abgehakt = im Wagen. In den Vorrat kommt es erst beim Abschließen.</p>` : ''}
-  ${S.shopping.length ? `<div class="btns two"><button class="btn" data-act="finish-shop">✅ Einkauf abschließen</button><label class="btn secondary" style="display:flex;align-items:center;justify-content:center;gap:6px">🧾 Kassenzettel<input type="file" accept="image/*" data-receipt hidden></label></div>
+  ${S.shopping.length ? `<div class="btns two"><button class="btn" data-act="finish-shop">✅ Abschließen</button><label class="btn secondary" style="display:flex;align-items:center;justify-content:center;gap:6px">🧾 Kassenzettel<input type="file" accept="image/*" data-receipt hidden></label></div>
     <p class="footnote center">Kassenzettel: Claude liest Artikel und echte Preise, du bestätigst vor dem Buchen.</p>` : ''}`;
 };
 
@@ -1409,7 +1409,7 @@ const ACT = {
   'nm-shop': (b) => afterPlanned(b.dataset.id, Number(b.dataset.sv) || S.family.servings),
   'nm-plan': (b) => { const id = b.dataset.id, slot = new Date().getHours() < 14 ? 'Mittag' : 'Abend'; commit((s) => { dropSlot(s, today(), slot); s.plan.push({ id: L.uid(), date: today(), slot, recipeId: id, servings: s.family.servings, cooked: false, ...stamp() }); }); afterPlanned(id, S.family.servings); },
   'autofill-week': () => { ui.weekOffset = 0; ACT.autofill(); },
-  'toggle-done': () => commit((s) => { s.settings.hideDone = !s.settings.hideDone; }),
+  'toggle-done': () => commit((s) => { s.settings.hideDone = s.settings.hideDone === false; }),
   'cheat-day': () => cheatDaySheet(),
   'cheat-today': () => cheatSheet(today(), 'Abend'),
   taste: () => tasteSheet(false),
