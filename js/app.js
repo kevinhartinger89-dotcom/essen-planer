@@ -1,5 +1,8 @@
 import { CATALOG, RECIPES, STORES, COACH_TIPS, KID_TIPS, SEASON_LIST } from './data.js';
 import * as CH from './charts.js';
+
+// Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
+export const APP_VERSION = 'v21';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -174,7 +177,7 @@ VIEWS.start = () => {
 
   <div class="section-h"><h2>Coach-Tipp</h2></div>
   <div class="tipcard"><div class="e">💡</div><div>${esc(tip)}</div></div>
-  <p class="footnote center mt">Bilder dienen als Inspiration. Nachweise unter Einstellungen.</p>`;
+  <p class="footnote center mt">Bilder dienen als Inspiration. Nachweise unter Einstellungen. · Version ${APP_VERSION}</p>`;
 };
 
 /** Diagramme fürs Dashboard: Kalorien der Woche, Mischung, Gewicht, Einkauf je Laden. */
@@ -1886,10 +1889,26 @@ window.addEventListener('error', (e) => { if (e.message && !/ResizeObserver|Scri
       reloaded = true; location.reload();
     });
     navigator.serviceWorker.register('./sw.js').then((reg) => {
-      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { reg.update().catch(() => {}); checkVersion(); } });
     }).catch(() => {});
   }
 })();
+
+/** Online-Version mit der laufenden vergleichen; bei Abweichung neu laden (höchstens zweimal pro Minute, keine Schleife). */
+async function checkVersion() {
+  try {
+    const t = await (await fetch('./sw.js', { cache: 'no-store' })).text();
+    const v = t.match(/VERSION = '([^']+)'/)?.[1];
+    if (!v || v === APP_VERSION || ui.analyzing || document.querySelector('.sheet')) return false;
+    const last = +sessionStorage.getItem('essen-reload') || 0;
+    if (Date.now() - last < 30000) return false;
+    sessionStorage.setItem('essen-reload', Date.now());
+    await (await navigator.serviceWorker?.getRegistration?.())?.update().catch(() => {});
+    location.reload();
+    return true;
+  } catch { return false; }
+}
+setTimeout(checkVersion, 3000);
 
 // ---------------- Nach unten ziehen = aktualisieren (auf jeder Seite) ----------------
 (() => {
@@ -1912,7 +1931,7 @@ window.addEventListener('error', (e) => { if (e.message && !/ResizeObserver|Scri
     if (dy <= 70) { ptr.style.transition = 'transform .25s, opacity .25s'; set(0); setTimeout(() => (ptr.style.transition = ''), 260); return; }
     busy = true; ptr.classList.add('busy'); ptr.style.transform = 'translate(-50%, 20px)';
     try {
-      navigator.serviceWorker?.getRegistration?.().then((r) => r?.update()).catch(() => {});
+      if (await checkVersion()) return;
       await Promise.all([pullNow(), new Promise((r) => setTimeout(r, 600))]);
       render(); toast('Aktualisiert');
     } finally { busy = false; ptr.classList.remove('busy', 'ready'); ptr.style.transition = 'transform .25s, opacity .25s'; set(0); setTimeout(() => (ptr.style.transition = ''), 260); }

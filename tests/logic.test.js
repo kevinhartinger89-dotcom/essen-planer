@@ -182,3 +182,10 @@ test('Einkaufsliste nach Gängen, Lieblingsgerichte und Abgelehntes beim Planen'
   assert.ok(!plan.some((e) => ['wrap-pizza', 'gemuesesuppe'].includes(e.recipeId)));
   assert.ok(plan.some((e) => e.recipeId === 'falafel-wrap'));
 });
+
+test('App-Version und Service-Worker-Version stimmen überein', async () => {
+  const { readFileSync } = await import('node:fs');
+  const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8').match(/APP_VERSION = '([^']+)'/)[1];
+  const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8').match(/VERSION = '([^']+)'/)[1];
+  assert.equal(app, sw);
+});
