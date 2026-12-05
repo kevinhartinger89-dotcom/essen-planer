@@ -35,7 +35,7 @@ Private Angaben der Familie (Gewicht, Namen des Kindes, Schlüssel, Admin-ID) st
 
 - v38: Wochenplan zeigt **7 Tage ab heute** (rollierend, wie „Eure Woche“ auf Start), „Vorher/Nächste“ blättert je 7 Tage, beliebig weit; „Wann?“ zeigt 14 Tage + Datumsfeld „Später?“, danach springt der Plan zur passenden Woche (`planDays`, `offsetOf`). Fix in `icons.js`: Lucide-Einträge haben ein offenes `<svg>`; `I()` nimmt nur den Inhalt, sonst verschwand Text hinter Icons (z. B. „Clever kochen an“).
 
-- v39: Vorrat: nach links wischen = Löschen (wie Einkaufsliste, `wireSwipe` mit `data-list="pantry"`), setzt nichts auf die Einkaufsliste.
+- v39: Vorrat: nach links wischen = Löschen (wie Einkaufsliste, `wireSwipe` mit `data-list="pantry"`), setzt nichts auf die Einkaufsliste. Einkaufsliste: „Erledigt“ aus- und einblendbar (`settings.hideDone`, nur auf dem Gerät).
 
 ## 4. Wünsche und Regeln des Nutzers (verbindlich)
 - Familie: kein Schweinefleisch, Fleisch nur mager (Hähnchenbrust, Pute, mageres Rind), nichts mit Knochen/Fett/Sehnen, keine Chicken Wings. Abnehmen. Wählerisches Kind: Nudeln, Nuggets, Tomatensauce, Gemüsesuppe, Maultaschen; Gemüse nicht verstecken. Mix aus veganem Fast Food, Kinderessen, Salaten, schwäbisch.
