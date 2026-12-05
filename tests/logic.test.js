@@ -241,3 +241,12 @@ test('Cheat Day: abends etwas Fertiges, sonst nie in den Vorschlägen', () => {
   const rr = L.readyRecipe(ready[0], 2.5);
   assert.equal(L.needQty(rr.ing[0][0], rr.ing[0][1], 2.5), 1);
 });
+
+test('Kosten pro Portion: Anteil, nicht ganze Packungen', () => {
+  const r = L.recipeById('linsen-spaetzle');
+  const c = L.recipeCost(r, 2.5);
+  assert.ok(c.perPortion > 0.3 && c.perPortion < 5, String(c.perPortion));
+  assert.ok(c.known > 0.8);
+  const cheaper = L.recipeCost(r, 2.5, { overrides: Object.fromEntries(r.ing.map(([n]) => [n, { penny: 0.01, netto: 0.01, edeka: 0.01 }])) });
+  assert.ok(cheaper.total < c.total);
+});

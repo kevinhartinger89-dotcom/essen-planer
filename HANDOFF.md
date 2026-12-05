@@ -1,4 +1,4 @@
-# Übergabe – Essensplaner (Stand v39, 5.12.2026)
+# Übergabe – Essensplaner (Stand v40, 5.12.2026)
 
 Diese Datei ist für die nächste Person oder KI, die weiterbaut. Sie ergänzt die README (Aufbau, Datenformat, KI-Austausch).
 Private Angaben der Familie (Gewicht, Namen des Kindes, Schlüssel, Admin-ID) stehen bewusst **nicht** hier.
@@ -37,6 +37,8 @@ Private Angaben der Familie (Gewicht, Namen des Kindes, Schlüssel, Admin-ID) st
 
 - v39: Vorrat: nach links wischen = Löschen (wie Einkaufsliste, `wireSwipe` mit `data-list="pantry"`), setzt nichts auf die Einkaufsliste. Einkaufsliste: „Erledigt“ aus- und einblendbar (`settings.hideDone`, nur auf dem Gerät).
 
+- v40: **Redesign** nach Anthropics „frontend-design“-Skill + Apple HIG (CSS-Block „Gestaltung 2026“ am Ende von app.css): Kräutergrün `--tint #1f8a52`, SF Pro Rounded für Titel/Zahlen, schwebende Glas-Tab-Leiste, Titel wandert beim Scrollen in die Kopfzeile (`wireNav`), Abschnittsüberschriften ohne Großbuchstaben, keine Einblend-Animation je Abschnitt. Start: Gruß + Satz „Heute Abend gibt es …“ (`helloLine`), Karte „Nächstes Essen“ (`nextMealCard`, Knöpfe Gekocht / Fehlendes besorgen), Schnellzugriff. **Preis pro Portion** (`L.recipeCost`, Anteil statt ganzer Packungen, günstigster Laden, eigene Preise) auf Karten, Rezept, Start; Wochenkosten bei „Eure Woche“. **Willkommens-Fenster** einmal pro Person (`welcomeSheet`, `essen-welcome-seen`), danach Geschmacks-Abfrage.
+
 ## 4. Wünsche und Regeln des Nutzers (verbindlich)
 - Familie: kein Schweinefleisch, Fleisch nur mager (Hähnchenbrust, Pute, mageres Rind), nichts mit Knochen/Fett/Sehnen, keine Chicken Wings. Abnehmen. Wählerisches Kind: Nudeln, Nuggets, Tomatensauce, Gemüsesuppe, Maultaschen; Gemüse nicht verstecken. Mix aus veganem Fast Food, Kinderessen, Salaten, schwäbisch.
 - Läden: Edeka, Penny, Netto; günstigsten Laden nennen. Preise sind Schätzungen, außer „✓ bestätigt“ (Kassenzettel/Hand).
@@ -52,7 +54,7 @@ Private Angaben der Familie (Gewicht, Namen des Kindes, Schlüssel, Admin-ID) st
 - Farben: iOS-Systemfarben (Grün #34C759, Blau #007AFF, Orange #FF9500, Rot #FF3B30 …), Dark Mode über CSS-Variablen.
 
 ## 6. Testen
-- `node --test` (19 Tests in `tests/logic.test.js`).
+- `node --test` (20 Tests in `tests/logic.test.js`).
 - Oberfläche: Playwright-Skripte mit gemocktem Supabase/Claude (lokal `python3 -m http.server 8765`). Beispiele der Abläufe: Chat-Rezept → Korb, Gekocht mit Ersatz, Wischen, Kassenzettel mit Nachfrage/Ersatz, Dashboard, Suche, Android.
 - Nach jedem Push: ~70 s warten, live `sw.js`-Version prüfen.
 

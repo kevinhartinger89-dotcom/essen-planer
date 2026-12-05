@@ -3,7 +3,7 @@ import * as CH from './charts.js';
 import { I as IC } from './icons.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v39';
+export const APP_VERSION = 'v40';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -60,8 +60,27 @@ function render() {
   enhanceCarousels(app);
   ui.tabChanged = false; ui.pushed = false;
   bind(app);
+  wireNav(app);
   hydrateImages(app);
   requestAnimationFrame(() => app.querySelectorAll('.ring .fg[data-p]').forEach((c) => { c.style.strokeDashoffset = c.dataset.len * (1 - c.dataset.p); }));
+}
+
+/** iOS-Verhalten: Ist der große Titel weggescrollt, erscheint er klein in der gläsernen Kopfzeile. */
+function wireNav(root) {
+  root.querySelectorAll('.screen').forEach((sc) => {
+    const nav = sc.querySelector(':scope > .navbar:first-child');
+    const t = sc.querySelector(':scope > .largetitle, :scope .hello-t');
+    if (!nav) return;
+    if (t && !nav.querySelector('.navtitle')) {
+      const n = document.createElement('span'); n.className = 'navtitle no-ic'; n.textContent = t.dataset.title || t.textContent.trim(); nav.append(n);
+      // Nur zeigen, wenn links und rechts genug Platz ist (sonst überdeckt er Knöpfe wie „Automatisch füllen“)
+      requestAnimationFrame(() => { const r = n.getBoundingClientRect(); const hit = [...nav.children].filter((c) => c !== n).some((c) => { const q = c.getBoundingClientRect(); return q.width && q.right > r.left - 8 && q.left < r.right + 8; }); n.classList.toggle('hidden', hit); });
+    }
+    const limit = () => (t ? t.offsetTop + t.offsetHeight - nav.offsetHeight : 8);
+    const on = () => sc.classList.toggle('scrolled', sc.scrollTop > Math.max(4, limit()));
+    sc.addEventListener('scroll', on, { passive: true });
+    on();
+  });
 }
 
 function go(tab) { if (tab !== ui.tab) { ui.tab = tab; ui.stack = []; ui.tabChanged = true; render(); } else if (ui.stack.length) { ui.stack = []; render(); } }
@@ -90,7 +109,7 @@ function recipeCard(x, servings = S.family.servings) {
   const pct = Math.round(m.score * 100);
   return `<button class="rcard" data-open-recipe="${r.id}">
     ${imgBox(r, 'rimg', `${r.kid ? '<span class="badge kid">⭐ Kind isst mit</span>' : ''}<span class="match">${pct >= 100 ? '✓ Alles da' : `${pct}% da`}</span>`)}
-    <div class="rbody"><div class="t">${esc(r.name)}</div><div class="meta"><span>🔥 ${r.kcal} kcal</span><span>⏱ ${r.time} Min</span>${r.custom ? '<span>✨ Claude</span>' : ''}${x.fresh?.length ? `<span>🆕 ${esc(x.fresh[0])}</span>` : x.season ? '<span>🍂 Saison</span>' : ''}${m.missing.length && pct < 100 ? `<span>🛒 ${m.missing.length} fehlt</span>` : ''}</div></div>
+    <div class="rbody"><div class="t">${esc(r.name)}</div><div class="meta"><span>🔥 ${r.kcal} kcal</span><span>⏱ ${r.time} Min</span>${(() => { const c = perPortion(r, servings); return c ? `<span class="cost">≈ ${eur(c)}</span>` : ''; })()}${r.custom ? '<span>✨ Claude</span>' : ''}${x.fresh?.length ? `<span>🆕 ${esc(x.fresh[0])}</span>` : x.season ? '<span>🍂 Saison</span>' : ''}${m.missing.length && pct < 100 ? `<span>🛒 ${m.missing.length} fehlt</span>` : ''}</div></div>
   </button>`;
 }
 
@@ -129,8 +148,14 @@ VIEWS.start = () => {
   const lastPhoto = photoList.find((p) => p.kind === 'vorrat');
   return `
   <div class="navbar"><span style="display:flex;gap:18px;align-items:center"><button class="action" data-push="settings" aria-label="Einstellungen">${I.gear}</button>${SEARCH_BTN}</span><button class="avatar" data-act="switch-member" aria-label="Konto">${avatarInner(m)}</button></div>
-  <h1 class="largetitle">${greet}${m.name && m.name !== 'Ich' ? `, ${esc(m.name)}` : ''}</h1>
-  <p class="subtitle">${dayName(today(), true)}</p>
+  <header class="hello"><p class="hello-date">${dayName(today(), true)}</p><h1 class="hello-t" data-title="Heute">${greet}${m.name && m.name !== 'Ich' ? `, ${esc(m.name)}` : ''}</h1><p class="hello-sub">${helloLine()}</p></header>
+  ${nextMealCard()}
+  <div class="quick">
+    <button data-tab="fotos"><span class="qi">📸</span>Vorrat-Foto</button>
+    <button data-act="voice"><span class="qi">🎙️</span>Ansagen</button>
+    <button data-act="autofill-week"><span class="qi">🪄</span>Woche füllen</button>
+    <button data-act="chat"><span class="qi">💬</span>Frag Claude</button>
+  </div>
   <div class="stagger">
   ${weekStrip()}
   <div class="statbar">
@@ -810,7 +835,7 @@ VIEWS.einkauf = () => {
     ${price != null ? `<span class="val" style="text-align:right">${eur(price)}${it.store && S.settings.priceOverrides[it.name]?.[it.store] != null && !offer ? '<br><span style="font-size:11px;color:var(--tint-dark)">✓ bestätigt</span>' : ''}${offer ? `<br><span class="badge green" style="font-size:11px">🏷️ ${offerWhen(offer)}</span>` : ''}</span>` : ''}</div></div>`;
   const singles = Object.entries(plan.single).sort((a, b) => a[1] - b[1]);
   return `
-  <div class="navbar"><span style="display:flex;gap:18px;align-items:center">${SEARCH_BTN}<button class="action" data-push="merkliste">⭐ Merkliste</button></span><button class="action" data-act="add-shop" style="font-size:28px;line-height:1">＋</button></div>
+  <div class="navbar"><span style="display:flex;gap:18px;align-items:center">${SEARCH_BTN}<button class="action" data-push="merkliste" aria-label="Merkliste">⭐</button></span><button class="action" data-act="add-shop" style="font-size:28px;line-height:1">＋</button></div>
   <h1 class="largetitle">Einkaufsliste</h1>
   ${dishes.length ? `<div class="chips shopfor"><button class="chip ${ui.shopFor ? '' : 'on'}" data-shopfor="">Alles</button>${dishes.map((id) => { const r = L.recipeById(id); return `<button class="chip ${ui.shopFor === id ? 'on' : ''}" data-shopfor="${id}">${r.emoji} ${esc(shortName(r))}</button>`; }).join('')}</div>
   ${ui.shopFor ? `<p class="footnote" style="margin:-2px 4px 10px">Nur für <button class="link" data-open-recipe="${ui.shopFor}">${esc(L.recipeById(ui.shopFor).name)}</button>: ${open.length} Artikel. Der Rest bleibt auf der Liste.</p>` : ''}` : ''}
@@ -984,7 +1009,7 @@ PAGES.rezept = ({ id }) => {
   return `<button class="floating-back" data-back aria-label="Zurück"></button>
   ${imgBox(r, 'rimg detail-hero', r.kid ? '<span class="badge kid">⭐ Kind isst mit</span>' : '')}
   <h1 class="dtitle">${esc(r.name)}</h1>
-  <div class="meta" style="font-size:15px"><span>🔥 ${r.kcal} kcal/Portion</span><span>💪 ${L.recipeTags(r).protein} g Eiweiß</span><span>⏱ ${r.time} Min</span><span>${Math.round(m.score * 100)}% im Vorrat</span></div>
+  <div class="meta" style="font-size:15px"><span>🔥 ${r.kcal} kcal/Portion</span><span>💪 ${L.recipeTags(r).protein} g Eiweiß</span><span>⏱ ${r.time} Min</span><span class="cost">≈ ${eur(perPortion(r, sv))} pro Portion</span><span>${Math.round(m.score * 100)}% im Vorrat</span></div>
   <div class="chips" style="margin-top:8px">${(() => { const t = L.recipeTags(r); return [t.vegan ? '🌱 Vegan' : t.veggie ? '🥦 Vegetarisch' : '', t.highProtein ? '💪 Viel Eiweiß' : '', t.onepot ? '🍲 One-Pot' : '', t.quick ? '⚡ Schnell' : '', t.reheat ? '🔁 Gut zum Aufwärmen' : '', t.fastfood ? '🍔 Fast Food' : '', t.salad ? '🥗 Salat' : ''].filter(Boolean).map((x) => `<span class="chip on" style="pointer-events:none">${x}</span>`).join(''); })()}</div>
   <div class="caption">Zutaten</div>
   <div class="group">
@@ -1166,6 +1191,27 @@ function cheatSheet(date, slot = 'Abend') {
 // ---------------- Küchen-Vorlieben ----------------
 const GENERIC_CUISINES = ['vegetarisch', 'vegan', 'salate', 'suppen', 'kinder', 'fastfood'];
 const TASTE_SEEN = 'essen-taste-seen';
+const WELCOME_SEEN = 'essen-welcome-seen';
+/** Einmal pro Person und Gerät: persönliche Begrüßung mit dem, was die App für die Familie tut. */
+function welcomeSheet(next) {
+  const m = member();
+  const name = m.name && !['Ich', 'Partnerin'].includes(m.name) ? m.name : '';
+  const fam = cloud.household?.name;
+  const sh = sheet(`<div class="welcome">
+      <div class="wv">🥗</div>
+      <h2>${name ? `Hallo ${esc(name)}!` : 'Willkommen!'}</h2>
+      <p>${fam ? `Schön, dass du bei ${esc(fam)} dabei bist.` : 'Schön, dass du da bist.'} Hier plant ihr gemeinsam, was auf den Tisch kommt, und gebt dabei weniger aus.</p>
+      <div class="feat">
+        <div><span class="fi">📸</span><div><b>Vorrat per Foto</b><span>Kühlschrank fotografieren, die App weiß, was da ist.</span></div></div>
+        <div><span class="fi">🗓️</span><div><b>Woche mit einem Tipp</b><span>Gerichte nach eurem Geschmack, mittags schnell, abends gern doppelt für morgen.</span></div></div>
+        <div><span class="fi">💶</span><div><b>Günstig einkaufen</b><span>Jedes Gericht mit Preis pro Portion, die Liste sagt, wo es am wenigsten kostet.</span></div></div>
+      </div>
+      <button class="btn" data-go>Los geht’s</button>
+    </div>`);
+  const done = () => { const who = cloud.user?.id || 'lokal'; const seen = (localStorage.getItem(WELCOME_SEEN) || '').split(',').filter(Boolean); if (!seen.includes(who)) localStorage.setItem(WELCOME_SEEN, [...seen, who].join(',')); };
+  sh.querySelector('[data-go]').onclick = () => { done(); closeSheet(); next?.(); };
+  document.querySelector('.backdrop').onclick = () => { done(); closeSheet(); next?.(); };
+}
 /** Lieblingsküchen als Text für Claude und die Einstellungen, z. B. "Schwäbisch, Italienisch; außerdem: Omas Rouladen". */
 function tasteText() {
   const l = (S.family.cuisines || []).map(L.cuisineLabel).join(', ');
@@ -1176,9 +1222,11 @@ function tasteText() {
 function maybeAskTaste() {
   if (ui.tasteAsked || ui.auth || document.querySelector('.sheet')) return;
   const who = cloud.user?.id || 'lokal';
-  if ((localStorage.getItem(TASTE_SEEN) || '').split(',').includes(who)) return;
+  const welcomed = (localStorage.getItem(WELCOME_SEEN) || '').split(',').includes(who);
+  const tasted = (localStorage.getItem(TASTE_SEEN) || '').split(',').includes(who);
+  if (welcomed && tasted) return;
   ui.tasteAsked = true;
-  setTimeout(() => { if (!document.querySelector('.sheet')) tasteSheet(true); }, 700);
+  setTimeout(() => { if (document.querySelector('.sheet')) return; welcomed ? tasteSheet(true) : welcomeSheet(() => { if (!tasted) setTimeout(() => tasteSheet(true), 380); }); }, 650);
 }
 function tasteSheet(first) {
   // Schon bestehende Familie ohne Angabe: mit dem vorbelegen, was sich bisher gezeigt hat
@@ -1357,6 +1405,10 @@ function bind(root) {
 }
 
 const ACT = {
+  'nm-cook': (b) => { const e = S.plan.find((x) => x.id === b.dataset.entry); if (e) cookSheet(e.recipeId, e.servings || S.family.servings, e.id); },
+  'nm-shop': (b) => afterPlanned(b.dataset.id, Number(b.dataset.sv) || S.family.servings),
+  'nm-plan': (b) => { const id = b.dataset.id, slot = new Date().getHours() < 14 ? 'Mittag' : 'Abend'; commit((s) => { dropSlot(s, today(), slot); s.plan.push({ id: L.uid(), date: today(), slot, recipeId: id, servings: s.family.servings, cooked: false, ...stamp() }); }); afterPlanned(id, S.family.servings); },
+  'autofill-week': () => { ui.weekOffset = 0; ACT.autofill(); },
   'toggle-done': () => commit((s) => { s.settings.hideDone = !s.settings.hideDone; }),
   'cheat-day': () => cheatDaySheet(),
   'cheat-today': () => cheatSheet(today(), 'Abend'),
@@ -2149,13 +2201,54 @@ function planEntrySheet(entryId) {
 }
 
 /** Startseite: die nächsten 7 Tage auf einen Blick (Mittag/Abend mit Foto). */
+/** Was als Nächstes gegessen wird: heute Mittag/Abend oder der nächste Eintrag im Plan. */
+function nextMealEntry() {
+  const h = new Date().getHours(), d = today();
+  return S.plan.filter((e) => !e.cooked && (e.date > d || (e.date === d && (e.slot === 'Abend' ? h < 21 : e.slot === 'Mittag' ? h < 15 : h < 11))))
+    .sort((a, b) => (a.date + ({ Frühstück: 0, Mittag: 1, Abend: 2 }[a.slot] ?? 3)).localeCompare(b.date + ({ Frühstück: 0, Mittag: 1, Abend: 2 }[b.slot] ?? 3)))[0] || null;
+}
+const whenLabel = (e) => `${e.date === today() ? 'Heute' : e.date === nextDay(today()) ? 'Morgen' : dayName(e.date)} ${e.slot === 'Mittag' ? 'Mittag' : e.slot === 'Abend' ? 'Abend' : e.slot}`;
+const perPortion = (r, sv = S.family.servings, e = null) => L.recipeCost(r, sv, { overrides: S.settings.priceOverrides, enabled: S.settings.stores, ing: e ? L.ingOf(r, e) : null }).perPortion;
+/** Ein Satz unter dem Gruß, der sagt, was heute ansteht. */
+function helloLine() {
+  if (L.isCheatDay(today(), S.settings.cheatDay)) return 'Heute ist <b>Cheat Day</b>. Genießt es, der Coach zählt heute nicht.';
+  const e = nextMealEntry();
+  if (e && e.date === today()) { const r = L.recipeById(e.recipeId); return `${e.slot === 'Mittag' ? 'Heute Mittag' : 'Heute Abend'} gibt es <b>${esc(r.name.replace(/\s*\(.*\)$/, ''))}</b>.`; }
+  if (e) return `Heute ist noch nichts geplant. Als Nächstes: <b>${esc(L.recipeById(e.recipeId).name.replace(/\s*\(.*\)$/, ''))}</b>.`;
+  return S.pantry.length ? 'Noch nichts geplant. Hier ist ein Vorschlag aus eurem Vorrat.' : 'Fotografiert euren Kühlschrank, dann schlage ich passende Gerichte vor.';
+}
+/** Große Karte: nächstes Essen mit Zustand (alles da / was fehlt) und den zwei wichtigsten Knöpfen. */
+function nextMealCard() {
+  const e = nextMealEntry();
+  let r, sv, when;
+  if (e) { r = L.recipeById(e.recipeId); sv = e.servings || S.family.servings; when = whenLabel(e); }
+  else {
+    const top = L.rankRecipes(S.pantry, S.family.servings, { meal: 'Hauptgericht', recent: recentIds(), favs: S.favorites || [] }).find((x) => !(S.avoid || []).includes(x.recipe.id));
+    if (!top || !S.pantry.length) return '';
+    r = top.recipe; sv = S.family.servings; when = 'Vorschlag für heute';
+  }
+  const m = L.recipeMatch({ ...r, ing: L.ingOf(r, e) }, S.pantry, sv);
+  const cost = perPortion(r, sv, e);
+  const [c1, c2] = grad(r.id);
+  return `<div class="nextmeal">
+    <button class="rimg" data-open-recipe="${r.id}" style="--c1:${c1};--c2:${c2};width:100%"><span>${r.emoji}</span><img data-rimg="${r.id}" alt=""><span class="scrim"></span>
+      <span class="nm-top"><span class="nm-when">${esc(when)}${e?.leftover ? ' · Reste von gestern' : ''}</span>${(() => { const [main, sub] = r.name.split(/\s*\((.*)\)\s*$/); return `<span class="nm-title" style="display:block">${esc(main)}</span>${sub ? `<span class="nm-sub">${esc(sub)}</span>` : ''}`; })()}</span></button>
+    <div class="nm-body">
+      <div class="nm-facts"><span><b>${r.time} Min</b></span><span><b>${r.kcal}</b> kcal</span>${cost ? `<span class="cost"><b>${eur(cost)}</b> pro Portion</span>` : ''}${m.missing.length ? `<span class="miss">${m.missing.length} ${m.missing.length === 1 ? 'Zutat fehlt' : 'Zutaten fehlen'}</span>` : '<span class="ok">Alles da</span>'}</div>
+      <div class="nm-actions">${e
+        ? `${m.missing.length ? `<button class="btn secondary" data-act="nm-shop" data-id="${r.id}" data-sv="${sv}">Fehlendes besorgen</button>` : `<button class="btn secondary" data-open-recipe="${r.id}">Rezept</button>`}<button class="btn" data-act="nm-cook" data-entry="${e.id}">Gekocht</button>`
+        : `<button class="btn secondary" data-open-recipe="${r.id}">Rezept</button><button class="btn" data-act="nm-plan" data-id="${r.id}">Für heute einplanen</button>`}</div>
+    </div></div>`;
+}
+
 function weekStrip() {
   const days = []; let d = today(); for (let n = 0; n < 7; n++) { days.push(d); d = nextDay(d); }
   const cell = (dd, sl) => { const e = S.plan.find((x) => x.date === dd && x.slot === sl); const r = e && L.recipeById(e.recipeId);
     return r ? `<span class="wm ${e.cooked ? 'done' : ''}" data-plan-entry="${e.id}"><span class="wimg" style="background:linear-gradient(135deg,${grad(r.id).join(',')})">${r.emoji}<img data-rimg="${r.id}" alt=""></span><span class="wn">${esc(r.name)}</span></span>`
       : `<span class="wm empty" data-act="plan-slot" data-date="${dd}" data-slot="${sl}"><span class="wimg">＋</span><span class="wn">${sl}</span></span>`; };
   const planned = S.plan.filter((e) => days.includes(e.date) && !e.leftover).length;
-  return `<div class="section-h" style="margin-top:4px"><h2>Eure Woche</h2><button class="link" data-tab="plan">${planned} von 14 geplant</button></div>
+  const weekCost = S.plan.filter((e) => days.includes(e.date) && !e.leftover).reduce((a, e) => { const r = L.recipeById(e.recipeId); return a + (r ? L.recipeCost(r, e.servings || S.family.servings, { overrides: S.settings.priceOverrides, enabled: S.settings.stores, ing: L.ingOf(r, e) }).total : 0); }, 0);
+  return `<div class="section-h"><h2>Eure Woche</h2><button class="link" data-tab="plan">${planned} von 14 geplant${weekCost ? ` · ≈ ${eur(weekCost)}` : ''}</button></div>
   <div class="wstrip">${days.map((dd, n) => { const dt = new Date(dd + 'T12:00');
     return `<div class="wday ${n === 0 ? 'now' : ''}"><div class="wd">${n === 0 ? 'Heute' : n === 1 ? 'Morgen' : dt.toLocaleDateString('de-DE', { weekday: 'short' })}<small>${dt.getDate()}.${dt.getMonth() + 1}.</small></div>${cell(dd, 'Mittag')}${cell(dd, 'Abend')}</div>`; }).join('')}</div>`;
 }
