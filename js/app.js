@@ -919,7 +919,7 @@ function watchEditSheet(id) {
       closeSheet();
       let newId = null;
       commit((s) => {
-        if (w) { const x = s.watch.find((y) => y.id === id); if (x.name !== name) { x.checked = 0; x.result = null; } x.name = name; x.target = target; }
+        if (w) { const x = s.watch.find((y) => y.id === id); if (x.name !== name) { x.checked = 0; x.result = null; x.typed = null; x.picked = false; } x.name = name; x.target = target; }
         else { newId = L.uid(); s.watch.push({ id: newId, name: name.slice(0, 120), target, added: Date.now(), checked: 0, result: null }); }
       });
       if (newId && searchReady()) runWatch([newId], true);
@@ -941,24 +941,34 @@ function watchSheet(id) {
       <div style="margin-top:10px">${link(r.url, 'Zum Händler ↗')}</div></div>
       ${(r.others || []).length ? `<div class="caption">Weitere Händler</div><div class="group">${r.others.map((o) => `<div class="row"><div class="main">${esc(o.store)}</div><span class="val">${o.price != null ? eur(o.price) : ''}</span>${link(o.url, '↗')}</div>`).join('')}</div>` : ''}`
       : `<div class="empty-state" style="padding:16px"><div class="e">🔍</div>${w.checked ? 'Kein verlässlicher Preis gefunden.' : 'Noch nicht geprüft.'}</div>`}
+    ${w.typed ? `<p class="footnote">Getippt: „${esc(w.typed)}“, korrigiert zu „${esc(w.name)}“.</p>` : ''}
+    ${(r?.variants || []).length ? `<div class="caption">Welches genau? Antippen, dann suche ich gezielt danach</div><div class="chips" style="flex-wrap:wrap">${r.variants.map((v, i) => `<button class="chip" data-variant="${i}">${esc(v)}</button>`).join('')}</div>` : ''}
     ${r?.hint ? `<p class="footnote">Hinweis von Claude: ${esc(r.hint)}</p>` : ''}
     <p class="footnote">${w.checked ? `Geprüft am ${new Date(w.checked).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}.` : ''}${w.target ? ` Wunschpreis: ${eur(w.target)}.` : ''} Preise können sich schnell ändern, bitte beim Händler prüfen.</p>
     <div class="btns"><button class="btn" data-check>🔎 Jetzt prüfen</button><button class="btn secondary" data-edit>Bearbeiten</button><button class="btn danger" data-del>Von der Merkliste nehmen</button></div>`, (sh) => {
     sh.querySelector('[data-check]').onclick = () => { closeSheet(); if (!searchReady()) return errorSheet('Preissuche braucht Claude', 'Trag in den Einstellungen unter „KI“ deinen Claude-Schlüssel ein.'); runWatch([id], true); };
     sh.querySelector('[data-edit]').onclick = () => { closeSheet(true); watchEditSheet(id); };
+    sh.querySelectorAll('[data-variant]').forEach((b) => (b.onclick = () => {
+      const v = r.variants[Number(b.dataset.variant)];
+      closeSheet();
+      commit((s) => { const x = s.watch.find((y) => y.id === id); if (x) { x.typed = x.typed || x.name; x.name = v; x.picked = true; x.result = { ...x.result, variants: [] }; } });
+      if (searchReady()) runWatch([id], true);
+    }));
     sh.querySelector('[data-del]').onclick = () => { closeSheet(); commit((s) => { s.watch = s.watch.filter((x) => x.id !== id); }); };
   });
 }
 
 /** Produkte der Merkliste nacheinander prüfen. manual = vom Nutzer angestoßen (Fehler anzeigen). */
 async function runWatch(ids, manual = false) {
-  if (ui.watchBusy || !ids.length) return;
+  if (!ids.length) return;
+  if (ui.watchBusy) { if (manual) toast('Die Suche läuft schon …'); return; }
   commit((s) => { s.watchRun = Date.now(); });
+  if (manual) toast(`Claude sucht ${ids.length === 1 ? '' : `${ids.length} Produkte `}… etwa 20 Sekunden${ids.length > 1 ? ' pro Produkt' : ''}`);
   let deals = 0, done = 0, lastErr = null;
   for (const id of ids) {
     const w = S.watch.find((x) => x.id === id);
     if (!w) continue;
-    ui.watchBusy = id; softRender();
+    ui.watchBusy = id; softRender(); setTimeout(softRender, 400); // falls gerade noch ein Fenster zugeht
     try {
       const text = await webResearch({ ...S.settings.ai, searchModel: S.settings.searchModel }, watchPrompt({ name: w.name, target: w.target, plz: S.settings.plz, today: today() }), { maxSearches: 6 });
       const j = extractJson(text, 'bester_preis');
@@ -971,7 +981,14 @@ async function runWatch(ids, manual = false) {
         shipping: String(j.versand || '').slice(0, 80), hint: String(j.hinweis || '').slice(0, 300),
         others: (Array.isArray(j.weitere) ? j.weitere : []).slice(0, 4).map((o) => ({ store: String(o.haendler || '').slice(0, 60), price: num(o.preis), url: url(o.url) })),
       };
-      commit((s) => { const x = s.watch.find((y) => y.id === id); if (x) { x.result = result; x.checked = Date.now(); } });
+      result.variants = (Array.isArray(j.varianten) ? j.varianten : []).map((v) => String(v).trim().slice(0, 100)).filter(Boolean).slice(0, 4);
+      const fixed = String(j.name_korrigiert || '').trim().slice(0, 120);
+      commit((s) => {
+        const x = s.watch.find((y) => y.id === id); if (!x) return;
+        x.result = result; x.checked = Date.now();
+        // Rechtschreibung: korrigierten Namen übernehmen, getippten merken
+        if (fixed && !x.picked && fixed.toLowerCase() !== x.name.toLowerCase()) { x.typed = x.typed || x.name; x.name = fixed; }
+      });
       done++;
       if (watchDeal(S.watch.find((x) => x.id === id))) deals++;
     } catch (e) { lastErr = e.message; }

@@ -233,8 +233,10 @@ Regeln:
 - Nur offizielle, seriöse Händler: Hersteller-Shop, große Händler und Ketten (z. B. Amazon mit Verkauf durch Amazon, MediaMarkt, Saturn, Otto, Kaufland, Lidl, Aldi, Rewe, Edeka, Penny, Netto, dm, Rossmann, Tchibo) und deren aktuelle Prospekte. Keine Marktplatz-Händler, keine Gebrauchtware, keine Gutschein-Seiten.
 - Preisvergleichsseiten (z. B. idealo, geizhals) darfst du zum Finden nutzen, verlinke aber den Händler.
 - Gib an, ob es gerade ein Angebot ist und bis wann es gilt, sofern der Händler das nennt.
+- Der Name wurde vielleicht schnell getippt oder diktiert: Korrigiere Rechtschreibfehler und Marken-Schreibweise (z. B. "Lavazza Kaffe" -> "Lavazza Kaffee") und gib den korrigierten Namen in "name_korrigiert" zurück.
+- Ist der Name ungenau (z. B. nur Marke ohne Sorte oder Größe), such den günstigsten passenden Artikel und nenn in "varianten" bis zu 4 gängige, genaue Produkte (Marke, Sorte, Größe, z. B. "Lavazza Crema e Gusto gemahlen 250 g"), damit wir genauer wählen können. Ist der Name schon genau, ist "varianten" leer.
 - Antworte am Ende NUR mit JSON in genau diesem Format:
-{"bester_preis": 4.99, "haendler": "Penny", "produkt": "genauer Produktname mit Größe", "url": "https://...", "im_angebot": true, "normalpreis": 6.99, "gueltig_bis": "2026-12-12", "versand": "Filiale oder Versandkosten", "weitere": [{"haendler": "Edeka", "preis": 5.49, "url": "https://..."}], "hinweis": "kurz"}
+{"name_korrigiert": "korrigierter Produktname", "varianten": ["genaues Produkt 1", "genaues Produkt 2"], "bester_preis": 4.99, "haendler": "Penny", "produkt": "genauer Produktname mit Größe", "url": "https://...", "im_angebot": true, "normalpreis": 6.99, "gueltig_bis": "2026-12-12", "versand": "Filiale oder Versandkosten", "weitere": [{"haendler": "Edeka", "preis": 5.49, "url": "https://..."}], "hinweis": "kurz"}
 - Unbekanntes als null. Wenn du nichts Verlässliches findest: "bester_preis": null und ein Hinweis.`;
 }
 
