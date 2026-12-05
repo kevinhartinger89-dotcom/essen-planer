@@ -13,7 +13,7 @@ test('alle Rezept-Zutaten sind im Katalog, kein Schwein', () => {
 
 test('Liste parsen: Text und JSON', () => {
   const a = L.parseInventoryText('- Nudeln 500 g\nEier: 6\nHähnchenbrust, 1 kg\n2 l Milch\nSpaghetti\nSenf 1');
-  assert.deepEqual(a.map((x) => [x.name, x.qty, x.unit]), [['Nudeln', 500, 'g'], ['Eier', 6, 'Stk'], ['Hähnchenbrust', 1000, 'g'], ['Milch', 2000, 'ml'], ['Nudeln', 500, 'g'], ['Senf', 1, 'Stk']]);
+  assert.deepEqual(a.map((x) => [x.name, x.qty, x.unit]), [['Nudeln', 500, 'g'], ['Eier', 6, 'Stk'], ['Hähnchenbrust', 1000, 'g'], ['Milch', 2000, 'ml'], ['Spaghetti', 500, 'g'], ['Senf', 1, 'Stk']]);
   const b = L.parseInventoryText('Hier:\n```json\n[{"name":"Karotten","menge":300,"einheit":"g"},{"name":"Eier","menge":4,"einheit":"Stk"}]\n```');
   assert.deepEqual(b.map((x) => [x.name, x.qty]), [['Karotten', 300], ['Eier', 4]]);
   assert.equal(L.parseInventoryText('Nudeln 2')[0].qty, 1000); // 2 Packungen
@@ -188,4 +188,19 @@ test('App-Version und Service-Worker-Version stimmen überein', async () => {
   const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8').match(/APP_VERSION = '([^']+)'/)[1];
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8').match(/VERSION = '([^']+)'/)[1];
   assert.equal(app, sw);
+});
+
+test('Sorten behalten ihren Namen, zählen aber für Rezepte; Neues kommt zuerst', () => {
+  assert.equal(L.canonicalName('Bio Feldsalat'), 'Feldsalat');
+  assert.equal(L.kindOf('Feldsalat'), 'Blattsalat');
+  assert.equal(L.canonicalName('Salat'), 'Blattsalat');
+  const now = Date.now();
+  const pantry = [{ name: 'Feldsalat', qty: 150, unit: 'g', added: now - 36e5 }, { name: 'Eier', qty: 6, unit: 'Stk', added: now - 9e8 }];
+  assert.equal(L.pantryQty(pantry, 'Blattsalat'), 150);
+  const { meals, covered } = L.nextMeals({ pantry, plan: [], servings: 2, focus: ['Feldsalat'], now: new Date('2026-12-05T10:00') });
+  assert.equal(meals.length, 4);
+  assert.deepEqual(covered, ['Blattsalat']);
+  assert.ok(meals[0].uses.includes('Feldsalat'));
+  assert.ok(meals.filter((m) => m.uses.length).length <= 2, 'eine Packung reicht nicht für 4 Salat-Mahlzeiten');
+  assert.equal(new Set(meals.map((m) => m.recipe.id)).size, 4);
 });

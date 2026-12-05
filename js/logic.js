@@ -10,7 +10,7 @@ const norm = (s) => String(s || '').toLowerCase().normalize('NFC').replace(/\(.*
 const stemWord = (w) => (w.length > 4 ? w.replace(/(en|n|e|s)$/, '') : w);
 const stemPhrase = (x) => x.split(' ').map(stemWord).join(' ');
 const KEYS = new Map();
-const keysOf = (p) => { if (!KEYS.has(p)) KEYS.set(p, [p.name, ...(p.alias || [])].map(norm).filter(Boolean)); return KEYS.get(p); };
+const keysOf = (p) => { if (!KEYS.has(p)) KEYS.set(p, [p.name, ...(p.alias || []), ...(p.variants || [])].map(norm).filter(Boolean)); return KEYS.get(p); };
 
 /**
  * Findet den Katalog-Artikel zu einem frei geschriebenen Namen (oder null).
@@ -36,7 +36,20 @@ export function findProduct(name) {
   return best;
 }
 
-export const productOf = (name) => CATALOG.find((p) => p.name === name) || null;
+// Sorten (Feldsalat, Rucola, Spaghetti …) behalten ihren Namen, gelten für Rezepte aber als ihr Katalog-Artikel.
+export const productOf = (name) => CATALOG.find((p) => p.name === name) || CATALOG.find((p) => p.variants?.includes(name)) || null;
+/** Katalog-Artikel, für den ein Vorratsname in Rezepten zählt ("Feldsalat" -> "Blattsalat"). */
+export const kindOf = (name) => productOf(name)?.name || name;
+
+/** Name, unter dem ein frei geschriebener Artikel gespeichert wird: Sorte bleibt Sorte, sonst Katalogname. */
+export function canonicalName(raw) {
+  const clean = String(raw || '').replace(/[:;,|]+$/, '').trim();
+  const p = findProduct(clean);
+  if (!p) return clean;
+  const n = stemPhrase(norm(clean)), words = n.split(' ');
+  const v = (p.variants || []).find((x) => { const k = stemPhrase(norm(x)); return k === n || k.split(' ').every((w) => words.includes(w)); });
+  return v || p.name;
+}
 
 /** Menge in Basiseinheit des Produkts umrechnen (kg→g, l→ml). */
 export function toBase(qty, unit, product) {
@@ -117,7 +130,7 @@ function normalizeItem(rawName, rawQty, rawUnit) {
     // Unplausibel viele Stück: das war ziemlich sicher eine Gramm-Angabe
     if (p && p.unit === 'Stk' && qty > 60) qty = Math.max(1, Math.round(qty / (PIECE_GRAMS[p.name] || Infinity)));
   }
-  return { name: p ? p.name : capitalize(name), qty: Math.max(0, qty), unit: p ? p.unit : (unit.startsWith('g') ? 'g' : unit.startsWith('m') ? 'ml' : 'Stk'), known: !!p };
+  return { name: p ? canonicalName(name) : capitalize(name), qty: Math.max(0, qty), unit: p ? p.unit : (unit.startsWith('g') ? 'g' : unit.startsWith('m') ? 'ml' : 'Stk'), known: !!p };
 }
 const capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -225,7 +238,70 @@ export function parseSpokenInventory(text) {
 
 // ---------- Vorrat ----------
 export function pantryQty(pantry, name) {
-  return pantry.filter((i) => i.name === name).reduce((s, i) => s + i.qty, 0);
+  return pantry.filter((i) => i.name === name || kindOf(i.name) === name).reduce((s, i) => s + i.qty, 0);
+}
+
+// ---------- Frische: was neu ist oder bald verdirbt, kommt zuerst ----------
+/** Haltbarkeit in Tagen nach dem Einkauf (grobe Richtwerte, Kühlschrank). Nicht gelistet = lange haltbar. */
+export const SHELF = {
+  Blattsalat: 3, Hähnchenbrust: 2, Hähnchenschenkel: 2, Putenbrust: 2, Rinderhackfleisch: 1, 'Rindfleisch (Steak)': 3, Geflügelwiener: 7,
+  Champignons: 4, Brokkoli: 4, Tomaten: 6, Gurke: 6, Zucchini: 7, Paprika: 7, Bananen: 5, Karotten: 14, Äpfel: 21,
+  Milch: 5, Naturjoghurt: 7, Magerquark: 7, Feta: 7, Spätzle: 10, 'Gemüse-Maultaschen': 10, Schupfnudeln: 10, Tofu: 7, Hummus: 5, Falafel: 5, Eier: 14,
+};
+const DAY = 864e5;
+/** Für jeden Vorratsartikel: neu (in den letzten 3 Tagen dazugekommen) und Tage bis er verdirbt. */
+export function freshness(item, now = Date.now()) {
+  const since = item.touched || item.added || 0;
+  const shelf = SHELF[kindOf(item.name)];
+  const left = shelf && item.added ? Math.round(shelf - (now - item.added) / DAY) : null;
+  return { isNew: !!since && now - since < 3 * DAY, left };
+}
+/** Bonus für ein Rezept: nutzt es Neues oder bald Verderbliches? Liefert auch, welche Artikel. */
+export function freshBoost(r, pantry, now = Date.now()) {
+  let boost = 0; const uses = [];
+  for (const [n] of r.ing) {
+    const items = pantry.filter((i) => i.name === n || kindOf(i.name) === n);
+    for (const it of items) {
+      const f = freshness(it, now);
+      const b = (f.isNew ? 0.12 : 0) + (f.left != null && f.left <= 2 ? 0.18 : 0);
+      if (b > 0) { boost += b; uses.push(it.name); break; }
+    }
+  }
+  return { boost, uses };
+}
+
+/**
+ * 4 Schritte voraus: die nächsten freien Mahlzeiten (Mittag/Abend) mit passenden Gerichten füllen.
+ * focus = Namen, die unbedingt vorkommen sollen (z. B. gerade eingetragen).
+ */
+export function nextMeals({ pantry, plan, servings, focus = [], count = 4, now = new Date(), recent = [], avoid = [] }) {
+  const slots = [];
+  for (let d = 0; slots.length < count && d < 7; d++) {
+    const day = new Date(now.getTime() + d * DAY); const date = isoDate(day);
+    for (const slot of ['Mittag', 'Abend']) {
+      if (d === 0 && ((slot === 'Mittag' && now.getHours() >= 14) || now.getHours() >= 20)) continue;
+      if (plan.some((e) => e.date === date && e.slot === slot)) continue;
+      if (slots.length < count) slots.push({ date, slot });
+    }
+  }
+  const kinds = focus.map(kindOf);
+  const ranked = rankRecipes(pantry, servings, { meal: 'Hauptgericht', recent })
+    .filter((x) => !avoid.includes(x.recipe.id))
+    .map((x) => ({ ...x, hits: x.recipe.ing.filter(([n]) => kinds.includes(kindOf(n))).length }))
+    .sort((a, b) => (b.hits > 0) - (a.hits > 0) || b.rank - a.rank);
+  const used = new Set(), out = [], per = {};
+  // Jeder neue Artikel höchstens zweimal, danach geht es mit dem Rest des Vorrats weiter
+  const open = (x) => x.recipe.ing.some(([n]) => kinds.includes(kindOf(n)) && (per[kindOf(n)] || 0) < 2);
+  for (const s of slots) {
+    // Abwechslung: nicht zweimal hintereinander dasselbe (z. B. Nuggets nach Nuggets)
+    const ok = (x) => !used.has(x.recipe.id) && (s.slot === 'Abend' || x.recipe.time <= 30) && x.recipe.emoji !== out[out.length - 1]?.recipe.emoji;
+    const pick = ranked.find((x) => ok(x) && open(x)) || ranked.find((x) => ok(x) && !x.hits) || ranked.find(ok);
+    if (!pick) break;
+    used.add(pick.recipe.id);
+    for (const [n] of pick.recipe.ing) if (kinds.includes(kindOf(n))) per[kindOf(n)] = (per[kindOf(n)] || 0) + 1;
+    out.push({ ...s, ...pick, uses: [...new Set(pick.recipe.ing.map(([n]) => kindOf(n)).filter((k) => kinds.includes(k)).map((k) => focus.find((f) => kindOf(f) === k)))] });
+  }
+  return { meals: out, covered: kinds.filter((k) => out.some((m) => m.recipe.ing.some(([n]) => kindOf(n) === k))) };
 }
 
 /**
@@ -271,7 +347,7 @@ export function addToPantry(pantry, items, mode = 'add') {
   const out = mode === 'replace' ? [] : pantry.map((i) => ({ ...i }));
   for (const it of items) {
     const ex = out.find((i) => i.name === it.name);
-    if (ex) ex.qty += it.qty; else out.push({ id: uid(), name: it.name, qty: it.qty, unit: it.unit || unitOf(it.name), added: Date.now() });
+    if (ex) { ex.qty += it.qty; ex.touched = Date.now(); } else out.push({ id: uid(), name: it.name, qty: it.qty, unit: it.unit || unitOf(it.name), added: Date.now() });
   }
   return out;
 }
@@ -312,7 +388,7 @@ export function seasonFit(r, month = new Date().getMonth() + 1) {
   return { fresh: fresh.length, out, ok: fresh.length >= 2 && !out.length };
 }
 
-export function rankRecipes(pantry, servings, { meal, kidOnly, recent = [], favs = [], month = new Date().getMonth() + 1 } = {}) {
+export function rankRecipes(pantry, servings, { meal, kidOnly, recent = [], favs = [], month = new Date().getMonth() + 1, now = Date.now() } = {}) {
   return RECIPES
     .filter((r) => (!meal || r.meal === meal || (meal === 'Hauptgericht' && r.meal === 'Suppe')) && (!kidOnly || r.kid))
     .map((r) => {
@@ -322,7 +398,8 @@ export function rankRecipes(pantry, servings, { meal, kidOnly, recent = [], favs
       const t = recipeTags(r);
       const taste = (t.veggie ? 0.04 : 0) + (t.highProtein ? 0.03 : 0) + (t.salad ? 0.02 : 0);
       const sf = seasonFit(r, month);
-      return { recipe: r, ...m, season: sf.ok, rank: m.score - penalty - sf.out.length * 0.05 + (sf.ok ? 0.03 : 0) + (r.kid ? 0.05 : 0) + (r.fav ? 0.06 : 0) + (favs.includes(r.id) ? 0.15 : 0) + taste - r.kcal / 20000 };
+      const fb = freshBoost(r, pantry, now);
+      return { recipe: r, ...m, season: sf.ok, fresh: fb.uses, rank: m.score - penalty + fb.boost - sf.out.length * 0.05 + (sf.ok ? 0.03 : 0) + (r.kid ? 0.05 : 0) + (r.fav ? 0.06 : 0) + (favs.includes(r.id) ? 0.15 : 0) + taste - r.kcal / 20000 };
     })
     .sort((a, b) => b.rank - a.rank);
 }
@@ -333,7 +410,7 @@ export function consumeRecipe(pantry, recipe, servings) {
   const emptied = [];
   for (const [name, q] of recipe.ing) {
     let need = needQty(name, q, servings);
-    for (const item of out.filter((i) => i.name === name)) {
+    for (const item of out.filter((i) => i.name === name || kindOf(i.name) === name)) {
       const take = Math.min(item.qty, need);
       item.qty -= take; need -= take;
     }
@@ -579,3 +656,27 @@ export function aisleGroups(items) {
   for (const it of byAisle(items)) { const c = aisleOf(it.name); if (!groups.has(c)) groups.set(c, []); groups.get(c).push(it); }
   return [...groups.entries()];
 }
+
+// ---------- Eigene Rezepte (von Claude geschrieben, in der Familie gespeichert) ----------
+/** Eigene Rezepte in die gemeinsame Rezeptliste aufnehmen (ersetzt frühere). */
+export function setCustomRecipes(list = []) {
+  for (let i = RECIPES.length - 1; i >= 0; i--) if (RECIPES[i].custom) RECIPES.splice(i, 1);
+  for (const r of list) if (r && r.id && Array.isArray(r.ing) && r.ing.length) RECIPES.push({ ...r, custom: true });
+}
+
+/** Claude-Antwort in Rezepte umwandeln. Nur Zutaten aus dem Katalog bleiben (sonst kann nichts abgeglichen werden). */
+export function parseCustomRecipes(json, now = Date.now()) {
+  return (json?.rezepte || []).map((x, i) => {
+    const ing = (x.zutaten || []).map(([n, q]) => { const p = findProduct(n); return p && Number(q) > 0 ? [canonicalName(n), Math.round(Number(q) * 100) / 100] : null; }).filter(Boolean);
+    if (!x.name || ing.length < 2) return null;
+    const merged = Object.values(ing.reduce((a, [n, q]) => { a[n] = [n, (a[n]?.[1] || 0) + q]; return a; }, {}));
+    return {
+      id: `eigen-${now.toString(36)}-${i}`, name: String(x.name).slice(0, 80), emoji: String(x.emoji || '🍽️').slice(0, 4),
+      kcal: Math.round(Number(x.kcal) || 500), time: Math.round(Number(x.zeit_min) || 30), kid: !!x.kind, reheat: !!x.vorkochen, meal: 'Hauptgericht',
+      ing: merged, steps: (x.schritte || []).map(String).slice(0, 10), kidTip: x.kind_tipp ? String(x.kind_tipp) : '', custom: true, created: now,
+    };
+  }).filter(Boolean);
+}
+
+/** Katalog als Liste für den Auftrag an Claude ("Hähnchenbrust (g)"). */
+export const catalogForPrompt = () => CATALOG.map((p) => `${p.name} (${p.unit === 'Stk' ? 'Stück' : p.unit})`).join(', ');

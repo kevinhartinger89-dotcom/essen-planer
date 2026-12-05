@@ -277,3 +277,34 @@ export async function testConnection({ provider, key, model }) {
   }
   return true;
 }
+
+// ---------- Eigene Rezepte aus dem Vorrat (Claude schreibt sie) ----------
+export function customRecipePrompt({ focus, pantry, catalog, people, dislikes, exclude = [] }) {
+  return `Wir sind eine Familie (${people}). Ziel: abnehmen, günstig, schnell. Kein Schweinefleisch. Fleisch nur mager (Hähnchenbrust, Pute, mageres Rind), nichts mit Knochen, Fett oder Sehnen. Wir mögen schwäbische Küche, Soße, Salate, vegetarisch.
+Das Kind (4 Jahre) ist wählerisch: mag Nudeln, Chicken Nuggets, Tomatensauce, Gemüsesuppe, Maultaschen. Gemüse nicht verstecken.${dislikes ? `\nMögen wir nicht: ${dislikes}.` : ''}
+
+Gerade neu im Vorrat, unbedingt verwenden: ${focus.join(', ')}
+Weiterer Vorrat: ${pantry || '(fast leer)'}
+${exclude.length ? `Diese Gerichte gibt es schon, bitte nicht wiederholen: ${exclude.join(', ')}\n` : ''}
+Schreib 4 verschiedene, alltagstaugliche Hauptgerichte (450–600 kcal pro Erwachsenen-Portion), die das Neue verwenden und möglichst viel aus dem Vorrat nehmen.
+Zutaten NUR mit diesen Namen (genau so geschrieben), Menge pro Erwachsenen-Portion in der angegebenen Einheit:
+${catalog}
+Gewürze, Essig, Salz, Kräuter nicht als Zutat, sondern in den Schritten nennen.
+
+Antworte nur mit JSON:
+{"rezepte":[{"name":"…","emoji":"ein Emoji","kcal":520,"zeit_min":25,"kind":true,"vorkochen":false,"zutaten":[["Katalogname",150]],"schritte":["…","…"],"kind_tipp":"…"}]}`;
+}
+
+/** Eine reine Text-Anfrage an Claude (eigener Schlüssel oder freigegebener Zugang). */
+export async function askClaude({ provider, key }, prompt, { model = 'claude-sonnet-5-5', maxTokens = 6000 } = {}) {
+  if (key ? provider !== 'claude' : !proxy) throw new Error('Das geht nur mit einem Claude-Schlüssel (Einstellungen > KI).');
+  const m = resolveModel('claude', model);
+  const { url, headers } = await claudeTarget(key);
+  const body = { model: m, max_tokens: maxTokens, output_config: { effort: 'low' }, messages: [{ role: 'user', content: prompt }] };
+  let r = await post(url, { ...headers, 'anthropic-beta': 'server-side-fallback-2026-07-01' }, { ...body, fallbacks: 'default' });
+  if (r.res.status === 400 && /fallback|anthropic-beta|beta/i.test(r.j.error?.message || '')) r = await post(url, headers, body);
+  const { res, j } = r;
+  if (!res.ok) throw new Error(explainError(res.status, j.error?.message));
+  if (j.stop_reason === 'refusal') throw new Error('Claude hat die Anfrage abgelehnt.');
+  return (j.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
+}

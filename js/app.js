@@ -2,10 +2,11 @@ import { CATALOG, RECIPES, STORES, COACH_TIPS, KID_TIPS, SEASON_LIST } from './d
 import * as CH from './charts.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v21';
+export const APP_VERSION = 'v22';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
+import { askClaude, customRecipePrompt } from './ai.js';
 import { PROVIDERS, inventoryPrompt, recipePrompt, analyzePhotos, testConnection, resolveModel, webResearch, extractJson, offersPrompt, watchPrompt } from './ai.js';
 import * as C from './cloud.js';
 const { cloud, cloudEnabled } = C;
@@ -85,7 +86,7 @@ function recipeCard(x, servings = S.family.servings) {
   const pct = Math.round(m.score * 100);
   return `<button class="rcard" data-open-recipe="${r.id}">
     ${imgBox(r, 'rimg', `${r.kid ? '<span class="badge kid">⭐ Kind isst mit</span>' : ''}<span class="match">${pct >= 100 ? '✓ Alles da' : `${pct}% da`}</span>`)}
-    <div class="rbody"><div class="t">${esc(r.name)}</div><div class="meta"><span>🔥 ${r.kcal} kcal</span><span>⏱ ${r.time} Min</span>${x.season ? '<span>🍂 Saison</span>' : ''}${m.missing.length && pct < 100 ? `<span>🛒 ${m.missing.length} fehlt</span>` : ''}</div></div>
+    <div class="rbody"><div class="t">${esc(r.name)}</div><div class="meta"><span>🔥 ${r.kcal} kcal</span><span>⏱ ${r.time} Min</span>${r.custom ? '<span>✨ Claude</span>' : ''}${x.fresh?.length ? `<span>🆕 ${esc(x.fresh[0])}</span>` : x.season ? '<span>🍂 Saison</span>' : ''}${m.missing.length && pct < 100 ? `<span>🛒 ${m.missing.length} fehlt</span>` : ''}</div></div>
   </button>`;
 }
 
@@ -141,6 +142,7 @@ VIEWS.start = () => {
   </div>
 
   ${guideCard()}
+  ${aheadCard()}
   ${!S.pantry.length ? `<div class="card mt center"><div style="font-size:44px">📸</div><b>Was habt ihr gerade im Haus?</b><p class="s" style="color:var(--label2);margin:6px 0 12px">Fotografiere Kühlschrank und Vorratsschrank. Danach bekommst du hier passende Rezepte.</p><button class="btn" data-tab="fotos">Fotos hochladen</button><button class="btn secondary" data-act="voice" style="margin-top:8px">🎙️ Lieber ansagen</button></div>` : ''}
 
   ${(() => { const d = (S.watch || []).filter(watchDeal); return d.length ? `<button class="card mt" data-push="merkliste" style="display:flex;gap:12px;align-items:center;width:100%;text-align:left"><div style="font-size:30px">⭐</div><div style="flex:1"><b>Merkliste: ${d.length === 1 ? 'ein Angebot' : `${d.length} Angebote`}</b><div class="footnote" style="margin:2px 0 0">${d.slice(0, 2).map((w) => `${esc(w.name)}: ${eur(w.result.price)} bei ${esc(w.result.store)}${w.result.until ? ` bis ${fmtDay(w.result.until)}` : ''}`).join('<br>')}</div></div></button>` : ''; })()}
@@ -179,6 +181,83 @@ VIEWS.start = () => {
   <div class="tipcard"><div class="e">💡</div><div>${esc(tip)}</div></div>
   <p class="footnote center mt">Bilder dienen als Inspiration. Nachweise unter Einstellungen. · Version ${APP_VERSION}</p>`;
 };
+
+// ---------------- 4 Schritte voraus ----------------
+/** Nach dem Eintragen: passende nächste Mahlzeiten zeigen (nur wenn gerade kein anderes Fenster offen ist). */
+function afterAdd(names) {
+  const list = [...new Set(names)].filter(Boolean);
+  if (!list.length) return;
+  setTimeout(() => { if (!document.querySelector('.sheet') && !ui.analyzing) aheadSheet(list); }, 1100);
+}
+
+/** Was ist neu oder muss bald weg? */
+function freshItems() {
+  return S.pantry.map((i) => ({ i, f: L.freshness(i) })).filter(({ f }) => f.isNew || (f.left != null && f.left <= 2))
+    .sort((a, b) => (a.f.left ?? 99) - (b.f.left ?? 99));
+}
+
+function aheadCard() {
+  const fr = freshItems().slice(0, 4);
+  if (!fr.length) return '';
+  const { meals } = L.nextMeals({ pantry: S.pantry, plan: S.plan, servings: S.family.servings, focus: fr.map(({ i }) => i.name), recent: recentIds(), avoid: S.avoid || [] });
+  if (!meals.length) return '';
+  const txt = fr.map(({ i, f }) => `${esc(i.name)}${f.left != null && f.left <= 2 ? ` (${f.left <= 0 ? 'heute verbrauchen' : `noch ${f.left} ${f.left === 1 ? 'Tag' : 'Tage'}`})` : ' (neu)'}`).join(', ');
+  return `<button class="card mt" data-act="ahead" style="display:flex;gap:12px;align-items:center;width:100%;text-align:left"><div style="font-size:30px">🧭</div><div style="flex:1;min-width:0"><b>4 Schritte voraus</b><div class="footnote" style="margin:2px 0 0">${txt}. Ich habe ${meals.length} passende Mahlzeiten vorbereitet.</div></div><span class="row chev" style="padding:0;background:none"></span></button>`;
+}
+
+function aheadSheet(focus = freshItems().map(({ i }) => i.name)) {
+  focus = [...new Set(focus)].slice(0, 6);
+  const { meals, covered } = L.nextMeals({ pantry: S.pantry, plan: S.plan, servings: S.family.servings, focus, recent: recentIds(), avoid: S.avoid || [] });
+  if (!meals.length) return toast('Die nächsten Mahlzeiten sind schon geplant');
+  const lost = focus.filter((f) => !covered.includes(L.kindOf(f)));
+  const on = meals.map(() => true);
+  const when = (m) => `${m.date === today() ? 'Heute' : dayName(m.date)} · ${m.slot}`;
+  const draw = (sh) => {
+    sh.querySelector('[data-list]').innerHTML = meals.map((m, i) => { const r = m.recipe; return `<button class="row" data-tog="${i}" style="width:100%;text-align:left;${on[i] ? '' : 'opacity:.45'}">
+      <span class="check ${on[i] ? 'on' : ''}"></span>
+      <div class="em" style="position:relative;overflow:hidden;width:44px;height:44px;border-radius:10px;display:grid;place-items:center;font-size:22px;flex:none;background:linear-gradient(135deg,${grad(r.id).join(',')})">${r.emoji}<img data-rimg="${r.id}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0"></div>
+      <div class="main"><div class="s">${when(m)}</div><div class="t">${esc(r.name)}</div><div class="s">${r.kcal} kcal · ${r.time} Min${m.uses.length ? ` · 🆕 ${esc(m.uses.join(', '))}` : ''} · ${m.missing.length ? `🛒 ${m.missing.length} fehlt` : '✓ alles da'}</div></div></button>`; }).join('');
+    sh.querySelectorAll('[data-tog]').forEach((b) => (b.onclick = () => { on[b.dataset.tog] = !on[b.dataset.tog]; draw(sh); }));
+    sh.querySelector('[data-plan]').textContent = `${on.filter(Boolean).length} Mahlzeiten einplanen`;
+    hydrateImages(sh);
+  };
+  sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Später</button><h3>4 Schritte voraus</h3><span style="width:60px"></span></div>
+    <p class="footnote" style="margin:0 0 10px">${focus.length ? `Mit ${esc(focus.join(', '))}: ` : ''}eure nächsten freien Mahlzeiten. Antippen nimmt ein Gericht raus.</p>
+    <div class="group" data-list></div>
+    ${lost.length ? `<p class="footnote">Für ${esc(lost.join(', '))} gibt es in der Sammlung noch kein passendes Gericht.</p>` : ''}
+    <div class="btns"><button class="btn" data-plan></button>
+    ${aiReady() ? `<button class="btn secondary" data-ai>✨ 4 neue Rezepte ${focus.length ? `mit ${esc(focus.slice(0, 2).join(' und '))} ` : ''}von Claude</button>` : ''}</div>`, (sh) => {
+    draw(sh);
+    sh.querySelector('[data-plan]').onclick = () => {
+      const entries = meals.filter((_, i) => on[i]).map((m) => ({ id: L.uid(), date: m.date, slot: m.slot, recipeId: m.recipe.id, servings: S.family.servings, cooked: false, ...stamp() }));
+      if (!entries.length) return toast('Nichts ausgewählt');
+      closeSheet(true);
+      commit((s) => { s.plan.push(...entries); });
+      const delta = L.shoppingDelta(entries, S.pantry, S.shopping);
+      toast(`${entries.length} Mahlzeiten geplant`);
+      if (delta.length) setTimeout(() => shopSuggestSheet(delta, 'Für eure nächsten Mahlzeiten', entries.length), 380);
+    };
+    sh.querySelector('[data-ai]')?.addEventListener('click', () => { closeSheet(true); claudeRecipes(focus); });
+  });
+}
+
+/** Claude schreibt 4 Rezepte mit den neuen Sachen; sie kommen in eure Sammlung (✨) und werden gleich vorgeschlagen. */
+async function claudeRecipes(focus) {
+  if (ui.aiRecipes) return toast('Claude schreibt schon, einen Moment …');
+  ui.aiRecipes = true; toast('✨ Claude schreibt 4 Rezepte, das dauert etwa 20 Sekunden …');
+  try {
+    const prompt = customRecipePrompt({ focus, pantry: S.pantry.map((i) => i.name).join(', '), catalog: L.catalogForPrompt(),
+      people: `${S.family.members.map((m) => m.name).join(', ')} und ein Kind (4)`, dislikes: S.family.dislikes, exclude: RECIPES.filter((r) => r.custom).map((r) => r.name).slice(-20) });
+    const j = extractJson(await askClaude(S.settings.ai, prompt), 'rezepte');
+    const list = L.parseCustomRecipes(j);
+    if (!list.length) throw new Error('Claude hat keine brauchbaren Rezepte geliefert. Bitte noch einmal versuchen.');
+    commit((s) => { s.myRecipes = [...(s.myRecipes || []), ...list].slice(-60); });
+    L.setCustomRecipes(S.myRecipes);
+    toast(`✨ ${list.length} neue Rezepte in eurer Sammlung`);
+    setTimeout(() => aheadSheet(focus), 400);
+  } catch (e) { errorSheet('Rezepte konnten nicht erstellt werden', e.message); }
+  finally { ui.aiRecipes = false; }
+}
 
 /** Diagramme fürs Dashboard: Kalorien der Woche, Mischung, Gewicht, Einkauf je Laden. */
 function dashCharts(m, st, plan) {
@@ -574,6 +653,7 @@ PAGES.rezept = ({ id }) => {
   <div class="btns">
     <button class="btn" data-act="plan-recipe" data-id="${id}">📅 In den Wochenplan</button>
     <div class="btns two" style="margin-top:0"><button class="btn secondary" data-act="toggle-fav" data-id="${id}">${(S.favorites || []).includes(id) ? '♥ Lieblingsgericht' : '♡ Lieblingsgericht'}</button><button class="btn secondary" data-act="toggle-dislike" data-id="${id}">${(S.avoid || []).includes(id) ? '🚫 Nicht mehr vorschlagen' : '👎 Mögen wir nicht'}</button></div>
+    ${r.custom ? `<p class="footnote center">✨ Von Claude für euch geschrieben${r.created ? ` am ${new Date(r.created).toLocaleDateString('de-DE')}` : ''}. <button class="link" data-act="del-custom" data-id="${id}" style="color:var(--red)">Aus der Sammlung entfernen</button></p>` : ''}
     <button class="btn blue" data-act="cook-now" data-id="${id}">🍳 Heute gekocht – Vorrat abziehen</button>
     ${m.missing.length ? `<button class="btn secondary" data-act="missing-to-shop" data-id="${id}">🛒 ${m.missing.length} fehlende Zutaten auf die Liste</button>` : ''}
     <label class="btn secondary">📷 Eigenes Foto vom Gericht<input type="file" accept="image/*" capture="environment" hidden data-recipe-photo="${id}"></label>
@@ -831,6 +911,8 @@ function bind(root) {
 }
 
 const ACT = {
+  ahead: () => aheadSheet(),
+  'del-custom': (b) => { const id = b.dataset.id; commit((s) => { s.myRecipes = (s.myRecipes || []).filter((r) => r.id !== id); s.plan = s.plan.filter((e) => e.recipeId !== id); }); L.setCustomRecipes(S.myRecipes); pop(); toast('Rezept entfernt'); },
   'switch-member': () => (cloudEnabled && cloud.user ? accountSheet() : ACT['switch-member-local']()),
   'switch-member-local': () => sheet(`<h3>Wer bist du?</h3><div class="group">${S.family.members.map((m) => `<button class="row" data-who="${m.id}"><div class="avatar">${esc(m.name[0])}</div><div class="main">${esc(m.name)}</div>${m.id === S.activeMember ? '<span class="check on"></span>' : ''}</button>`).join('')}</div>`,
     (sh) => sh.querySelectorAll('[data-who]').forEach((b) => (b.onclick = () => { closeSheet(); commit((s) => { s.activeMember = b.dataset.who; }); }))),
@@ -1293,6 +1375,7 @@ function diffSheet(items) {
       const remove = st.gone.filter((x) => x.on);
       closeSheet();
       ui.selected.clear();
+      afterAdd(add.map((x) => x.name));
       commit((s) => {
         s.pantry = L.applyPantryDiff(s.pantry, { add, set, remove: remove.map((x) => x.name) });
         if (toShop && remove.length) s.shopping = L.mergeShopping(s.shopping, remove.map((x) => ({ name: x.name, qty: L.productOf(x.name)?.pack || 1 })));
@@ -1333,6 +1416,7 @@ function resultSheet(items, { supplement = false } = {}) {
       const chosen = st.filter((x) => x.on && x.qty > 0);
       closeSheet();
       ui.selected.clear();
+      afterAdd(chosen.map((x) => x.name).filter((n) => mode === 'replace' || !S.pantry.some((p) => p.name === n)));
       commit((s) => { s.pantry = L.addToPantry(s.pantry, chosen, mode); });
       toast(chosen.length ? `${chosen.length} Lebensmittel im Vorrat` : 'Nichts Neues, der Vorrat bleibt wie er ist');
       then();
@@ -1355,10 +1439,11 @@ function addItemSheet(target) {
     sh.querySelector('[data-save]').onclick = () => {
       if (!name.value.trim()) return toast('Bitte einen Namen eingeben');
       const p = L.findProduct(name.value);
-      const item = { name: p ? p.name : name.value.trim(), qty: Number(qty.value.replace(',', '.')) || (p ? p.pack : 1), unit: p ? p.unit : unit.value };
+      const item = { name: p ? L.canonicalName(name.value) : name.value.trim(), qty: Number(qty.value.replace(',', '.')) || (p ? p.pack : 1), unit: p ? p.unit : unit.value };
       closeSheet();
       commit((s) => { if (target === 'pantry') s.pantry = L.addToPantry(s.pantry, [item]); else s.shopping = L.mergeShopping(s.shopping, [item], 'sum'); });
       toast(`${item.name} hinzugefügt`);
+      if (target === 'pantry') afterAdd([item.name]);
     };
   });
 }
@@ -1561,14 +1646,14 @@ function readInviteFromUrl() {
 const COACH_FIELDS = ['sex', 'age', 'height', 'weight', 'goal', 'start', 'activity', 'log', 'avatar'];
 const coachOf = (m) => Object.fromEntries(COACH_FIELDS.map((k) => [k, m[k] ?? null]));
 const sharedOf = (st) => ({
-  pantry: st.pantry, shopping: st.shopping, plan: st.plan, history: st.history.slice(-200), favorites: st.favorites, avoid: st.avoid || [], offers: st.offers, watch: st.watch, watchRun: st.watchRun || 0,
+  pantry: st.pantry, shopping: st.shopping, plan: st.plan, history: st.history.slice(-200), favorites: st.favorites, avoid: st.avoid || [], myRecipes: st.myRecipes || [], offers: st.offers, watch: st.watch, watchRun: st.watchRun || 0,
   family: { kidName: st.family.kidName, servings: st.family.servings, dislikes: st.family.dislikes },
   settings: { shopDays: st.settings.shopDays, favorite: st.settings.favorite, stores: st.settings.stores, priceOverrides: st.settings.priceOverrides, plz: st.settings.plz, searchModel: st.settings.searchModel, clever: st.settings.clever },
 });
 
 function applyShared(doc, ai) {
   if (doc && Object.keys(doc).length) {
-    for (const k of ['pantry', 'shopping', 'plan', 'history', 'favorites', 'avoid', 'watch']) if (Array.isArray(doc[k])) S[k] = doc[k];
+    for (const k of ['pantry', 'shopping', 'plan', 'history', 'favorites', 'avoid', 'watch', 'myRecipes']) if (Array.isArray(doc[k])) S[k] = doc[k];
     if (doc.watchRun) S.watchRun = Math.max(S.watchRun || 0, doc.watchRun);
     if (doc.offers && typeof doc.offers === 'object') S.offers = { checked: 0, plz: '', hint: '', items: [], ...doc.offers };
     cleanState();
@@ -1580,6 +1665,7 @@ function applyShared(doc, ai) {
 
 /** Alte Fehleinträge reparieren und Plan-Einträge zu entfernten Rezepten weglassen. */
 function cleanState() {
+  L.setCustomRecipes(S.myRecipes || []);
   S.pantry = L.sanitizePantry(S.pantry);
   S.plan = (S.plan || []).filter((e) => L.recipeById(e.recipeId));
   S.history = (S.history || []).filter((h) => !h.recipeId || L.recipeById(h.recipeId));
