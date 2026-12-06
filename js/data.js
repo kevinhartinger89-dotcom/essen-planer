@@ -414,6 +414,81 @@ export const RECIPES = [
     ing: [['Magerquark', 150], ['Äpfel', 100], ['Haferflocken', 20]],
     steps: ['Quark mit einem Schuss Milch cremig rühren.', 'Apfel reiben oder würfeln, unterheben.', 'Haferflocken darüberstreuen, mit Zimt würzen.'],
   },
+  {
+    id: 'haehnchen-souvlaki', name: 'Hähnchen-Souvlaki mit Tzatziki & Reis', kcal: 540, time: 30, kid: true, meal: 'Hauptgericht',
+    photo: 'https://www.themealdb.com/images/media/meals/rjhf741585564676.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🥙',
+    kidTip: 'Hähnchen und Reis kennt sie, Tzatziki als Dip zum Probieren, Gurke liegt daneben.',
+    device: 'Airfryer: Spieße 12 Minuten bei 200 °C, nach der Hälfte wenden.',
+    ing: [['Hähnchenbrust', 130], ['Naturjoghurt', 60], ['Gurke', 0.2], ['Knoblauch', 3], ['Reis', 60], ['Tomaten', 60], ['Zwiebeln', 20], ['Olivenöl', 5]],
+    steps: ['Hähnchen würfeln, mit Öl, Zitrone, Oregano, Knoblauch und Salz 10 Minuten marinieren, auf Spieße stecken.', 'Reis kochen.', 'Für das Tzatziki Gurke raspeln, ausdrücken und mit Joghurt, Knoblauch und Salz verrühren.', 'Spieße 10 bis 12 Minuten in der Pfanne rundum braten. Mit Tomaten und Zwiebelringen servieren.'],
+  },
+  {
+    id: 'gigantes-plaki', reheat: true, name: 'Griechische Riesenbohnen aus dem Ofen (Gigantes)', kcal: 470, time: 45, kid: false, meal: 'Hauptgericht',
+    photo: 'https://www.themealdb.com/images/media/meals/b79r6f1585566277.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🫘',
+    kidTip: 'Bohnen mit milder Tomatensoße und Brot zum Tunken, Feta extra.',
+    ing: [['Weiße Bohnen', 160], ['Passierte Tomaten', 120], ['Zwiebeln', 40], ['Karotten', 40], ['Knoblauch', 3], ['Feta', 30], ['Olivenöl', 8], ['Vollkornbrot', 50]],
+    steps: ['Ofen auf 190 °C vorheizen. Zwiebel, Karotte und Knoblauch klein schneiden und in Öl andünsten.', 'Passierte Tomaten, Oregano, Salz und Pfeffer dazu, 5 Minuten köcheln.', 'Abgetropfte Bohnen untermischen, in eine Auflaufform geben, Feta darüber bröseln.', '30 Minuten backen, mit Brot servieren.'],
+  },
+  {
+    id: 'zucchini-moussaka', reheat: true, name: 'Zucchini-Moussaka mit Linsen (vegetarisch)', kcal: 490, time: 60, kid: false, meal: 'Hauptgericht',
+    photo: 'https://www.themealdb.com/images/media/meals/ctg8jd1585563097.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🍆',
+    kidTip: 'Eine Ecke ohne Linsen-Soße nur mit Kartoffeln und Käse für das Kind.',
+    device: 'Thermomix: Béchamel 6 Min./90 °C/Stufe 4.',
+    ing: [['Rote Linsen', 50], ['Zucchini', 150], ['Kartoffeln', 120], ['Passierte Tomaten', 100], ['Zwiebeln', 30], ['Milch', 80], ['Mehl', 8], ['Reibekäse', 20]],
+    steps: ['Kartoffeln und Zucchini in Scheiben schneiden, Kartoffeln 8 Minuten vorkochen.', 'Zwiebel andünsten, Linsen, Tomaten und 150 ml Wasser je Portion dazu, mit Zimt, Oregano und Salz 12 Minuten köcheln.', 'Für die Soße Mehl in wenig Butter anschwitzen, Milch einrühren, aufkochen.', 'Kartoffeln, Linsen-Soße und Zucchini schichten, Soße und Käse obendrauf, 30 Minuten bei 190 °C backen.'],
+  },
+  {
+    id: 'enchilada-auflauf', reheat: true, name: 'Hähnchen-Enchilada-Auflauf', kcal: 560, time: 40, kid: true, meal: 'Hauptgericht',
+    photo: 'https://www.themealdb.com/images/media/meals/qtuwxu1468233098.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🌯',
+    kidTip: 'Ein Wrap nur mit Hähnchen und Käse für das Kind, Bohnen am Rand.',
+    ing: [['Vollkorn-Wraps', 1], ['Hähnchenbrust', 110], ['Kidneybohnen', 60], ['Mais', 40], ['Passierte Tomaten', 100], ['Paprika', 0.5], ['Zwiebeln', 20], ['Reibekäse', 25]],
+    steps: ['Hähnchen in Streifen schneiden und mit Zwiebel und Paprika anbraten, mit Paprikapulver und Kreuzkümmel würzen.', 'Bohnen und Mais untermischen.', 'Füllung in die Wraps rollen, in eine Form legen, Tomatensoße darüber, Käse darauf.', '20 Minuten bei 200 °C backen.'],
+  },
+  {
+    id: 'kichererbsen-fajitas', fastfood: true, name: 'Kichererbsen-Fajitas (vegan)', kcal: 520, time: 20, kid: false, meal: 'Hauptgericht',
+    photo: 'https://www.themealdb.com/images/media/meals/tvtxpq1511464705.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🌮',
+    kidTip: 'Wrap selbst belegen lassen, Kichererbsen knusprig gebraten mögen viele Kinder.',
+    device: 'Airfryer: Kichererbsen 12 Minuten bei 200 °C knusprig.',
+    ing: [['Vollkorn-Wraps', 2], ['Kichererbsen', 120], ['Paprika', 1], ['Zwiebeln', 40], ['Tomaten', 50], ['Blattsalat', 15], ['Olivenöl', 6]],
+    steps: ['Kichererbsen abtropfen und mit Öl, Paprikapulver, Kreuzkümmel und Salz knusprig braten.', 'Paprika und Zwiebel in Streifen schneiden und 5 Minuten mitbraten.', 'Tomaten würfeln, Salat zupfen, Wraps kurz erwärmen.', 'Jeder füllt seinen Wrap selbst, dazu Limette oder Salsa.'],
+  },
+  {
+    id: 'gefuellte-paprika-mex', reheat: true, name: 'Gefüllte Paprika mit Reis, Bohnen & Mais', kcal: 480, time: 45, kid: false, meal: 'Hauptgericht',
+    photo: 'https://www.themealdb.com/images/media/meals/b66myb1683207208.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🫑',
+    kidTip: 'Füllung ohne Paprika als Reispfanne für das Kind.',
+    ing: [['Paprika', 1.5], ['Reis', 40], ['Kidneybohnen', 70], ['Mais', 40], ['Passierte Tomaten', 80], ['Zwiebeln', 20], ['Reibekäse', 20]],
+    steps: ['Reis kochen. Paprika halbieren und entkernen.', 'Zwiebel andünsten, Reis, Bohnen, Mais und die Hälfte der Tomaten dazu, mit Kreuzkümmel und Salz würzen.', 'Paprika füllen, in eine Form setzen, restliche Tomaten angießen, Käse darüber.', '25 Minuten bei 200 °C backen.'],
+  },
+  {
+    id: 'cevapcici-rind', name: 'Puten-Ćevapčići mit Tomatensalat & Reis', kcal: 560, time: 30, kid: true, meal: 'Hauptgericht',
+    photo: 'https://www.themealdb.com/images/media/meals/vc08jn1628769553.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🍢',
+    kidTip: 'Kleine Würstchen und Reis mag fast jedes Kind, Joghurt als Dip.',
+    device: 'Airfryer: 10 Minuten bei 200 °C, einmal wenden.',
+    ing: [['Putenbrust', 120], ['Zwiebeln', 40], ['Knoblauch', 3], ['Reis', 60], ['Tomaten', 80], ['Gurke', 0.2], ['Naturjoghurt', 40]],
+    steps: ['Putenbrust fein hacken (Thermomix: 8 Sek./Stufe 6) und mit Zwiebel, Knoblauch, Paprikapulver, Salz und Pfeffer kräftig verkneten.', 'Kleine fingerlange Röllchen formen und 10 Minuten rundum braten.', 'Reis kochen, Tomaten und Gurke in Scheiben schneiden, mit Zwiebelringen und Essig anmachen.', 'Mit Joghurt oder Ajvar servieren.'],
+  },
+  {
+    id: 'grah-bohneneintopf', reheat: true, onepot: true, name: 'Kroatischer Bohneneintopf (Grah)', kcal: 430, time: 40, kid: false, meal: 'Hauptgericht',
+    photo: 'https://www.themealdb.com/images/media/meals/tnwy8m1628770384.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🥣',
+    kidTip: 'Wie eine dicke Gemüsesuppe, mit Brot zum Tunken.',
+    device: 'Thermomix: Gemüse 5 Sek./Stufe 5, dann alles 25 Min./100 °C/Linkslauf/Stufe 1.',
+    ing: [['Weiße Bohnen', 160], ['Kartoffeln', 100], ['Karotten', 50], ['Zwiebeln', 40], ['Tomatenmark', 10], ['Gemüsebrühe', 5], ['Vollkornbrot', 50]],
+    steps: ['Zwiebel, Karotte und Kartoffeln würfeln und in etwas Öl andünsten.', 'Tomatenmark und Paprikapulver kurz mitrösten.', 'Bohnen, Brühe und 300 ml Wasser je Portion dazu, 25 Minuten köcheln.', 'Mit Lorbeer, Salz und Pfeffer abschmecken, Brot dazu.'],
+  },
+  {
+    id: 'thai-curry-haehnchen', name: 'Thai-Curry mit Hähnchen, Brokkoli & Reis', kcal: 560, time: 30, kid: false, meal: 'Hauptgericht',
+    photo: 'https://www.themealdb.com/images/media/meals/sstssx1487349585.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🍛',
+    kidTip: 'Eine Portion vor der Currypaste abnehmen, mild mit Kokosmilch und Reis.',
+    ing: [['Hähnchenbrust', 120], ['Kokosmilch', 100], ['Brokkoli', 80], ['Paprika', 0.5], ['Zucchini', 60], ['Reis', 60]],
+    steps: ['Reis kochen. Hähnchen in Streifen schneiden und anbraten.', '1 TL grüne oder rote Currypaste je Portion kurz mitrösten.', 'Kokosmilch und Gemüse dazu, 8 Minuten köcheln.', 'Mit Sojasoße und Limette abschmecken, mit Reis servieren.'],
+  },
+  {
+    id: 'thai-kokos-suppe', onepot: true, name: 'Thai-Kokossuppe mit Gemüse & Tofu (vegan)', kcal: 420, time: 25, kid: false, meal: 'Hauptgericht',
+    photo: 'https://www.themealdb.com/images/media/meals/4k8nzy1763583384.jpg', credit: { by: 'TheMealDB', url: 'https://www.themealdb.com' }, emoji: '🍜',
+    kidTip: 'Nudeln und Karotten aus der Suppe fischen, mild ohne Chili.',
+    ing: [['Kokosmilch', 100], ['Tofu', 80], ['Karotten', 60], ['Champignons', 60], ['Brokkoli', 60], ['Gemüsebrühe', 5], ['Nudeln', 40]],
+    steps: ['Gemüse klein schneiden, Tofu würfeln.', 'Brühe mit 300 ml Wasser je Portion und Kokosmilch aufkochen, mit Ingwer und etwas Currypaste würzen.', 'Gemüse und Tofu 8 Minuten darin garen, Nudeln die letzten Minuten mitkochen.', 'Mit Sojasoße und Limette abschmecken.'],
+  },
 ];
 
 // Wählerische Esser langsam heranführen (ohne Druck, ohne Verstecken)
@@ -468,8 +543,11 @@ export const SEASON_LIST = [
 export const CUISINES = [
   ['buergerlich', 'Gutbürgerlich', '🍲'], ['schwaebisch', 'Schwäbisch', '🥟'], ['fraenkisch', 'Fränkisch', '🥨'], ['bayerisch', 'Bayerisch', '🍺'],
   ['italienisch', 'Italienisch', '🍝'], ['mediterran', 'Mediterran', '🫒'], ['griechisch', 'Griechisch', '🥙'], ['spanisch', 'Spanisch', '🥘'],
-  ['asiatisch', 'Asiatisch', '🥢'], ['indisch', 'Indisch & Curry', '🍛'], ['orientalisch', 'Orientalisch', '🧆'], ['tuerkisch', 'Türkisch', '🫓'],
-  ['mexikanisch', 'Mexikanisch', '🌮'], ['amerikanisch', 'Burger & Diner', '🍔'], ['fisch', 'Fisch', '🐟'], ['suppen', 'Suppen & Eintöpfe', '🥣'],
+  ['asiatisch', 'Asiatisch', '🥢'], ['chinesisch', 'Chinesisch', '🥡'], ['japanisch', 'Japanisch', '🍣'], ['thailaendisch', 'Thailändisch', '🍜'], ['vietnamesisch', 'Vietnamesisch', '🌿'], ['koreanisch', 'Koreanisch', '🌶️'],
+   ['indisch', 'Indisch & Curry', '🍛'], ['orientalisch', 'Orientalisch', '🧆'], ['tuerkisch', 'Türkisch', '🫓'],
+  ['mexikanisch', 'Mexikanisch', '🌮'], ['suedamerikanisch', 'Südamerikanisch', '🌽'], ['karibisch', 'Karibisch', '🥥'], ['afrikanisch', 'Afrikanisch', '🍠'],
+  ['franzoesisch', 'Französisch', '🥐'], ['oesterreichisch', 'Österreichisch', '🥩'], ['kroatisch', 'Kroatisch & Balkan', '🍢'], ['ungarisch', 'Ungarisch', '🫑'], ['osteuropaeisch', 'Polnisch & Osteuropa', '🥔'], ['skandinavisch', 'Skandinavisch', '🫐'], ['libanesisch', 'Libanesisch & Persisch', '🫘'],
+  ['amerikanisch', 'Burger & Diner', '🍔'], ['fisch', 'Fisch', '🐟'], ['suppen', 'Suppen & Eintöpfe', '🥣'],
   ['salate', 'Salate & Bowls', '🥗'], ['vegetarisch', 'Vegetarisch', '🥦'], ['vegan', 'Vegan', '🌱'], ['fastfood', 'Veganes Fast Food', '🍟'], ['kinder', 'Kinderessen', '🧒'],
 ].map(([id, label, emoji]) => ({ id, label, emoji }));
 
@@ -485,4 +563,5 @@ export const RECIPE_CUISINE = {
   'maultaschen-bruehe': ['schwaebisch'], 'maultaschen-bratensosse': ['schwaebisch', 'buergerlich'], 'geschmaelzte-maultaschen': ['schwaebisch'],
   'zwiebelrostbraten-spaetzle': ['schwaebisch', 'buergerlich'], 'schupfnudeln-sauerkraut': ['schwaebisch', 'fraenkisch', 'bayerisch'],
   'nuggets-pueree-sosse': ['buergerlich'], 'cheat-fertigpizza': ['italienisch'], 'cheat-pommes-nuggets': ['amerikanisch'], 'cheat-burger-pommes': ['amerikanisch'], 'flaedlesuppe': ['schwaebisch'], 'ruehrei-pilze': ['buergerlich'],
+  'haehnchen-souvlaki': ['griechisch', 'mediterran'], 'gigantes-plaki': ['griechisch', 'mediterran'], 'zucchini-moussaka': ['griechisch'], 'enchilada-auflauf': ['mexikanisch'], 'kichererbsen-fajitas': ['mexikanisch'], 'gefuellte-paprika-mex': ['mexikanisch'], 'cevapcici-rind': ['kroatisch'], 'grah-bohneneintopf': ['kroatisch', 'suppen'], 'thai-curry-haehnchen': ['thailaendisch', 'asiatisch'], 'thai-kokos-suppe': ['thailaendisch', 'asiatisch', 'suppen'],
 };

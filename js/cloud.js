@@ -25,7 +25,7 @@ async function client() {
   if (sb) return sb;
   await loadSdk();
   sb = globalThis.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, experimental: { passkey: true } },
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: 'pkce', experimental: { passkey: true } },
   });
   return sb;
 }
@@ -50,6 +50,13 @@ function translate(msg) {
 /** Vorhandene Anmeldung laden. Liefert true, wenn jemand angemeldet ist. */
 export async function init() {
   const c = await client();
+  // Rückkehr von „Mit Google anmelden“: ?code=… gegen eine Sitzung tauschen und die Adresse aufräumen
+  const code = new URLSearchParams(location.search).get('code');
+  if (code) {
+    const { error: ex } = await c.auth.exchangeCodeForSession(code);
+    history.replaceState(null, '', location.pathname + location.hash);
+    fail(ex);
+  }
   const { data, error } = await c.auth.getSession();
   fail(error);
   cloud.online = true;
@@ -78,6 +85,16 @@ export async function signInAnonymously() {
   const { data, error } = await c.auth.signInAnonymously();
   fail(error);
   cloud.user = data.user || data.session?.user;
+}
+
+/** Ist „Mit Google anmelden“ in Supabase eingeschaltet? (öffentliche Einstellung, ohne Anmeldung lesbar) */
+export async function googleEnabled() {
+  try { const r = await fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_ANON_KEY } }); return !!(await r.json())?.external?.google; } catch { return false; }
+}
+export async function signInWithGoogle() {
+  const c = await client();
+  const { error } = await c.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } });
+  fail(error); // danach leitet der Browser zu Google weiter
 }
 
 export const passkeySupported = () => typeof window !== 'undefined' && !!window.PublicKeyCredential;
@@ -331,6 +348,23 @@ export async function upload(blob, ext) {
   fail(error);
   return path;
 }
+/** Konto löschen (DSGVO): erst eigene Fotos/Videos aus dem Speicher, dann Konto und alles Persönliche per Datenbank-Funktion. */
+export async function deleteMyAccount(wholeFamily = false) {
+  const c = await client();
+  const me = uid(); if (!me) throw new Error('Nicht angemeldet.');
+  try {
+    const { data: posts } = await c.from('posts').select('images').eq('user_id', me);
+    const { data: prof } = await c.from('social_profiles').select('avatar_path').eq('user_id', me).maybeSingle();
+    const paths = [...(posts || []).flatMap((p) => p.images || []), prof?.avatar_path].filter((x) => typeof x === 'string' && x.startsWith(`${me}/`));
+    for (let i = 0; i < paths.length; i += 100) await c.storage.from('social').remove(paths.slice(i, i + 100));
+  } catch { /* Wir noch nicht eingerichtet: nichts zu löschen */ }
+  const { error } = await c.rpc('delete_my_account', { ganze_familie: !!wholeFamily });
+  if (error && /could not find|does not exist|PGRST202|404/i.test(error.message)) throw new Error('Das Löschen ist auf dem Server noch nicht eingerichtet. Bitte beim Betreiber melden.');
+  fail(error);
+  try { await c.auth.signOut({ scope: 'local' }); } catch { /* Konto ist schon weg */ }
+  cloud.user = null; cloud.household = null; cloud.profile = null;
+}
+
 // Push
 async function pushSend(body) {
   const c = await client();

@@ -3,7 +3,7 @@ import * as CH from './charts.js';
 import { I as IC } from './icons.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v45';
+export const APP_VERSION = 'v46';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -1186,7 +1186,7 @@ PAGES.settings = () => {
   ${cloudEnabled && cloud.user ? '<div class="btns"><button class="btn secondary" data-act="switch-member">Konto & Familie</button></div>' : ''}
   <div class="caption">Bildnachweise</div>
   <div class="group plain">${RECIPES.filter((r) => r.credit).map((r) => `<a class="row" href="${r.credit.url}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><div class="main"><div class="t" style="font-size:15px">${esc(r.name)}</div><div class="s">${esc(r.credit.by)}${r.credit.license ? ` · ${esc(r.credit.license)} · Wikimedia Commons` : ''}</div></div></a>`).join('')}</div>
-  <div class="btns"><button class="btn danger" data-act="reset">Alle Daten löschen</button></div>
+  <div class="btns">${cloudEnabled && cloud.user ? '<button class="btn danger" data-act="delete-account">Konto und Daten löschen</button>' : ''}<button class="btn ${cloudEnabled && cloud.user ? 'secondary' : 'danger'}" data-act="reset">Daten auf diesem Gerät löschen</button></div>
   <p class="footnote center mt">Essensplaner · ${cloudEnabled ? (ui.syncError ? `Abgleich wartet: ${esc(ui.syncError)}` : 'mit Familien-Konto verbunden') : 'Daten nur auf diesem Gerät'}</p>`;
 };
 
@@ -1722,6 +1722,7 @@ const ACT = {
   },
   'nudge-off': (b) => { localStorage.setItem('essen-nudge-off', String(Math.floor(Date.now() / 864e5))); const a = b.closest('.tg-nudge'); a.classList.add('gone'); setTimeout(softRender, 260); },
   'price-mode': () => priceModeSheet(),
+  'delete-account': () => { if (!ui.members && cloud.user) loadMembers(); deleteAccountSheet(); },
   'tour-start': () => startTour(TOUR),
   'tour-offer-toggle': () => { const t = tourState(); saveTour({ off: !t.off }); toast(t.off ? 'Einführung wird wieder angeboten' : 'Einführung wird nicht mehr angeboten'); softRender(); },
   'tg-post-recipe': (b) => composer({ recipe: recipeSnap(L.recipeById(b.dataset.id), ui.recipeSwap?.[b.dataset.id]), kind: 'recipe' }),
@@ -3259,6 +3260,9 @@ const TOUR = [
   { v: 45, tab: 'start', sel: '.fav-nav', t: 'Deine Favoriten', s: 'Jeder hat jetzt seine eigene Favoriten-Seite. Im Rezept auf Mein Favorit tippen, und es taucht hier auf und kommt in Vorschlägen öfter dran.' },
   { v: 45, tab: 'start', sel: '.kids-pill', alt: '.navbar [data-push="settings"]', t: 'Kinder-Modus', s: 'Unter Einstellungen, Kinder legt ihr eure Kinder an. Dann dürfen sie sich ein Essen wünschen. Der Wunsch erscheint gelb im Plan, und erst wenn ein Erwachsener ja sagt, kommt er auf die Einkaufsliste.' },
   { v: 45, tab: 'start', sel: '.fruit-card', t: 'Obst und Gemüse zwischendurch', s: 'Ab und zu erinnere ich euch an frisches Obst und Gemüse aus dem Vorrat, mit einer Idee, wie man es roh snacken kann. Erledigt bucht es als gegessen, Später fragt in ein paar Stunden nochmal.' },
+  { v: 46, tab: 'start', sel: '.kids-pill', alt: '.navbar [data-push="settings"]', t: 'Kinder-Modus in ihrer Farbe', s: 'Jedes Kind bekommt jetzt seine eigene Farbe, zum Beispiel hellblau oder rosa. Oben gibt es die Reiter Für mich mit ihren Lieblingen und Ideen mit neuen Gerichten.' },
+  { v: 46, tab: 'start', sel: '.navbar [data-push="settings"]', t: 'Viel mehr Küchen', s: 'Unter Einstellungen, Küchen-Vorlieben gibt es jetzt 36 Küchen, von Griechisch und Mexikanisch über Thai und Japanisch bis Kroatisch. Dazu kommen neue Rezepte, und Claude schlägt passende Gerichte vor.' },
+  { v: 46, tab: 'vorrat', sel: '.toast', alt: '.tabbar [data-tab="vorrat"]', t: 'Rückgängig unten', s: 'Hinweise und Rückgängig erscheinen jetzt unten über der Leiste, damit du sie gut mit dem Daumen erreichst.' },
   { v: 0, tab: 'start', t: 'Fertig! 🎉', s: 'Das war es. Die Einführung findest du jederzeit unter Einstellungen. Wenn es Neues gibt, zeige ich es dir beim nächsten Öffnen. Guten Appetit!' },
 ];
 const TOUR_V = Math.max(...TOUR.map((x) => x.v));
@@ -3546,6 +3550,8 @@ PAGES.favoriten = () => {
 };
 
 const kidName = (id) => (S.family.kids || []).find((k) => k.id === id)?.name || 'Kind';
+const KID_COLORS = { blau: ['#e3f2ff', '#cfe6ff', '#4a90d9'], rosa: ['#ffe8f2', '#ffd3e6', '#e0518f'], lila: ['#f1e8ff', '#e2d3ff', '#8e5bd9'], gruen: ['#e6f8e8', '#d0f0d4', '#3f9d52'], gelb: ['#fff7d1', '#ffe9a3', '#c99700'] };
+const kidColor = (k) => KID_COLORS[k?.color] || KID_COLORS.gelb;
 const KID_EMOJI = ['🧒', '👧', '👦', '👶', '🦄', '🐻', '🐰', '🦊', '🐼', '🐯', '🦁', '🐸', '🐵', '🐧', '🦖', '🚀', '⚽', '🎀', '🌈', '⭐'];
 PAGES.kinder = () => `<div class="navbar"><button class="back" data-back>Zurück</button><span></span></div>
   <h1 class="largetitle">Kinder</h1>
@@ -3557,18 +3563,20 @@ PAGES.kinder = () => `<div class="navbar"><button class="back" data-back>Zurück
 
 function kidSheet(id = null) {
   const k = id ? (S.family.kids || []).find((x) => x.id === id) : null;
-  let emoji = k?.emoji || '🧒';
+  let emoji = k?.emoji || '🧒', color = k?.color || 'blau';
   sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>${k ? 'Kind bearbeiten' : 'Kind hinzufügen'}</h3><button data-ok style="color:var(--blue);font-weight:600">Sichern</button></div>
-    <div class="kid-big" data-em>${emoji}</div>
+    <div class="kid-big" data-em style="background:linear-gradient(135deg,${KID_COLORS[color][0]},${KID_COLORS[color][1]})">${emoji}</div>
     <div class="group"><div class="row"><div class="main">Name</div><input data-kname value="${esc(k?.name || '')}" placeholder="Vorname" maxlength="30"></div></div>
+    <div class="caption">Farbe im Kinder-Modus</div><div class="kid-colors">${Object.entries(KID_COLORS).map(([n, c]) => `<button data-col="${n}" class="${n === color ? 'on' : ''}" style="background:linear-gradient(135deg,${c[0]},${c[1]});--kc:${c[2]}" aria-label="${n}"></button>`).join('')}</div>
     <div class="caption">Bild</div><div class="kid-emojis">${KID_EMOJI.map((e) => `<button data-e="${e}" class="${e === emoji ? 'on' : ''}">${e}</button>`).join('')}</div>
     ${k ? '<div class="btns"><button class="btn danger" data-del>Entfernen</button></div>' : ''}`, (sh) => {
+    sh.querySelectorAll('[data-col]').forEach((b) => (b.onclick = () => { color = b.dataset.col; sh.querySelectorAll('[data-col]').forEach((x) => x.classList.toggle('on', x === b)); sh.querySelector('[data-em]').style.background = `linear-gradient(135deg,${KID_COLORS[color][0]},${KID_COLORS[color][1]})`; }));
     sh.querySelectorAll('[data-e]').forEach((b) => (b.onclick = () => { emoji = b.dataset.e; sh.querySelector('[data-em]').textContent = emoji; sh.querySelectorAll('[data-e]').forEach((x) => x.classList.toggle('on', x === b)); }));
     sh.querySelector('[data-ok]').onclick = () => {
       const name = sh.querySelector('[data-kname]').value.trim().slice(0, 30);
       if (!name) return toast('Bitte einen Namen eingeben');
       closeSheet();
-      commit((s) => { s.family.kids ||= []; if (k) Object.assign(s.family.kids.find((x) => x.id === k.id), { name, emoji }); else s.family.kids.push({ id: L.uid(), name, emoji }); if (s.family.kidName === 'Kind' || !s.family.kidName) s.family.kidName = name; });
+      commit((s) => { s.family.kids ||= []; if (k) Object.assign(s.family.kids.find((x) => x.id === k.id), { name, emoji, color }); else s.family.kids.push({ id: L.uid(), name, emoji, color }); if (s.family.kidName === 'Kind' || !s.family.kidName) s.family.kidName = name; });
       toast(k ? 'Gespeichert' : `${name} kann sich jetzt etwas wünschen`);
     };
     sh.querySelector('[data-del]')?.addEventListener('click', () => { closeSheet(); undoable(`${k.name} entfernt`, (s) => { s.family.kids = (s.family.kids || []).filter((x) => x.id !== k.id); }); });
@@ -3597,19 +3605,22 @@ function confirmWish(entryId, ok) {
 function openKids() {
   const kids = S.family.kids || [];
   if (!kids.length) return push('kinder');
-  const st = { kid: kids.length === 1 ? kids[0] : null, r: null, step: kids.length === 1 ? 'food' : 'who' };
+  const st = { kid: kids.length === 1 ? kids[0] : null, r: null, step: kids.length === 1 ? 'food' : 'who', tab: 'mine' };
   document.querySelector('.kids')?.remove();
   const el = document.createElement('div'); el.className = 'kids'; document.body.append(el);
   const minDays = Math.max(2, Number(S.settings.shopDays) || 2);
   const recipes = () => L.rankRecipes(S.pantry, S.family.servings, { meal: 'Hauptgericht', recent: recentIds(), favs: favsAll() }).filter((x) => !(S.avoid || []).includes(x.recipe.id))
-    .sort((a, b) => (b.recipe.kid ? 1 : 0) - (a.recipe.kid ? 1 : 0) || b.score - a.score).slice(0, 30);
+    .sort((a, b) => (b.recipe.kid ? 1 : 0) - (a.recipe.kid ? 1 : 0) || b.score - a.score).slice(0, 40);
+  // "Für mich": was das Kind schon gewünscht hat, Familien-Favoriten und Kindergerichte. "Ideen": alles andere.
+  const mineIds = () => new Set([...S.plan.filter((e) => e.wish?.kid === st.kid?.id).map((e) => e.recipeId), ...favsAll()]);
+  const list = () => { const all = recipes(), ids = mineIds(); const mine = all.filter((x) => x.recipe.kid || ids.has(x.recipe.id)); return st.tab === 'mine' && mine.length ? mine : all.filter((x) => st.tab === 'mine' || !(x.recipe.kid || ids.has(x.recipe.id))); };
   const shortN = (n) => n.replace(/\s*\(.*\)\s*$/, '').replace(/\s+(mit|und|in|an)\s.*$/i, '');
   const close = () => { el.classList.add('out'); setTimeout(() => { el.remove(); render(); }, 260); };
   const draw = () => {
     const head = `<div class="kd-top"><button class="kd-exit" data-hold aria-label="Gedrückt halten zum Beenden"><span class="kd-ring"></span>✕</button><span class="kd-title">${st.kid ? `${esc(st.kid.emoji || '🧒')} ${esc(st.kid.name)}` : 'Wer bist du?'}</span>${st.step !== 'who' && kids.length > 1 || st.step === 'day' ? '<button class="kd-back" data-kback aria-label="Zurück">‹</button>' : '<span style="width:52px"></span>'}</div>`;
     let body = '';
     if (st.step === 'who') body = `<h2 class="kd-h">Wer wünscht sich was?</h2><div class="kd-who">${kids.map((k) => `<button data-kid="${k.id}"><span>${esc(k.emoji || '🧒')}</span><b>${esc(k.name)}</b></button>`).join('')}</div>`;
-    if (st.step === 'food') body = `<h2 class="kd-h">Worauf hast du Hunger?</h2><div class="kd-grid">${recipes().map((x, i) => { const r = x.recipe; const [c1, c2] = grad(r.id); return `<button data-r="${r.id}" style="--c1:${c1};--c2:${c2};animation-delay:${Math.min(i, 12) * 35}ms"><span class="kd-img"><span>${r.emoji}</span><img data-rimg="${r.id}" alt=""></span><b>${esc(shortN(r.name))}</b>${x.score >= 1 ? '<i class="kd-have">✓ alles da</i>' : ''}${r.kid ? '<i class="kd-star">⭐</i>' : ''}</button>`; }).join('')}</div>`;
+    if (st.step === 'food') body = `<h2 class="kd-h">Worauf hast du Hunger?</h2><div class="kd-tabs"><button data-ktab="mine" class="${st.tab === 'mine' ? 'on' : ''}">⭐ Für mich</button><button data-ktab="ideen" class="${st.tab === 'ideen' ? 'on' : ''}">✨ Ideen</button></div><div class="kd-grid">${list().map((x, i) => { const r = x.recipe; const [c1, c2] = grad(r.id); return `<button data-r="${r.id}" style="--c1:${c1};--c2:${c2};animation-delay:${Math.min(i, 12) * 35}ms"><span class="kd-img"><span>${r.emoji}</span><img data-rimg="${r.id}" alt=""></span><b>${esc(shortN(r.name))}</b>${x.score >= 1 ? '<i class="kd-have">✓ alles da</i>' : ''}${r.kid ? '<i class="kd-star">⭐</i>' : ''}</button>`; }).join('')}</div>`;
     if (st.step === 'day') {
       const r = st.r, full = L.recipeMatch(r, S.pantry, S.family.servings).score >= 1;
       const days = []; let d = today(); for (let n = 0; n < 10; n++) { days.push(d); d = nextDay(d); }
@@ -3619,8 +3630,10 @@ function openKids() {
         <p class="kd-note">${full ? 'Alles ist da, du darfst sogar heute! 🎉' : `Erst ab ${minDays === 2 ? 'übermorgen' : `in ${minDays} Tagen`}, weil wir noch einkaufen müssen.`}</p>`;
     }
     if (st.step === 'done') body = `<div class="kd-done"><div class="kd-confetti">${[...Array(18)].map((_, i) => `<i style="--a:${i * 20}deg;--c:${['#ffd60a', '#ff9f0a', '#30d158', '#64d2ff', '#ff375f', '#bf5af2'][i % 6]};--d:${(i % 4) * 50}ms"></i>`).join('')}</div><div class="kd-bigemo">${st.r.emoji}</div><h2>Super, ${esc(st.kid.name)}!</h2><p>Dein Wunsch ist gespeichert. Mama oder Papa sagen noch Okay.</p><button class="kd-btn" data-again>Noch was wünschen</button><button class="kd-btn ghost" data-end>Fertig</button></div>`;
+    const c = kidColor(st.kid); el.style.setProperty('--k1', c[0]); el.style.setProperty('--k2', c[1]); el.style.setProperty('--k3', c[2]);
     el.innerHTML = head + `<div class="kd-body">${body}</div>${st.step !== 'done' ? '<p class="kd-hint">Zum Beenden ✕ gedrückt halten</p>' : ''}`;
     hydrateImages(el);
+    el.querySelectorAll('[data-ktab]').forEach((b) => (b.onclick = () => { st.tab = b.dataset.ktab; navigator.vibrate?.(8); draw(); }));
     el.querySelectorAll('[data-kid]').forEach((b) => (b.onclick = () => { st.kid = kids.find((k) => k.id === b.dataset.kid); st.step = 'food'; navigator.vibrate?.(10); draw(); }));
     el.querySelectorAll('[data-r]').forEach((b) => (b.onclick = () => { st.r = L.recipeById(b.dataset.r); st.step = 'day'; navigator.vibrate?.(10); draw(); el.querySelector('.kd-body').scrollTop = 0; }));
     el.querySelector('[data-kback]')?.addEventListener('click', () => { st.step = st.step === 'day' ? 'food' : 'who'; draw(); });
@@ -4238,12 +4251,19 @@ function adoptCloud() {
 }
 
 function authScreen() {
+  if (ui.googleOn == null && cloudEnabled) { ui.googleOn = false; Promise.resolve(C.googleEnabled?.()).then((on) => { if (on) { ui.googleOn = true; if (ui.auth) render(); } }); }
   const err = ui.authError ? `<p class="footnote" style="color:var(--red);text-align:center;margin:10px 0 0">${esc(ui.authError)}</p>` : '';
   const head = (emoji, title, sub) => `<div class="center"><div style="font-size:64px;animation:float 3s ease-in-out infinite">${emoji}</div><h1 class="largetitle">${title}</h1><p style="color:var(--label2);margin-top:-6px">${sub}</p></div>`;
   const wrap = (inner) => `<section class="screen enter" style="inset:0;display:flex;flex-direction:column;justify-content:center;padding-bottom:calc(32px + var(--safe-b))"><div class="stagger">${inner}</div></section>`;
   const field = (attrs, ph) => `<div class="row"><input ${attrs} placeholder="${ph}" style="text-align:left"></div>`;
   if (ui.auth === 'loading') return wrap(head('🥗', 'Essensplaner', 'Einen Moment …') + '<div class="center mt"><span class="spinner" style="display:inline-block;border-color:var(--fill);border-top-color:var(--tint)"></span></div>');
-  if (ui.auth === 'signup') return wrap(`${head('👋', 'Konto anlegen', 'Einmalig, dauert eine Minute.')}
+  if (ui.auth === 'signup' && C.passkeySupported()) return wrap(`${head('👋', 'Willkommen', 'Nur dein Vorname und Face ID. Kein Passwort, keine E-Mail.')}
+    <form data-form="signup-passkey"><div class="group mt">${field('name="name" autocomplete="given-name" required', 'Dein Vorname')}</div>${err}
+    <div class="btns"><button class="btn" type="submit">🔑 Weiter mit Face ID</button>
+    ${ui.googleOn ? '<button class="btn secondary google-btn" data-auth-act="google"><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Mit Google weiter</button>' : ''}
+    <button class="btn secondary" type="button" data-auth="signup-mail">Lieber mit E-Mail und Passwort</button>
+    <button class="btn secondary" type="button" data-auth="login">Ich habe schon ein Konto</button></div></form>`);
+  if (ui.auth === 'signup' || ui.auth === 'signup-mail') return wrap(`${head('👋', 'Konto anlegen', 'Einmalig, dauert eine Minute.')}
     <form data-form="signup"><div class="group mt">
       ${field('name="name" autocomplete="given-name" required', 'Dein Vorname')}
       ${field('name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="off" required', 'E-Mail')}
@@ -4267,12 +4287,13 @@ function authScreen() {
     <p class="footnote">Den Code findet die erste Person in der App: oben rechts auf den Kreis mit dem Buchstaben tippen.</p>${err}
     <div class="btns"><button class="btn secondary" data-auth-act="logout">Abmelden</button></div>`);
   return wrap(`${head('🥗', 'Essensplaner', 'Gesund abnehmen, günstig einkaufen, und das Kind isst mit.')}
-    ${C.passkeySupported() ? '<div class="btns"><button class="btn" data-auth-act="passkey-login">🔑 Mit Passkey anmelden</button></div><div class="caption center" style="margin:18px 0 8px">oder mit Passwort</div>' : ''}
+    <div class="btns">${C.passkeySupported() ? '<button class="btn" data-auth-act="passkey-login">🔑 Mit Passkey anmelden</button>' : ''}<button class="btn secondary" data-auth="signup">✨ Neu hier? In 10 Sekunden starten</button>${ui.googleOn ? '<button class="btn secondary google-btn" data-auth-act="google"><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Mit Google weiter</button>' : ''}</div>
+    <div class="caption center" style="margin:18px 0 8px">oder mit E-Mail und Passwort</div>
     <form data-form="login"><div class="group">
       ${field('name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="off" required', 'E-Mail')}
       ${field('name="password" type="password" autocomplete="current-password" required', 'Passwort')}
     </div>${err}
-    <div class="btns"><button class="btn secondary" type="submit">Anmelden</button><button class="btn secondary" type="button" data-auth="signup">Neu hier? Konto anlegen</button></div></form>`);
+    <div class="btns"><button class="btn secondary" type="submit">Anmelden</button></div></form>`);
 }
 
 function bindAuth(root) {
@@ -4295,6 +4316,14 @@ function bindAuth(root) {
       if (ui.auth === 'loading') await enterCloud();
     });
     if (f.dataset.form === 'join') busy(btn, async () => { await C.joinHousehold(d.code); adoptCloud(); });
+    if (f.dataset.form === 'signup-passkey') busy(btn, async () => {
+      ui.pendingName = d.name.trim();
+      try { await C.signInAnonymously(); } catch (e) {
+        if (/anonymous|ohne Passwort/i.test(e.message)) { ui.auth = 'signup-mail'; throw new Error('Die Anmeldung nur mit Face ID ist gerade noch nicht freigeschaltet. Bitte einmal mit E-Mail anlegen, danach geht es mit Face ID.'); }
+        throw e;
+      }
+      ui.anon = true; ui.auth = 'passkey'; render();
+    });
     if (f.dataset.form === 'invite') busy(btn, async () => {
       ui.pendingName = d.name.trim();
       if (!C.passkeySupported()) throw new Error('Dieses Gerät kann keine Passkeys. Bitte E-Mail und Passwort nutzen.');
@@ -4303,9 +4332,10 @@ function bindAuth(root) {
     });
   }));
   const acts = {
+    google: async () => { localStorage.setItem('essen-google-pending', '1'); await C.signInWithGoogle(); },
     'passkey-login': async () => { await C.signInWithPasskey(); localStorage.setItem(PASSKEY_OK, '1'); await enterCloud(); },
     'register-passkey': async () => { await C.registerPasskey(); localStorage.setItem(PASSKEY_OK, '1'); ui.anon = false; toast('Passkey eingerichtet ✓'); await enterCloud(); },
-    'cancel-invite': async () => { try { await C.signOut(); } catch { /* egal */ } ui.anon = false; ui.auth = 'invite'; render(); },
+    'cancel-invite': async () => { try { await C.signOut(); } catch { /* egal */ } ui.anon = false; ui.auth = pendingInvite() ? 'invite' : 'signup'; render(); },
     'skip-passkey': () => enterCloud(),
     'create-family': async () => { await C.createHousehold(); adoptCloud(); },
     'retry-paused': () => enterCloud(),
@@ -4355,6 +4385,7 @@ function accountSheet() {
     <div class="btns">
       ${C.passkeySupported() ? '<button class="btn" data-add-passkey>🔑 Passkey auf diesem Gerät einrichten</button>' : ''}
       <button class="btn danger" data-logout>Abmelden</button>
+      <button class="btn secondary" data-del-account style="color:var(--red)">Konto löschen</button>
     </div>
     <p class="footnote center">${ui.syncError ? `Abgleich wartet: ${esc(ui.syncError)}` : 'Alles abgeglichen ✓'}</p>`, (sh) => {
     sh.querySelector('[data-acc-name]').onchange = (e) => { m.name = e.target.value.trim() || m.name; persist(); };
@@ -4387,7 +4418,37 @@ function accountSheet() {
       localStorage.removeItem(UID_KEY); localStorage.removeItem('essen-planer-v1');
       S = load(); ui.auth = 'login'; ui.stack = []; ui.tab = 'start'; render();
     };
+    sh.querySelector('[data-del-account]').onclick = () => { closeSheet(true); setTimeout(deleteAccountSheet, 50); };
     sh.querySelector('[data-close]').addEventListener('click', () => setTimeout(render, 300));
+  });
+}
+
+/** Konto löschen (DSGVO): mit Erklärung, Auswahl und Bestätigungswort. */
+function deleteAccountSheet() {
+  let whole = false;
+  const others = (ui.members || []).filter((x) => !x.me).length;
+  sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>Konto löschen</h3><span style="width:70px"></span></div>
+    <p class="footnote" style="margin:4px 4px 12px">Das kann nicht rückgängig gemacht werden. Gelöscht werden deine Anmeldung, dein Name und Coach-Daten, dein Wir-Profil mit allen Posts, Fotos, Kommentaren und Likes sowie deine Push-Einstellungen.</p>
+    <div class="group" data-scope></div>
+    <div class="caption">Zum Bestätigen LÖSCHEN eingeben</div>
+    <div class="group"><div class="row"><input data-confirm autocapitalize="characters" autocomplete="off" placeholder="LÖSCHEN" style="text-align:left;flex:1"></div></div>
+    <div class="btns"><button class="btn danger" data-go disabled>Endgültig löschen</button></div>`, (sh) => {
+    const draw = () => { sh.querySelector('[data-scope]').innerHTML = [[false, 'Nur mein Konto', others ? `Vorrat, Einkauf und Wochenplan bleiben für die anderen ${others === 1 ? 'Person' : `${others} Personen`} der Familie.` : 'Du bist allein in der Familie: Vorrat, Einkauf, Wochenplan und KI-Schlüssel werden mit gelöscht.'], [true, 'Mein Konto und die ganze Familie', 'Auch Vorrat, Einkauf, Wochenplan, Kinder, Preise und KI-Schlüssel der Familie werden gelöscht. Die anderen behalten nur ihre eigene Anmeldung.']].map(([v, t, d]) => `<button class="row" data-w="${v}"><span class="check ${whole === v ? 'on' : ''}" style="margin-right:10px"></span><div class="main"><div class="t">${t}</div><div class="s" style="white-space:normal">${d}</div></div></button>`).join('');
+      sh.querySelectorAll('[data-w]').forEach((b) => (b.onclick = () => { whole = b.dataset.w === 'true'; draw(); })); };
+    draw();
+    const inp = sh.querySelector('[data-confirm]'), go = sh.querySelector('[data-go]');
+    inp.oninput = () => { go.disabled = inp.value.trim().toUpperCase() !== 'LÖSCHEN'; };
+    go.onclick = async () => {
+      go.disabled = true; go.innerHTML = '<span class="spinner"></span>';
+      try {
+        await C.deleteMyAccount(whole);
+        Object.keys(localStorage).filter((k) => k.startsWith('essen')).forEach((k) => localStorage.removeItem(k));
+        localStorage.removeItem(UID_KEY); localStorage.removeItem(PASSKEY_OK);
+        try { for (const k of await caches.keys()) if (k === 'bilder') await caches.delete(k); } catch { /* egal */ }
+        closeSheet(true); S = load(); ui.auth = 'login'; ui.stack = []; ui.tab = 'start'; render();
+        toast('Dein Konto und deine Daten sind gelöscht.');
+      } catch (e) { go.disabled = false; go.textContent = 'Endgültig löschen'; toast(e.message); }
+    };
   });
 }
 
