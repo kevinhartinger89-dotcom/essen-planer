@@ -1557,7 +1557,9 @@ function bind(root) {
   wireDrag(root);
   root.querySelectorAll('[data-watch]').forEach((b) => (b.onclick = () => watchSheet(b.dataset.watch)));
   root.querySelectorAll('[data-photo]').forEach((b) => (b.onclick = () => { const id = b.dataset.photo; ui.selected.has(id) ? ui.selected.delete(id) : ui.selected.add(id); render(); }));
-  root.querySelectorAll('[data-upload]').forEach((i) => (i.onchange = () => { addPhotos([...i.files]); i.value = ''; }));
+  // iPhone: Feld nach jeder Auswahl durch ein frisches ersetzen, sonst öffnet die Galerie beim zweiten Mal nicht mehr
+  const bindUpload = (i) => (i.onchange = () => { const files = [...(i.files || [])]; const f = i.cloneNode(); i.replaceWith(f); bindUpload(f); addPhotos(files).catch((e) => errorSheet('Foto ging nicht', e?.message || 'Bitte noch einmal versuchen.')); });
+  root.querySelectorAll('[data-upload]').forEach(bindUpload);
   root.querySelectorAll('[data-recipe-photo]').forEach((i) => (i.onchange = () => setRecipePhoto(i.dataset.recipePhoto, i.files[0])));
   root.querySelectorAll('[data-import]').forEach((i) => (i.onchange = async () => {
     try { const me = cloudEnabled ? member() : null; S = importState(await i.files[0].text(), S); if (me) { S.family.members = [me]; S.activeMember = 'me'; } persist(); render(); toast('Daten importiert'); } catch (e) { toast(e.message); }
@@ -1836,13 +1838,16 @@ function pantryText() {
 // ---------------- Fotos speichern ----------------
 async function addPhotos(files) {
   if (!files.length) return;
+  let lost = 0;
   for (const f of files) {
     const blob = await shrink(f);
     const p = { id: L.uid(), blob, created: Date.now(), kind: 'vorrat', analyzed: false };
-    await photos.put(p);
+    // Klappt das Speichern auf dem Gerät nicht, bleibt das Foto trotzdem für diese Sitzung da und kann ausgewertet werden
+    try { await photos.put(p); } catch { lost++; }
     photoList.unshift(p); photoURL.set(p.id, URL.createObjectURL(blob));
     ui.selected.add(p.id);
   }
+  if (lost) toast('Foto ist da, aber nur bis zum Schließen der App gespeichert.');
   render();
   if (aiReady()) {
     const btn = document.querySelector('.screen:last-of-type [data-act="analyze"]') || document.querySelector('[data-act="analyze"]');
@@ -4725,7 +4730,7 @@ async function startCloud() {
 }
 
 // Nichts soll still scheitern: unerwartete Fehler kurz anzeigen
-window.addEventListener('unhandledrejection', (e) => { ui.analyzing = false; toast(`Fehler: ${e.reason?.message || e.reason || 'unbekannt'}`); });
+window.addEventListener('unhandledrejection', (e) => { ui.analyzing = false; console.error(e.reason); const m = e.reason?.message || (typeof e.reason === 'string' ? e.reason : ''); toast(m ? `Fehler: ${m}` : 'Da ist etwas schiefgegangen. Bitte noch einmal versuchen.'); });
 window.addEventListener('error', (e) => { if (e.message && !/ResizeObserver|Script error/i.test(e.message)) toast(`Fehler: ${e.message}`); });
 
 // ---------------- Start ----------------

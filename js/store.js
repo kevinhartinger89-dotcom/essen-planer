@@ -77,35 +77,42 @@ function db() {
   dbp ||= new Promise((res, rej) => {
     const r = indexedDB.open('essen-planer-fotos', 1);
     r.onupgradeneeded = () => r.result.createObjectStore('photos', { keyPath: 'id' });
-    r.onsuccess = () => res(r.result);
-    r.onerror = () => rej(r.error);
+    r.onsuccess = () => { const d = r.result; d.onclose = () => { dbp = null; }; d.onversionchange = () => { d.close(); dbp = null; }; res(d); };
+    r.onerror = () => { dbp = null; rej(r.error || new Error('Fotospeicher nicht verfügbar')); };
   });
   return dbp;
 }
-async function tx(mode, fn) {
-  const d = await db();
-  return new Promise((res, rej) => {
-    const t = d.transaction('photos', mode);
-    const out = fn(t.objectStore('photos'));
-    t.oncomplete = () => res(out?.result ?? out);
-    t.onerror = () => rej(t.error);
-  });
+// iPhone: Nach dem Wechsel in die Kamera schließt Safari die Datenbank manchmal still.
+// Dann einmal frisch öffnen und es nochmal versuchen, statt mit „Fehler: unbekannt“ abzubrechen.
+async function tx(mode, fn, retry = true) {
+  try {
+    const d = await db();
+    return await new Promise((res, rej) => {
+      const t = d.transaction('photos', mode);
+      const out = fn(t.objectStore('photos'));
+      t.oncomplete = () => res(out?.result ?? out);
+      t.onerror = () => rej(t.error || new Error('Fotospeicher-Fehler'));
+      t.onabort = () => rej(t.error || new Error('Fotospeicher-Fehler'));
+    });
+  } catch (e) {
+    dbp = null;
+    if (retry) return tx(mode, fn, false);
+    throw new Error('Das Foto konnte auf diesem Gerät nicht gespeichert werden. Ist der Speicher voll oder privates Surfen an?');
+  }
 }
+// Safari speichert Blobs in IndexedDB nicht immer zuverlässig: deshalb als Bytes ablegen und beim Lesen zurückwandeln.
+const pack = async (p) => (p.blob instanceof Blob ? { ...p, blob: undefined, bytes: await p.blob.arrayBuffer(), type: p.blob.type || 'image/jpeg' } : p);
+const unpack = (p) => (p.bytes ? { ...p, blob: new Blob([p.bytes], { type: p.type || 'image/jpeg' }), bytes: undefined } : p);
 export const photos = {
   // { id, blob, created, kind: 'vorrat'|'rezept', recipeId?, analyzed? }
-  put: (p) => tx('readwrite', (s) => s.put(p)),
+  put: async (p) => { const v = await pack(p); return tx('readwrite', (s) => s.put(v)); },
   del: (id) => tx('readwrite', (s) => s.delete(id)),
   all: async () => {
-    const d = await db();
-    return new Promise((res, rej) => {
-      const r = d.transaction('photos').objectStore('photos').getAll();
-      r.onsuccess = () => res(r.result.sort((a, b) => b.created - a.created));
-      r.onerror = () => rej(r.error);
-    });
+    const r = await tx('readonly', (s) => s.getAll());
+    return (r || []).map(unpack).sort((a, b) => b.created - a.created);
   },
 };
 
-/** Verkleinert ein Foto vor dem Speichern (spart Platz). */
 export async function shrink(file, max = 1600) {
   try {
     const bmp = await createImageBitmap(file);
@@ -113,7 +120,8 @@ export async function shrink(file, max = 1600) {
     const c = document.createElement('canvas');
     c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
     c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-    return await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
+    const out = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
+    return out || file; // iPhone liefert bei sehr großen Bildern manchmal nichts
   } catch {
     return file;
   }
