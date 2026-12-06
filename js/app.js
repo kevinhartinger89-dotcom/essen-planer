@@ -1742,7 +1742,7 @@ const ACT = {
   'tg-like': (b) => tgLike(b.dataset.id),
   'tg-reels': (b) => openReels(b.dataset.id || null),
   'tg-vote': (b) => tgVote(b.dataset.id, Number(b.dataset.o)),
-  'tg-save': async (b) => { const p = tgPost(b.dataset.id); if (!p) return; p.saved = !p.saved; softRender(); toast(p.saved ? 'Gemerkt 🔖' : 'Nicht mehr gemerkt'); try { await C.toggle('post_saves', p.id, p.saved); } catch (e) { p.saved = !p.saved; softRender(); toast(e.message); } },
+  'tg-save': async (b) => { const p = tgPost(b.dataset.id); if (!p) return; const paint = () => document.querySelectorAll(`[data-act="tg-save"][data-id="${p.id}"] path`).forEach((x) => x.setAttribute('fill', p.saved ? 'currentColor' : 'none')); p.saved = !p.saved; paint(); toast(p.saved ? 'Gemerkt 🔖' : 'Nicht mehr gemerkt'); try { await C.toggle('post_saves', p.id, p.saved); } catch (e) { p.saved = !p.saved; paint(); toast(e.message); } },
   'tg-comments': (b) => commentsSheet(b.dataset.id),
   'tg-more': (b) => postMoreSheet(b.dataset.id),
   'tg-plan': (b) => tgPlan(b.dataset.id),
@@ -2516,13 +2516,16 @@ function wireTopf(root) {
   if (more && 'IntersectionObserver' in window) new IntersectionObserver((es, o) => { if (es[0].isIntersecting) { o.disconnect(); tgLoad(); } }, { rootMargin: '600px' }).observe(more);
 }
 
+function tgLikePaint(p) {
+  document.querySelectorAll(`[data-act="tg-like"][data-id="${p.id}"]`).forEach((b) => { b.classList.toggle('liked', !!p.liked); b.innerHTML = `<span class="tg-hrt">${p.liked ? '♥' : '♡'}</span>${p.likes ? `<span>${p.likes}</span>` : ''}`; });
+}
 async function tgLike(id) {
   const p = tgPost(id); if (!p) return;
   const on = !p.liked;
   for (const x of [p, ...Object.values(TG.profPosts).flat().filter((y) => y.id === id && y !== p)]) { x.liked = on; x.likes = Math.max(0, Number(x.likes) + (on ? 1 : -1)); }
   navigator.vibrate?.(on ? 12 : 0);
-  softRender();
-  try { await C.toggle('post_likes', id, on); } catch (e) { p.liked = !on; p.likes = Math.max(0, Number(p.likes) + (on ? -1 : 1)); softRender(); toast(e.message); }
+  tgLikePaint(p); // nur die Herzen aktualisieren, nicht die ganze Seite: so bleibt man genau dort, wo man ist
+  try { await C.toggle('post_likes', id, on); } catch (e) { p.liked = !on; p.likes = Math.max(0, Number(p.likes) + (on ? -1 : 1)); tgLikePaint(p); toast(e.message); }
 }
 
 /** Rezept eines Posts in den eigenen Wochenplan holen (mit Vorratsabgleich und Einkaufsvorschlag). */
