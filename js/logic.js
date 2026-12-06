@@ -107,6 +107,8 @@ function tryJson(t) {
   return objs.length ? objs : null;
 }
 
+// Gewicht je Stück für Obst und Gemüse, das in Gramm geführt wird ("drei Tomaten", "eine Zwiebel")
+const COUNT_GRAMS = { Tomaten: 100, Zwiebeln: 100, Karotten: 80, Kartoffeln: 150, 'Äpfel': 150, Zucchini: 250, Bananen: 120, Brokkoli: 400, Champignons: 20, Knoblauch: 50, Zitronen: 100, Avocado: 200 };
 function normalizeItem(rawName, rawQty, rawUnit) {
   const name = String(rawName || '').replace(/[:;,|]+$/, '').trim();
   if (!name) return null;
@@ -119,9 +121,9 @@ function normalizeItem(rawName, rawQty, rawUnit) {
   } else if (p && packWords.test(unit)) {
     qty = Number(String(rawQty).replace(',', '.')) * p.pack;
   } else if (p && (unit === '' || /^(stk|stück|st)$/.test(unit)) && p.unit !== 'Stk') {
-    // "Nudeln 2" -> 2 Packungen, "Nudeln 500" -> 500 g
+    // "Nudeln 2" -> 2 Packungen, "Nudeln 500" -> 500 g, "drei Tomaten" -> 3 Stück à ~100 g
     const n = Number(String(rawQty).replace(',', '.'));
-    qty = n <= 10 ? n * p.pack : n;
+    qty = n <= 10 ? n * (COUNT_GRAMS[p.name] || p.pack) : n;
   } else if (p && p.unit === 'Stk' && /^(g|gr|gramm|kg|kilo|ml|l|liter)$/.test(unit)) {
     // Gewicht bei Stück-Artikeln ("Gurke 300 g"): in Stück umrechnen statt 300 Stück einzutragen
     qty = Math.max(1, Math.round(toBase(rawQty, unit, p) / (PIECE_GRAMS[p.name] || Infinity)));

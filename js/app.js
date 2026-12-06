@@ -3,7 +3,7 @@ import * as CH from './charts.js';
 import { I as IC } from './icons.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v52';
+export const APP_VERSION = 'v53';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -1354,6 +1354,7 @@ function maybeAskTaste() {
   if (welcomed && tasted) {
     // Steht gerade ein anderes Fenster offen, beim nächsten Mal nochmal versuchen
     if (!S.family.priceMode && !ui.priceAsked && isPro()) { ui.priceAsked = true; setTimeout(() => { if (document.querySelector('.sheet:not(.out)') || ui.auth) ui.priceAsked = false; else priceModeSheet(true); }, 900); return; }
+    if (needPantryAsk() && !ui.pantryAsk) { ui.pantryAsk = true; setTimeout(() => { if (!document.querySelector('.sheet:not(.out), .kids, .ck, .tour') && !ui.auth) pantryAskSheet(); }, 900); return; }
     if ((S.family.priceMode || ui.priceAsked || !isPro()) && !ui.tourAsked) { ui.tourAsked = true; setTimeout(() => { if (document.querySelector('.sheet:not(.out), .kids, .ck, .tour') || ui.auth) ui.tourAsked = false; else maybeOfferTour(); }, 1200); }
     return;
   }
@@ -2145,9 +2146,11 @@ function resultSheet(items, { supplement = false } = {}) {
   const st = items.map((it) => { const have = L.pantryQty(S.pantry, it.name); return { ...it, have, on: !(supplement && have > 0) }; });
   const fresh = st.filter((x) => x.on).length;
   const draw = (sh) => {
-    sh.querySelector('[data-list]').innerHTML = st.map((it, i) => `<div class="row"><button class="check ${it.on ? 'on' : ''}" data-tog="${i}"></button><div class="main"><div class="t">${prodIcon(it.name)}${esc(it.name)}</div>${supplement && it.have > 0 ? `<div class="s">schon im Vorrat: ${L.fmtQty(it.have, it.unit)}</div>` : oddQty(it) ? '<div class="s" style="color:var(--orange)">Menge bitte prüfen</div>' : it.known ? '' : '<div class="s">neu, ohne Preis</div>'}</div><input inputmode="decimal" data-q="${i}" value="${Math.round(it.qty * 10) / 10}" style="max-width:70px"><span class="val">${it.unit}</span></div>`).join('');
+    // Preis je nach Familien-Einstellung: Referenz/eigener Preis, nur eigene Preise oder gar keiner
+    const price = (it) => { if (pricesOff() || !it.known) return ''; const v = L.valueOf(it.name, it.qty, priceOpts()); return v > 0 ? ` · ≈ ${eur(v)}` : priceMode() === 'manual' ? ' · noch kein eigener Preis' : ''; };
+    sh.querySelector('[data-list]').innerHTML = st.map((it, i) => `<div class="row"><button class="check ${it.on ? 'on' : ''}" data-tog="${i}"></button><div class="main"><div class="t">${prodIcon(it.name)}${esc(it.name)}</div>${supplement && it.have > 0 ? `<div class="s">schon im Vorrat: ${L.fmtQty(it.have, it.unit)}${price(it)}</div>` : oddQty(it) ? '<div class="s" style="color:var(--orange)">Menge bitte prüfen</div>' : it.known ? (price(it) ? `<div class="s">${price(it).slice(3)}</div>` : '') : `<div class="s">neu${pricesOff() ? '' : ', ohne Preis'}</div>`}</div><input inputmode="decimal" data-q="${i}" value="${Math.round(it.qty * 10) / 10}" style="max-width:70px"><span class="val">${it.unit}</span></div>`).join('');
     sh.querySelectorAll('[data-tog]').forEach((b) => (b.onclick = () => { st[b.dataset.tog].on = !st[b.dataset.tog].on; draw(sh); }));
-    sh.querySelectorAll('[data-q]').forEach((i) => (i.onchange = () => { st[i.dataset.q].qty = Number(i.value.replace(',', '.')) || 0; }));
+    sh.querySelectorAll('[data-q]').forEach((i) => (i.onchange = () => { st[i.dataset.q].qty = Number(i.value.replace(',', '.')) || 0; draw(sh); }));
   };
   sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>${supplement ? `${fresh} neu${st.length - fresh ? `, ${st.length - fresh} schon da` : ''}` : `${items.length} Lebensmittel erkannt`}</h3><span style="width:70px"></span></div>
     ${supplement ? '' : '<div class="seg"><span class="thumb" style="left:2px;width:calc(50% - 2px)"></span><button data-mode="add">Hinzufügen</button><button data-mode="replace">Vorrat ersetzen</button></div>'}
@@ -3302,6 +3305,7 @@ const TOUR = [
   { v: 50, tab: 'start', sel: '[data-act="chat"]', t: 'Das ist Tomou', s: 'Euer Küchen-Assistent hat jetzt einen Namen: Tomou. Er beantwortet Fragen, schreibt Rezepte, liest Kassenzettel und sucht Angebote.' },
   { v: 51, tab: 'start', t: 'Einfacher Start', s: 'Die App zeigt am Anfang nur das Wichtigste: heutiges Essen, was ihr kochen könnt, und die Einkaufsliste. Vorrat und Wir kommen nach ein paar Tagen dazu. Unter Einstellungen, Profi-Modus, schaltest du sofort alles frei.' },
   { v: 52, tab: 'start', sel: '.discover, .merk-card', t: 'Mehr entdecken', s: 'Auf der Startseite schaltest du Vorrat, Wir oder gleich alles mit einem Tipp ein. Neu ist auch die Merkliste: Tomou sucht jede Woche den besten Preis für eure Lieblingsprodukte.' },
+  { v: 53, tab: 'start', sel: '.tabbar [data-tab="start"]', t: 'Vorrat gleich am Anfang', s: 'Neue Familien können ihren Vorrat direkt beim Start per Foto, Sprache oder von Hand erfassen. So passen die Rezepte von Anfang an.' },
   { v: 52, tab: 'topf', sel: '.tabbar [data-tab="topf"]', t: 'Andere erwähnen', s: 'Schreib bei Wir ein @ und den Anfang eines Spitznamens. Ich schlage passende Namen vor, und der Erwähnte bekommt eine Mitteilung.' },
   { v: 0, tab: 'start', t: 'Fertig! 🎉', s: 'Das war es. Die Einführung findest du jederzeit unter Einstellungen. Wenn es Neues gibt, zeige ich es dir beim nächsten Öffnen. Guten Appetit!' },
 ];
@@ -3620,8 +3624,30 @@ function quickStartSheet() {
       if (st.kid && kidName && !(s.family.kids || []).length) { s.family.kids = [{ id: L.uid(), name: kidName, emoji: '🧒', color: Object.keys(KID_COLORS)[0] }]; if (s.family.kidName === 'Kind' || !s.family.kidName) s.family.kidName = kidName; }
     });
   };
-  sh.querySelector('[data-go]').onclick = () => { finish(); closeSheet(); toast('Fertig! Den Rest frage ich dich nach und nach.'); };
+  sh.querySelector('[data-go]').onclick = () => { finish(); closeSheet(); setTimeout(() => pantryAskSheet(), 420); };
   document.querySelector('.backdrop').onclick = () => { finish(); closeSheet(); };
+}
+
+/** Gleich am Anfang fragen, ob der Vorrat erfasst werden soll (im Einfach-Modus ist der Reiter sonst noch versteckt). Einmal je Gerät. */
+function needPantryAsk() { return !isPro() && !modeState().pantryAsked && !S.pantry.length; }
+function pantryAskSheet() {
+  if (document.querySelector('.sheet:not(.out)')) return;
+  saveMode({ pantryAsked: true });
+  const sh = sheet(`<div class="quick-start pantry-ask"><div class="wv">🧺</div><h2>Vorrat jetzt erfassen?</h2>
+    <p class="footnote center" style="margin-top:-4px">Dann schlage ich Rezepte vor, die zu dem passen, was ihr schon zu Hause habt.</p>
+    <div class="group" style="margin-top:12px">
+      <button class="row chev" data-p="foto"><div class="ic" style="background:#007aff;color:#fff">📸</div><div class="main"><div class="t">Fotos machen</div><div class="s">Kühlschrank und Schrank fotografieren, ich erkenne die Lebensmittel</div></div></button>
+      <button class="row chev" data-p="voice"><div class="ic" style="background:#ff3b30;color:#fff">🎙️</div><div class="main"><div class="t">Ansagen</div><div class="s">Sag einfach: zwei Gurken, ein Liter Milch …</div></div></button>
+      <button class="row chev" data-p="hand"><div class="ic" style="background:#34c759;color:#fff">✍️</div><div class="main"><div class="t">Von Hand eintragen</div><div class="s">Lebensmittel einzeln eintippen</div></div></button>
+    </div>
+    <div class="btns" style="margin-top:12px"><button class="btn secondary" data-p="later">Später</button></div></div>`);
+  sh.querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => {
+    const p = b.dataset.p; closeSheet();
+    if (p === 'later') return toast('Okay! Den Vorrat findest du später unter „Mehr entdecken“.');
+    unlockTab('vorrat');
+    if (p === 'foto') go('fotos');
+    else { go('vorrat'); setTimeout(() => (p === 'voice' ? voiceSheet() : addItemSheet('pantry')), 420); }
+  }));
 }
 
 /** „Mehr entdecken“: was der Einfach-Modus noch versteckt, mit einem Tipp einschalten. */
