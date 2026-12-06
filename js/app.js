@@ -3,7 +3,7 @@ import * as CH from './charts.js';
 import { I as IC } from './icons.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v50';
+export const APP_VERSION = 'v51';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -55,6 +55,9 @@ function render() {
   const hs = {}; app.querySelectorAll('.screen[data-key]').forEach((el) => el.querySelectorAll('.hscroll').forEach((h, i) => { hs[`${el.dataset.key}-${i}`] = h.scrollLeft; }));
   if (cloudEnabled && ui.auth) { app.innerHTML = authScreen(); bindAuth(app); return; }
   L.setCuisineLikes(S.family.cuisines || []);
+  L.setDislikes(S.family.dislikes || '');
+  checkUnlocks();
+  if (!tabOn(ui.tab)) ui.tab = 'start';
   L.setSwipes(S.swipes || []);
   if (!S.onboarded) { app.innerHTML = onboarding(); bind(app); return; }
   maybeAskTaste();
@@ -63,7 +66,8 @@ function render() {
   const pushed = ui.stack.map((p, i) => `<section class="screen push ${i === ui.stack.length - 1 && ui.pushed ? '' : 'noanim'}" style="${i === ui.stack.length - 1 && ui.pushed ? '' : 'animation:none'}" data-key="push-${p.type}-${p.id || ''}">${PAGES[p.type](p)}</section>`).join('');
   const openShop = S.shopping.filter((i) => !i.checked).length;
   const fab = '<button class="chat-fab" data-act="chat" aria-label="Frag Tomou">💬</button>';
-  const tabbar = `<nav class="tabbar"><div class="brand">🥗 Essensplaner</div>${TABS.map(([k, label]) => `<button data-tab="${k}" class="${ui.tab === k ? 'on' : ''}">${I[k]}<span class="${k === 'topf' ? 'wir-tab' : ''}">${label}</span>${k === 'einkauf' && openShop ? `<i class="dot">${openShop}</i>` : ''}</button>`).join('')}</nav>`;
+  const tabs = TABS.filter(([k]) => tabOn(k));
+  const tabbar = `<nav class="tabbar" style="grid-template-columns:repeat(${tabs.length},1fr)"><div class="brand">🥗 Essensplaner</div>${tabs.map(([k, label]) => `<button data-tab="${k}" class="${ui.tab === k ? 'on' : ''}">${I[k]}<span class="${k === 'topf' ? 'wir-tab' : ''}">${label}</span>${k === 'einkauf' && openShop ? `<i class="dot">${openShop}</i>` : ''}</button>`).join('')}</nav>`;
   app.innerHTML = base + pushed + fab + tabbar;
   app.querySelectorAll('.screen[data-key]').forEach((el) => { if (ui.scroll[el.dataset.key] && !(ui.pushed && el.classList.contains('push'))) el.scrollTop = ui.scroll[el.dataset.key]; });
   app.querySelectorAll('.screen[data-key]').forEach((el) => el.querySelectorAll('.hscroll').forEach((h, i) => { const x = hs[`${el.dataset.key}-${i}`]; if (x) h.scrollLeft = x; }));
@@ -93,7 +97,7 @@ function wireNav(root) {
   });
 }
 
-function go(tab) { if (tab !== ui.tab) { ui.tab = tab; ui.stack = []; ui.tabChanged = true; render(); } else if (ui.stack.length) { ui.stack = []; render(); } }
+function go(tab) { if (!tabOn(tab)) unlockTab(tab); if (tab !== ui.tab) { ui.tab = tab; ui.stack = []; ui.tabChanged = true; render(); } else if (ui.stack.length) { ui.stack = []; render(); } }
 function push(type, id) { ui.stack.push({ type, id }); ui.pushed = true; delete ui.scroll[`push-${type}-${id || ''}`]; render(); }
 function pop() {
   const el = [...document.querySelectorAll('.screen.push')].pop();
@@ -146,6 +150,7 @@ const todayKcal = () => dayKcal();
 // ---------------- Startseite ----------------
 const VIEWS = {};
 VIEWS.start = () => {
+  if (!isPro()) return simpleStart();
   const m = member();
   const h = new Date().getHours();
   const greet = h < 11 ? 'Guten Morgen' : h < 18 ? 'Hallo' : 'Guten Abend';
@@ -1133,6 +1138,7 @@ PAGES.settings = () => {
   const s = S.settings, ai = s.ai, P = PROVIDERS[ai.provider] || PROVIDERS.claude;
   return `<div class="navbar"><button class="back" data-back>Zurück</button><span></span></div>
   <h1 class="largetitle">Einstellungen</h1>
+  <div class="group" style="margin-bottom:12px"><button class="row" data-act="pro-toggle"><div class="ic" style="background:var(--fill)">🚀</div><div class="main">Profi-Modus<div class="s">${isPro() ? 'Alle Funktionen sind an' : 'Schaltet sofort alle Funktionen frei: Vorrat, Wir, Coach, Angebote und mehr'}</div></div><span class="toggle ${isPro() ? 'on' : ''}"></span></button></div>
   <div class="group" style="margin-bottom:12px"><button class="row chev" data-act="tour-start"><div class="ic" style="background:var(--fill)">🎓</div><div class="main">Einführung starten<div class="s">mit Stimme, alles Schritt für Schritt</div></div></button>
     <button class="row" data-act="tour-offer-toggle"><div class="main">Einführung & Neues anbieten<div class="s">beim Öffnen, wenn es etwas Neues gibt</div></div><span class="toggle ${tourState().off ? '' : 'on'}"></span></button>
     <button class="row chev" data-act="price-mode"><div class="ic" style="background:var(--fill)">💶</div><div class="main">Preise<div class="s">${PRICE_MODES[priceMode()].t}</div></div></button></div>
@@ -1346,12 +1352,12 @@ function maybeAskTaste() {
   const tasted = (localStorage.getItem(TASTE_SEEN) || '').split(',').includes(who);
   if (welcomed && tasted) {
     // Steht gerade ein anderes Fenster offen, beim nächsten Mal nochmal versuchen
-    if (!S.family.priceMode && !ui.priceAsked) { ui.priceAsked = true; setTimeout(() => { if (document.querySelector('.sheet:not(.out)') || ui.auth) ui.priceAsked = false; else priceModeSheet(true); }, 900); return; }
-    if ((S.family.priceMode || ui.priceAsked) && !ui.tourAsked) { ui.tourAsked = true; setTimeout(() => { if (document.querySelector('.sheet:not(.out), .kids, .ck, .tour') || ui.auth) ui.tourAsked = false; else maybeOfferTour(); }, 1200); }
+    if (!S.family.priceMode && !ui.priceAsked && isPro()) { ui.priceAsked = true; setTimeout(() => { if (document.querySelector('.sheet:not(.out)') || ui.auth) ui.priceAsked = false; else priceModeSheet(true); }, 900); return; }
+    if ((S.family.priceMode || ui.priceAsked || !isPro()) && !ui.tourAsked) { ui.tourAsked = true; setTimeout(() => { if (document.querySelector('.sheet:not(.out), .kids, .ck, .tour') || ui.auth) ui.tourAsked = false; else maybeOfferTour(); }, 1200); }
     return;
   }
   ui.tasteAsked = true;
-  setTimeout(() => { if (document.querySelector('.sheet')) return; welcomed ? tasteSheet(true) : welcomeSheet(() => { if (!tasted) setTimeout(() => tasteSheet(true), 380); }); }, 650);
+  setTimeout(() => { if (document.querySelector('.sheet')) return; if (!isPro()) return quickStartSheet(); welcomed ? tasteSheet(true) : welcomeSheet(() => { if (!tasted) setTimeout(() => tasteSheet(true), 380); }); }, 650);
 }
 function tasteSheet(first) {
   // Schon bestehende Familie ohne Angabe: mit dem vorbelegen, was sich bisher gezeigt hat
@@ -1737,6 +1743,9 @@ const ACT = {
   'price-mode': () => priceModeSheet(),
   'delete-account': () => { if (!ui.members && cloud.user) loadMembers(); deleteAccountSheet(); },
   'tour-start': () => startTour(TOUR),
+  'pro-toggle': () => { const on = !isPro(); saveMode({ pro: on }); toast(on ? 'Profi-Modus an: alle Funktionen sind da' : 'Einfach-Modus: nur das Wichtigste'); render(); },
+  'tomou-ask': (b) => { const k = b.dataset.ask; saveMode({ asked: [...(modeState().asked || []), k] }); if (k === 'kueche') tasteSheet(false); else if (k === 'preise') priceModeSheet(true); else if (k === 'kind') push('kinder'); },
+  'tomou-skip': (b) => { saveMode({ asked: [...(modeState().asked || []), b.dataset.ask] }); softRender(); },
   'tour-offer-toggle': () => { const t = tourState(); saveTour({ off: !t.off }); toast(t.off ? 'Einführung wird wieder angeboten' : 'Einführung wird nicht mehr angeboten'); softRender(); },
   'tg-post-recipe': (b) => composer({ recipe: recipeSnap(L.recipeById(b.dataset.id), ui.recipeSwap?.[b.dataset.id]), kind: 'recipe' }),
   'tg-like': (b) => tgLike(b.dataset.id),
@@ -3288,10 +3297,11 @@ const TOUR = [
   { v: 49, tab: 'topf', sel: '.tabbar [data-tab="topf"]', t: 'Wir ist anonym', s: 'Im Wir gibt es nur noch einen Namen, deinen Spitznamen. Niemand sieht, zu welcher Familie du gehörst. Bitte keinen echten Namen verwenden.' },
   { v: 49, tab: 'start', sel: '.tabbar', t: 'Tipps zu allen Funktionen', s: 'Beim Benutzen zeige ich dir nach und nach kurze Tipps zu allen Funktionen, immer einen. Mit Keine Tipps mehr schaltest du sie ab.' },
   { v: 50, tab: 'start', sel: '[data-act="chat"]', t: 'Das ist Tomou', s: 'Euer Küchen-Assistent hat jetzt einen Namen: Tomou. Er beantwortet Fragen, schreibt Rezepte, liest Kassenzettel und sucht Angebote.' },
+  { v: 51, tab: 'start', t: 'Einfacher Start', s: 'Die App zeigt am Anfang nur das Wichtigste: heutiges Essen, was ihr kochen könnt, und die Einkaufsliste. Vorrat und Wir kommen nach ein paar Tagen dazu. Unter Einstellungen, Profi-Modus, schaltest du sofort alles frei.' },
   { v: 0, tab: 'start', t: 'Fertig! 🎉', s: 'Das war es. Die Einführung findest du jederzeit unter Einstellungen. Wenn es Neues gibt, zeige ich es dir beim nächsten Öffnen. Guten Appetit!' },
 ];
 const TOUR_V = Math.max(...TOUR.map((x) => x.v));
-const tourFor = (arr) => arr.filter((x) => !x.kid || hasKids());
+const tourFor = (arr) => arr.filter((x) => (!x.kid || hasKids()) && (!x.tab || tabOn(x.tab)) && (!x.pro || isPro()));
 const tourState = () => { try { return JSON.parse(localStorage.getItem(TOUR_KEY)) || {}; } catch { return {}; } };
 const saveTour = (p) => localStorage.setItem(TOUR_KEY, JSON.stringify({ ...tourState(), ...p }));
 function maybeOfferTour() {
@@ -3529,6 +3539,84 @@ function rebuySheet(items) {
   });
 }
 
+// ---------------- Einfach-Modus ----------------
+// Neue und bestehende Familien starten einfach: Start, Plan, Einkauf. Vorrat und „Wir“ kommen nach ein paar Tagen
+// (oder sobald man sie öffnet) mit „Neu für dich“ dazu. Profi-Modus in den Einstellungen schaltet alles sofort frei.
+// Gilt je Gerät und Person (localStorage), damit jeder in seinem Tempo lernt.
+const MODE_KEY = 'essen-mode';
+const modeState = () => { try { return JSON.parse(localStorage.getItem(MODE_KEY)) || {}; } catch { return {}; } };
+const saveMode = (p) => localStorage.setItem(MODE_KEY, JSON.stringify({ ...modeState(), ...p }));
+if (!modeState().since) saveMode({ since: Date.now() });
+const isPro = () => !!modeState().pro;
+const daysIn = () => Math.floor((Date.now() - (modeState().since || Date.now())) / 864e5);
+const LATER_TABS = { vorrat: { day: 2, t: 'Vorrat', s: 'Hier seht ihr, was zu Hause ist. Nach dem Einkauf kommt alles automatisch hierher, und ich schlage Gerichte vor, die dazu passen.' }, topf: { day: 4, t: 'Wir', s: 'Hier zeigen Familien anonym, was sie gekocht haben. Rezepte holt ihr mit einem Tipp in euren Plan.' } };
+const tabOn = (k) => isPro() || !LATER_TABS[k] || (modeState().open || []).includes(k);
+function unlockTab(k, announce = false) { const m = modeState(); if ((m.open || []).includes(k)) return; saveMode({ open: [...(m.open || []), k], ...(announce ? { announce: k } : {}) }); }
+function checkUnlocks() { if (isPro()) return; for (const [k, u] of Object.entries(LATER_TABS)) if (!tabOn(k) && daysIn() >= u.day) { unlockTab(k, true); break; } }
+
+/** Start im Einfach-Modus: heutiges Essen, „Was koche ich heute?“, Einkaufsliste. */
+function simpleStart() {
+  const m = member();
+  const h = new Date().getHours();
+  const greet = h < 11 ? 'Guten Morgen' : h < 18 ? 'Hallo' : 'Guten Abend';
+  const ranked = L.rankRecipes(S.pantry, S.family.servings, { meal: 'Hauptgericht', recent: recentIds(), favs: favsAll() }).filter((x) => !(S.avoid || []).includes(x.recipe.id));
+  const open = S.shopping.filter((i) => !i.checked);
+  return `
+  <div class="navbar"><span style="display:flex;gap:18px;align-items:center"><button class="action" data-push="settings" aria-label="Einstellungen">${I.gear}</button>${SEARCH_BTN}</span><span></span></div>
+  <header class="hello"><p class="hello-date">${dayName(today(), true)}</p><h1 class="hello-t" data-title="Heute">${greet}${m.name && m.name !== 'Ich' ? `, ${esc(m.name)}` : ''}</h1></header>
+  ${wishCards()}
+  ${hasKids() ? `<button class="kids-pill" data-act="kids-mode"><span class="kp-av">${S.family.kids.slice(0, 3).map((k) => `<i>${esc(k.emoji || '🧒')}</i>`).join('')}</span><span><b>Kinder-Modus</b><small>${esc(S.family.kids.map((k) => k.name).join(' & '))} ${S.family.kids.length > 1 ? 'dürfen' : 'darf'} sich etwas wünschen</small></span><span class="kp-go">›</span></button>` : ''}
+  ${nextMealCard()}
+  ${tomouAsks()}
+  <div class="section-h"><h2>Was koche ich heute?</h2><button class="link" data-push="rezepte">Alle</button></div>
+  <div class="hscroll">${ranked.slice(0, 8).map((x) => recipeCard(x)).join('')}</div>
+  <button class="card mt simple-shop" data-tab="einkauf"><span class="ss-ic">🛒</span><span class="ss-t"><b>Einkaufsliste</b><small>${open.length ? `${open.length} ${open.length === 1 ? 'Sache' : 'Sachen'}: ${esc(open.slice(0, 3).map((i) => i.name).join(', '))}${open.length > 3 ? ' …' : ''}` : 'Alles erledigt'}</small></span><span class="kp-go">›</span></button>
+  <p class="footnote center mt">Mehr Funktionen kommen nach und nach dazu. Alles sofort: <button class="link" data-act="pro-toggle" style="font-size:inherit">Profi-Modus</button> · Version ${APP_VERSION}</p>`;
+}
+
+/** Tomou fragt nebenbei, was wir beim Start weggelassen haben (Küchen, Preise), immer nur eine Frage. */
+function tomouAsks() {
+  const asked = modeState().asked || [];
+  const qs = [
+    { k: 'kueche', on: S.family.cuisines == null, t: 'Welche Küchen mögt ihr?', s: 'Dann passen meine Vorschläge besser zu euch.' },
+    { k: 'preise', on: !S.family.priceMode, t: 'Sollen Preise angezeigt werden?', s: 'Ich kann Preise schätzen, ihr tragt eure eigenen ein, oder wir lassen sie weg.' },
+  ].filter((q) => q.on && !asked.includes(q.k));
+  if (!qs.length || daysIn() < 1 && !(S.history || []).length) return '';
+  const q = qs[0];
+  return `<div class="card mt tomou-ask"><div class="ta-h">💬 Tomou fragt</div><b>${q.t}</b><p>${q.s}</p><div class="btns two" style="margin:0"><button class="btn secondary small" data-act="tomou-skip" data-ask="${q.k}">Später</button><button class="btn small" data-act="tomou-ask" data-ask="${q.k}">Antworten</button></div></div>`;
+}
+
+/** Start in unter einer Minute: wie viele, Kind ja/nein, was esst ihr nicht. Den Rest fragt Tomou später. */
+function quickStartSheet() {
+  const who = cloud.user?.id || 'lokal';
+  const NOGOS = ['Fisch', 'Rind', 'Pilze', 'Scharf', 'Nüsse', 'Milch', 'Gluten', 'Ei'];
+  const st = { n: Math.max(1, Math.round(Number(S.family.servings) || 2)), kid: hasKids() ? true : null, nogo: new Set(String(S.family.dislikes || '').split(/,\s*/).filter(Boolean)) };
+  const sh = sheet(`<div class="quick-start"><div class="wv">🥗</div><h2>Schön, dass du da bist!</h2><p class="footnote center" style="margin-top:-4px">Drei kurze Fragen, dann geht es los.</p>
+    <div class="caption">Für wie viele kocht ihr?</div>
+    <div class="qs-n"><button data-n="-1" aria-label="weniger">−</button><b data-nv>${st.n}</b><button data-n="1" aria-label="mehr">+</button></div>
+    <div class="caption">Ist ein Kind dabei?</div>
+    <div class="chips" data-kidq><button class="chip ${st.kid === true ? 'on' : ''}" data-k="1">Ja</button><button class="chip ${st.kid === false ? 'on' : ''}" data-k="0">Nein</button></div>
+    <input data-kidname placeholder="Vorname des Kindes" style="display:${st.kid && !hasKids() ? 'block' : 'none'};margin-top:8px" class="qs-in" maxlength="20">
+    <div class="caption">Was esst ihr nicht?</div>
+    <div class="chips" data-nogo>${NOGOS.map((x) => `<button class="chip ${st.nogo.has(x) ? 'on' : ''}" data-v="${x}">${x}</button>`).join('')}</div>
+    <div class="btns" style="margin-top:16px"><button class="btn" data-go>Los geht’s</button></div></div>`);
+  const nv = sh.querySelector('[data-nv]');
+  sh.querySelectorAll('[data-n]').forEach((b) => (b.onclick = () => { st.n = Math.min(12, Math.max(1, st.n + Number(b.dataset.n))); nv.textContent = st.n; }));
+  sh.querySelectorAll('[data-k]').forEach((b) => (b.onclick = () => { st.kid = b.dataset.k === '1'; sh.querySelectorAll('[data-k]').forEach((x) => x.classList.toggle('on', x === b)); sh.querySelector('[data-kidname]').style.display = st.kid && !hasKids() ? 'block' : 'none'; }));
+  sh.querySelectorAll('[data-nogo] [data-v]').forEach((b) => (b.onclick = () => { const v = b.dataset.v; st.nogo.has(v) ? st.nogo.delete(v) : st.nogo.add(v); b.classList.toggle('on', st.nogo.has(v)); }));
+  const finish = () => {
+    for (const k of [WELCOME_SEEN, TASTE_SEEN]) { const seen = (localStorage.getItem(k) || '').split(',').filter(Boolean); if (!seen.includes(who)) localStorage.setItem(k, [...seen, who].join(',')); }
+    const kidName = (sh.querySelector('[data-kidname]').value || '').trim();
+    commit((s) => {
+      s.family.servings = st.n;
+      s.family.dislikes = [...st.nogo].join(', ');
+      if (st.kid && kidName && !(s.family.kids || []).length) { s.family.kids = [{ id: L.uid(), name: kidName, emoji: '🧒', color: Object.keys(KID_COLORS)[0] }]; if (s.family.kidName === 'Kind' || !s.family.kidName) s.family.kidName = kidName; }
+    });
+  };
+  sh.querySelector('[data-go]').onclick = () => { finish(); closeSheet(); toast('Fertig! Den Rest frage ich dich nach und nach.'); };
+  document.querySelector('.backdrop').onclick = () => { finish(); closeSheet(); };
+}
+
 // ---------------- Tipps im Alltag ----------------
 // Kleine Hinweise beim ersten Benutzen einer Seite (zusätzlich zur Einführung), damit neue Nutzer wissen, was geht.
 const HINT_KEY = 'essen-hints';
@@ -3564,6 +3652,18 @@ function maybeHint() {
   const tour = tourState();
   if (tour.seen == null && !tour.off && !(tour.snooze && Date.now() < tour.snooze)) return; // erst die Einführung anbieten
   const done = st.done || [];
+  const ann = modeState().announce;
+  if (ann && LATER_TABS[ann]) {
+    const u = LATER_TABS[ann];
+    const el = document.createElement('div'); el.className = 'hint-tip'; el.setAttribute('role', 'status');
+    el.innerHTML = `<div class="ht-t">✨ Neu für dich: ${esc(u.t)}</div><p>${esc(u.s)} Du findest es jetzt unten in der Leiste.</p><div class="ht-b"><button class="link" data-ok>Später</button><button class="btn small" data-go>Ansehen</button></div>`;
+    document.body.appendChild(el);
+    const close = () => { saveMode({ announce: '' }); el.classList.add('out'); setTimeout(() => el.remove(), 260); };
+    el.querySelector('[data-ok]').onclick = close;
+    el.querySelector('[data-go]').onclick = () => { close(); go(ann); };
+    document.querySelector(`.tabbar [data-tab="${ann}"]`)?.classList.add('tab-new');
+    return;
+  }
   let h, target;
   for (const x of HINTS) { if (x.tab !== ui.tab || done.includes(x.id)) continue; const el = document.querySelector(`.screen[data-key="tab-${ui.tab}"] :is(${x.sel})`); if (el && el.offsetParent !== null) { h = x; target = el; break; } }
   if (!h) return;
