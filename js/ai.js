@@ -141,7 +141,7 @@ export async function analyzePhotos(blobs, { provider, key, model }, known = [])
     }
     const { res, j } = r;
     if (!res.ok) throw new Error(explainError(res.status, j.error?.message));
-    if (j.stop_reason === 'refusal') throw new Error('Claude hat die Analyse dieses Fotos abgelehnt. Bitte ein anderes Foto versuchen.');
+    if (j.stop_reason === 'refusal') throw new Error('Tomou hat die Analyse dieses Fotos abgelehnt. Bitte ein anderes Foto versuchen.');
     return (j.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
   }
   if (provider === 'gemini') {
@@ -208,7 +208,7 @@ export async function webResearch({ provider, key, searchModel }, prompt, { maxS
     if (useFallback && r.res.status === 400 && /fallback|anthropic-beta|beta/i.test(r.j.error?.message || '')) { useFallback = false; r = await post(url, headers, body); }
     const { res, j } = r;
     if (!res.ok) throw new Error(explainError(res.status, j.error?.message));
-    if (j.stop_reason === 'refusal') throw new Error('Claude hat die Suche abgelehnt. Bitte die Anfrage anders formulieren.');
+    if (j.stop_reason === 'refusal') throw new Error('Tomou hat die Suche abgelehnt. Bitte die Anfrage anders formulieren.');
     if (j.container?.id) container = j.container.id;
     last = j;
     if (j.stop_reason !== 'pause_turn') break;
@@ -312,13 +312,13 @@ export async function askClaude({ provider, key }, prompt, { model = 'claude-son
   if (r.res.status === 400 && /fallback|anthropic-beta|beta/i.test(r.j.error?.message || '')) r = await post(url, headers, body);
   const { res, j } = r;
   if (!res.ok) throw new Error(explainError(res.status, j.error?.message));
-  if (j.stop_reason === 'refusal') throw new Error('Claude hat die Anfrage abgelehnt.');
+  if (j.stop_reason === 'refusal') throw new Error('Tomou hat die Anfrage abgelehnt.');
   return (j.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
 }
 
 // ---------- Chat: Fragen zu Vorrat, Einkauf, Plan und Rezepten ----------
 export function chatSystem(context, catalog = '') {
-  return `Du bist der Assistent im Essensplaner einer Familie. Antworte auf Deutsch, kurz und freundlich (meist 1–4 Sätze, Aufzählungen nur wenn nötig). Nutze NUR die Daten unten; wenn etwas nicht drinsteht, sag das ehrlich.
+  return `Du bist Tomou, der Assistent im Essensplaner einer Familie. Wenn jemand fragt, wie du heißt: Tomou. Antworte auf Deutsch, kurz und freundlich (meist 1–4 Sätze, Aufzählungen nur wenn nötig). Nutze NUR die Daten unten; wenn etwas nicht drinsteht, sag das ehrlich.
 Familienregeln: kein Schweinefleisch, abnehmen, Fleisch nur mager, das Kind (4) ist wählerisch.
 Richte Ideen und neue Rezepte nach den LIEBLINGSKÜCHEN der Familie (siehe Daten unten) aus, unabhängig vom Abnehmziel; leicht gekocht ist gut, aber der Geschmack soll zur Küche passen.
 Preise in der App sind Schätzungen.
@@ -346,7 +346,7 @@ export async function chatClaude({ provider, key }, system, messages, { model = 
   if (r.res.status === 400 && /fallback|anthropic-beta|beta/i.test(r.j.error?.message || '')) r = await post(url, headers, body);
   const { res, j } = r;
   if (!res.ok) throw new Error(explainError(res.status, j.error?.message));
-  if (j.stop_reason === 'refusal') throw new Error('Claude möchte darauf nicht antworten.');
+  if (j.stop_reason === 'refusal') throw new Error('Tomou möchte darauf nicht antworten.');
   return (j.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
 }
 

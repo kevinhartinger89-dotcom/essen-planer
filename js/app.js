@@ -3,7 +3,7 @@ import * as CH from './charts.js';
 import { I as IC } from './icons.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v49';
+export const APP_VERSION = 'v50';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -62,7 +62,7 @@ function render() {
   const base = `<section class="screen ${ui.tabChanged ? 'enter' : ''}" data-key="tab-${ui.tab}">${VIEWS[ui.tab]()}</section>`;
   const pushed = ui.stack.map((p, i) => `<section class="screen push ${i === ui.stack.length - 1 && ui.pushed ? '' : 'noanim'}" style="${i === ui.stack.length - 1 && ui.pushed ? '' : 'animation:none'}" data-key="push-${p.type}-${p.id || ''}">${PAGES[p.type](p)}</section>`).join('');
   const openShop = S.shopping.filter((i) => !i.checked).length;
-  const fab = '<button class="chat-fab" data-act="chat" aria-label="Frag Claude">💬</button>';
+  const fab = '<button class="chat-fab" data-act="chat" aria-label="Frag Tomou">💬</button>';
   const tabbar = `<nav class="tabbar"><div class="brand">🥗 Essensplaner</div>${TABS.map(([k, label]) => `<button data-tab="${k}" class="${ui.tab === k ? 'on' : ''}">${I[k]}<span class="${k === 'topf' ? 'wir-tab' : ''}">${label}</span>${k === 'einkauf' && openShop ? `<i class="dot">${openShop}</i>` : ''}</button>`).join('')}</nav>`;
   app.innerHTML = base + pushed + fab + tabbar;
   app.querySelectorAll('.screen[data-key]').forEach((el) => { if (ui.scroll[el.dataset.key] && !(ui.pushed && el.classList.contains('push'))) el.scrollTop = ui.scroll[el.dataset.key]; });
@@ -119,7 +119,7 @@ function recipeCard(x, servings = S.family.servings) {
   const pct = Math.round(m.score * 100);
   return `<button class="rcard" data-open-recipe="${r.id}">
     ${imgBox(r, 'rimg', `${r.kid && hasKids() ? '<span class="badge kid">⭐ Kind isst mit</span>' : ''}<span class="match">${pct >= 100 ? '✓ Alles da' : `${pct}% da`}</span>`)}
-    <div class="rbody"><div class="t">${esc(r.name)}</div><div class="meta"><span>🔥 ${r.kcal} kcal</span><span>⏱ ${r.time} Min</span>${(() => { const c = perPortion(r, servings); return c ? `<span class="cost">≈ ${eur(c)}</span>` : ''; })()}${r.custom ? '<span>✨ Claude</span>' : ''}${x.fresh?.length ? `<span>🆕 ${esc(x.fresh[0])}</span>` : x.season ? '<span>🍂 Saison</span>' : ''}${m.missing.length && pct < 100 ? `<span>🛒 ${m.missing.length} fehlt</span>` : ''}</div></div>
+    <div class="rbody"><div class="t">${esc(r.name)}</div><div class="meta"><span>🔥 ${r.kcal} kcal</span><span>⏱ ${r.time} Min</span>${(() => { const c = perPortion(r, servings); return c ? `<span class="cost">≈ ${eur(c)}</span>` : ''; })()}${r.custom ? '<span>✨ Tomou</span>' : ''}${x.fresh?.length ? `<span>🆕 ${esc(x.fresh[0])}</span>` : x.season ? '<span>🍂 Saison</span>' : ''}${m.missing.length && pct < 100 ? `<span>🛒 ${m.missing.length} fehlt</span>` : ''}</div></div>
   </button>`;
 }
 
@@ -171,7 +171,7 @@ VIEWS.start = () => {
     <button data-tab="fotos"><span class="qi">📸</span>Vorrat-Foto</button>
     <button data-act="voice"><span class="qi">🎙️</span>Ansagen</button>
     <button data-act="autofill-week"><span class="qi">🪄</span>Woche füllen</button>
-    <button data-act="chat"><span class="qi">💬</span>Frag Claude</button>
+    <button data-act="chat"><span class="qi">💬</span>Frag Tomou</button>
   </div>
   <div class="stagger">
   ${weekStrip()}
@@ -421,7 +421,7 @@ function chatSheet() {
     ui.chatBusy = false;
     if (document.body.contains(sh)) draw(sh);
   };
-  sheet(`<div class="hdr"><button data-new style="color:var(--blue)">Neu</button><h3>💬 Frag Claude</h3><button data-close style="color:var(--blue);font-weight:600">Fertig</button></div>
+  sheet(`<div class="hdr"><button data-new style="color:var(--blue)">Neu</button><h3>💬 Frag Tomou</h3><button data-close style="color:var(--blue);font-weight:600">Fertig</button></div>
     <div data-msgs class="chat"></div>
     <form class="chat-in" data-chatform><input data-q placeholder="Frage stellen …" autocomplete="off" enterkeyhint="send"><button class="btn small" type="submit">Senden</button></form>`, (sh) => {
     sh.classList.add('chat-sheet');
@@ -516,8 +516,8 @@ function finishSheet(items, { store = null, title = 'Einkauf abschließen', date
 }
 
 async function receiptFlow(file) {
-  if (!chatReady()) return errorSheet('Kein KI-Zugang', 'Den Kassenzettel liest Claude. Dafür braucht ihr einen Claude-Schlüssel (Einstellungen > KI) oder die Freigabe durch den Admin.');
-  toast('🧾 Claude liest den Kassenzettel …');
+  if (!chatReady()) return errorSheet('Kein KI-Zugang', 'Den Kassenzettel liest Tomou. Dafür braucht ihr einen Claude-Schlüssel (Einstellungen > KI) oder die Freigabe durch den Admin.');
+  toast('🧾 Tomou liest den Kassenzettel …');
   try {
     const j = await readReceipt(file, S.settings.ai);
     const r = L.receiptItems(j);
@@ -573,7 +573,7 @@ function aheadSheet(focus = freshItems().map(({ i }) => i.name)) {
     <div class="group" data-list></div>
     ${lost.length ? `<p class="footnote">Für ${esc(lost.join(', '))} gibt es in der Sammlung noch kein passendes Gericht.</p>` : ''}
     <div class="btns"><button class="btn" data-plan></button>
-    ${aiReady() ? `<button class="btn secondary" data-ai>✨ 4 neue Rezepte ${focus.length ? `mit ${esc(focus.slice(0, 2).join(' und '))} ` : ''}von Claude</button>` : ''}</div>`, (sh) => {
+    ${aiReady() ? `<button class="btn secondary" data-ai>✨ 4 neue Rezepte ${focus.length ? `mit ${esc(focus.slice(0, 2).join(' und '))} ` : ''}von Tomou</button>` : ''}</div>`, (sh) => {
     draw(sh);
     sh.querySelector('[data-plan]').onclick = () => {
       const entries = meals.filter((_, i) => on[i]).map((m) => ({ id: L.uid(), date: m.date, slot: m.slot, recipeId: m.recipe.id, servings: S.family.servings, cooked: false, ...stamp() }));
@@ -590,14 +590,14 @@ function aheadSheet(focus = freshItems().map(({ i }) => i.name)) {
 
 /** Claude schreibt 4 Rezepte mit den neuen Sachen; sie kommen in eure Sammlung (✨) und werden gleich vorgeschlagen. */
 async function claudeRecipes(focus) {
-  if (ui.aiRecipes) return toast('Claude schreibt schon, einen Moment …');
-  ui.aiRecipes = true; toast('✨ Claude schreibt 4 Rezepte, das dauert etwa 20 Sekunden …');
+  if (ui.aiRecipes) return toast('Tomou schreibt schon, einen Moment …');
+  ui.aiRecipes = true; toast('✨ Tomou schreibt 4 Rezepte, das dauert etwa 20 Sekunden …');
   try {
     const prompt = customRecipePrompt({ focus, pantry: S.pantry.map((i) => i.name).join(', '), catalog: L.catalogForPrompt(),
       people: `${S.family.members.map((m) => m.name).join(', ')} und ein Kind (4)`, dislikes: S.family.dislikes, taste: tasteText(), exclude: [...new Set([...RECIPES.filter((r) => r.custom).map((r) => r.name).slice(-20), ...S.history.slice(-15).map((h) => L.recipeById(h.recipeId)?.name).filter(Boolean)])] });
     const j = extractJson(await askClaude(S.settings.ai, prompt), 'rezepte');
     const list = L.parseCustomRecipes(j);
-    if (!list.length) throw new Error('Claude hat keine brauchbaren Rezepte geliefert. Bitte noch einmal versuchen.');
+    if (!list.length) throw new Error('Tomou hat keine brauchbaren Rezepte geliefert. Bitte noch einmal versuchen.');
     commit((s) => { s.myRecipes = [...(s.myRecipes || []), ...list].slice(-60); });
     L.setCustomRecipes(S.myRecipes);
     toast(`✨ ${list.length} neue Rezepte in eurer Sammlung`);
@@ -870,13 +870,13 @@ VIEWS.einkauf = () => {
       <div class="group">${L.byAisle(v.items).map((it) => row(it, it.price, it.offer)).join('')}</div>`).join('')}
     ${plan.unknown.length ? `<div class="caption">Ohne Preis (irgendwo)</div><div class="group">${plan.unknown.map((it) => row(it, null)).join('')}</div>` : ''}
     ${open.length && singles.length > 1 && !pricesOff() ? `<div class="caption">Alles in einem Laden</div><div class="group plain">${singles.map(([s, v], i) => `<div class="row"><div class="main">${STORES[s].name}${i === 0 ? ' <span class="badge green">günstigster</span>' : ''}</div><span class="val">${eur(v)}</span></div>`).join('')}</div>
-    <p class="footnote">🏷️ = Angebot, das Claude im Netz gefunden hat, mit Quelle (tippen zeigt sie). Alle anderen Preise sind Schätzungen aus typischen Prospekt- und Regalpreisen, keine Live-Preise. Eigene Preise unter Einstellungen > Preise.</p>` : ''}
+    <p class="footnote">🏷️ = Angebot, das Tomou im Netz gefunden hat, mit Quelle (tippen zeigt sie). Alle anderen Preise sind Schätzungen aus typischen Prospekt- und Regalpreisen, keine Live-Preise. Eigene Preise unter Einstellungen > Preise.</p>` : ''}
   ` : `${L.aisleGroups(open).map(([cat, items]) => `<div class="caption">${esc(cat)}</div><div class="group">${items.map((it) => row(it, null)).join('')}</div>`).join('')}`}
   ${done.length ? `<div class="caption" style="display:flex;justify-content:space-between;align-items:center"><span>Erledigt (${done.length})</span><button class="link" data-act="toggle-done" style="font-size:15px;text-transform:none">${S.settings.hideDone !== false ? 'Einblenden' : 'Ausblenden'}</button></div>
     ${S.settings.hideDone !== false ? '' : `<div class="group">${done.map((it) => row(it, null)).join('')}</div>`}
     <p class="footnote">Abgehakt = im Wagen. In den Vorrat kommt es erst beim Abschließen.</p>` : ''}
   ${S.shopping.length ? `<div class="btns two"><button class="btn" data-act="finish-shop">✅ Abschließen</button><label class="btn secondary" style="display:flex;align-items:center;justify-content:center;gap:6px">🧾 Kassenzettel<input type="file" accept="image/*" data-receipt hidden></label></div>
-    <p class="footnote center">Kassenzettel: Claude liest Artikel und echte Preise, du bestätigst vor dem Buchen.</p>` : ''}`;
+    <p class="footnote center">Kassenzettel: Tomou liest Artikel und echte Preise, du bestätigst vor dem Buchen.</p>` : ''}`;
 };
 
 /** Preisplan der Einkaufsliste inkl. gefundener Angebote. */
@@ -897,7 +897,7 @@ function offersCard() {
   const age = o.checked ? Math.round((Date.now() - o.checked) / 36e5) : null;
   return `<div class="card mt" style="display:flex;gap:12px;align-items:center">
     <div style="font-size:30px">🏷️</div>
-    <div style="flex:1;min-width:0"><b>Aktuelle Angebote</b><div class="footnote" style="margin:2px 0 0">${o.checked ? `${valid.length} gültige Angebote · geprüft ${age < 1 ? 'gerade eben' : age < 24 ? `vor ${age} Std.` : `am ${new Date(o.checked).toLocaleDateString('de-DE')}`}${o.plz ? ` für ${esc(o.plz)}` : ''}` : 'Claude sucht die Prospekt-Angebote von Edeka, Penny und Netto für eure Liste.'}</div>
+    <div style="flex:1;min-width:0"><b>Aktuelle Angebote</b><div class="footnote" style="margin:2px 0 0">${o.checked ? `${valid.length} gültige Angebote · geprüft ${age < 1 ? 'gerade eben' : age < 24 ? `vor ${age} Std.` : `am ${new Date(o.checked).toLocaleDateString('de-DE')}`}${o.plz ? ` für ${esc(o.plz)}` : ''}` : 'Tomou sucht die Prospekt-Angebote von Edeka, Penny und Netto für eure Liste.'}</div>
     ${valid.length ? '<button class="link" data-act="show-offers" style="padding:4px 0 0">Alle Angebote mit Quelle ansehen</button>' : ''}</div>
     <button class="btn small" data-act="check-offers" ${ui.searching ? 'disabled' : ''}>${ui.searching === 'offers' ? '<span class="spinner"></span>' : o.checked ? 'Neu prüfen' : 'Prüfen'}</button>
   </div>`;
@@ -1038,12 +1038,12 @@ PAGES.merkliste = () => {
   const next = list.length ? Math.min(...list.map((w) => (w.checked || 0) + WEEK)) : 0;
   return `<div class="navbar"><button class="back" data-back>Zurück</button><button class="action" data-act="watch-add" style="font-size:28px;line-height:1">＋</button></div>
   <h1 class="largetitle">Merkliste ⭐</h1>
-  <p class="subtitle">Eure Hall of Fame: Lieblingsprodukte, egal ob Kaffee oder Kopfhörer. Claude sucht den besten Preis bei offiziellen Händlern.</p>
+  <p class="subtitle">Eure Hall of Fame: Lieblingsprodukte, egal ob Kaffee oder Kopfhörer. Tomou sucht den besten Preis bei offiziellen Händlern.</p>
   ${!list.length ? `<div class="empty-state"><div class="e">⭐</div>Noch nichts auf der Merkliste.<br>Zum Beispiel „Jacobs Krönung 500 g“ oder „AirPods Pro 2“.<div class="btns"><button class="btn" data-act="watch-add">Produkt hinzufügen</button></div></div>` : `
   <div class="group mt">${list.map((w) => { const r = w.result; return `<button class="row chev" data-watch="${w.id}"><div class="ic" style="background:${watchDeal(w) ? 'rgba(52,199,89,.18)' : 'var(--fill)'}">${watchDeal(w) ? '🏷️' : '⭐'}</div>
     <div class="main"><div class="t">${esc(w.name)}</div><div class="s">${!w.checked ? 'Wird geprüft, sobald du auf „Alle prüfen“ tippst' : r?.price != null ? `${eur(r.price)} bei ${esc(r.store || '?')}${r.onSale ? ` · 🏷️ Angebot${r.until ? ` bis ${fmtDay(r.until)}` : ''}` : ''}${w.target ? ` · Wunsch ${eur(w.target)}` : ''}` : 'Kein verlässlicher Preis gefunden'}</div></div>
     ${ui.watchBusy === w.id ? '<span class="spinner" style="border-color:var(--fill);border-top-color:var(--tint)"></span>' : watchDeal(w) ? '<span class="badge green">Zuschlagen</span>' : ''}</button>`; }).join('')}</div>
-  <div class="btns"><button class="btn" data-act="watch-all" ${ui.watchBusy ? 'disabled' : ''}>${ui.watchBusy ? '<span class="spinner"></span> Claude sucht …' : '🔎 Alle jetzt prüfen'}</button></div>`}
+  <div class="btns"><button class="btn" data-act="watch-all" ${ui.watchBusy ? 'disabled' : ''}>${ui.watchBusy ? '<span class="spinner"></span> Tomou sucht …' : '🔎 Alle jetzt prüfen'}</button></div>`}
   <p class="footnote">Einmal pro Woche prüft die App die Preise automatisch, sobald jemand von euch sie öffnet${next ? ` (nächste Prüfung ab ${new Date(next).toLocaleDateString('de-DE')})` : ''}. Ohne geöffnete App kann sie nicht suchen, weil sie keinen eigenen Server hat. Kosten pro Produkt grob 5 bis 30 Cent über euren Claude-Schlüssel (Schätzung). Preise immer über den Link beim Händler prüfen.</p>`;
 };
 
@@ -1074,7 +1074,7 @@ PAGES.rezept = ({ id }) => {
     <button class="btn ck-start" data-act="cook-mode" data-id="${id}"><span>▶</span> Kochmodus starten</button>
     <button class="btn secondary" data-act="plan-recipe" data-id="${id}">📅 In den Wochenplan</button>
     <div class="btns two" style="margin-top:0"><button class="btn secondary ${myFavs().includes(id) ? 'fav-on' : ''}" data-act="toggle-fav" data-id="${id}">${myFavs().includes(id) ? '♥ Mein Favorit' : '♡ Mein Favorit'}</button><button class="btn secondary" data-act="toggle-dislike" data-id="${id}">${(S.avoid || []).includes(id) ? '🚫 Nicht mehr vorschlagen' : '👎 Mögen wir nicht'}</button></div>
-    ${r.custom ? `<p class="footnote center">✨ Von Claude für euch geschrieben${r.created ? ` am ${new Date(r.created).toLocaleDateString('de-DE')}` : ''}. <button class="link" data-act="del-custom" data-id="${id}" style="color:var(--red)">Aus der Sammlung entfernen</button></p>` : ''}
+    ${r.custom ? `<p class="footnote center">✨ Von Tomou für euch geschrieben${r.created ? ` am ${new Date(r.created).toLocaleDateString('de-DE')}` : ''}. <button class="link" data-act="del-custom" data-id="${id}" style="color:var(--red)">Aus der Sammlung entfernen</button></p>` : ''}
     <button class="btn blue" data-act="cook-now" data-id="${id}">🍳 Heute gekocht – Vorrat abziehen</button>
     ${cloudEnabled && cloud.user ? `<button class="btn secondary" data-act="tg-post-recipe" data-id="${id}">🍲 Bei „Wir“ zeigen</button>` : ''}
     ${m.missing.length ? `<button class="btn secondary" data-act="missing-to-shop" data-id="${id}">🛒 ${m.missing.length} fehlende Zutaten auf die Liste</button>` : ''}
@@ -1169,7 +1169,7 @@ PAGES.settings = () => {
     <div class="row"><div class="main">Postleitzahl</div><input data-setting="plz" inputmode="numeric" maxlength="5" value="${esc(s.plz || '')}" placeholder="für regionale Angebote"></div>
     <div class="row"><div class="main">Modell für die Suche</div><select data-setting="searchModel">${PROVIDERS.claude.models.map(([id, label]) => `<option value="${id}" ${(s.searchModel || 'claude-sonnet-5-5') === id ? 'selected' : ''}>${label}</option>`).join('')}</select></div>
   </div>
-  <p class="footnote">Angebote und Merkliste sucht Claude mit Websuche über euren Claude-Schlüssel. Sonnet 5.5 reicht dafür und kostet etwa die Hälfte von Opus. Grob 5 bis 30 Cent pro Suche (Schätzung).</p>
+  <p class="footnote">Angebote und Merkliste sucht Tomou mit Websuche über euren Claude-Schlüssel. Sonnet 5.5 reicht dafür und kostet etwa die Hälfte von Opus. Grob 5 bis 30 Cent pro Suche (Schätzung).</p>
 
   <div class="caption">Läden</div>
   <div class="group">
@@ -1201,7 +1201,7 @@ function outsideSheet() {
   const yesterday = (() => { const d = new Date(); d.setDate(d.getDate() - 1); return L.isoDate(d); })();
   let est = null, rec = null, listening = false;
   const sh = sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>Auswärts gegessen</h3><span style="width:70px"></span></div>
-    <p class="footnote" style="margin:0 0 10px">Schreib oder sag, was du gegessen hast. Claude schätzt die Kalorien, du kannst alles noch ändern. Es zählt nur für ${esc(member().name)}, der Vorrat bleibt, wie er ist.</p>
+    <p class="footnote" style="margin:0 0 10px">Schreib oder sag, was du gegessen hast. Tomou schätzt die Kalorien, du kannst alles noch ändern. Es zählt nur für ${esc(member().name)}, der Vorrat bleibt, wie er ist.</p>
     <div style="display:flex;gap:10px;align-items:flex-start"><textarea data-said style="min-height:84px;flex:1" placeholder="z. B. gestern Abend Bifteki mit Kartoffeln, Reis, Salat und Metaxa-Soße"></textarea>${SR ? '<button class="mic" data-mic aria-label="Ansagen" style="width:52px;height:52px;font-size:22px;flex:none">🎙️</button>' : ''}</div>
     <div class="btns"><button class="btn" data-est>✨ Kalorien schätzen</button></div>
     <div data-result></div>`);
@@ -1240,10 +1240,10 @@ function outsideSheet() {
     const text = ta.value.trim();
     if (!text) return toast('Schreib kurz, was du gegessen hast');
     if (!chatReady()) { form({ name: text.slice(0, 60), date: /gestern/i.test(text) ? yesterday : today(), slot: /mittag/i.test(text) ? 'Mittag' : /früh/i.test(text) ? 'Frühstück' : 'Abend', kcal: '' }); return toast('Ohne Claude-Zugang: Kalorien bitte selbst eintragen'); }
-    const b = ev.currentTarget; b.disabled = true; b.innerHTML = '<span class="spinner"></span> Claude schätzt …';
+    const b = ev.currentTarget; b.disabled = true; b.innerHTML = '<span class="spinner"></span> Tomou schätzt …';
     try {
       const j = extractJson(await askClaude(S.settings.ai, outsideMealPrompt(text, `${dayName(today(), true)} (${today()}), ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr`), { maxTokens: 1500 }), 'kcal');
-      if (!j) throw new Error('Claude hat keine Schätzung geliefert. Bitte noch einmal versuchen.');
+      if (!j) throw new Error('Tomou hat keine Schätzung geliefert. Bitte noch einmal versuchen.');
       est = { name: String(j.name || text).slice(0, 80), date: /^\d{4}-\d{2}-\d{2}$/.test(j.datum) && j.datum <= today() ? j.datum : today(), slot: ['Frühstück', 'Mittag', 'Abend', 'Snack'].includes(j.mahlzeit) ? j.mahlzeit : 'Abend',
         kcal: Math.round(Number(j.kcal) || 0), protein: Math.round(Number(j.eiweiss_g) || 0) || null, carbs: Math.round(Number(j.kohlenhydrate_g) || 0) || null, fat: Math.round(Number(j.fett_g) || 0) || null,
         parts: Array.isArray(j.teile) ? j.teile.filter((t) => Array.isArray(t)).slice(0, 8).map(([n, k]) => [String(n).slice(0, 40), Math.round(Number(k) || 0)]) : [], hint: j.hinweis ? String(j.hinweis).slice(0, 200) : '' };
@@ -1364,12 +1364,12 @@ function tasteSheet(first) {
     if (save) {
       const note = sh.querySelector('[data-taste-note]').value.trim().slice(0, 200);
       commit((s) => { s.family.cuisines = CUISINES.map((c) => c.id).filter((id) => pick.has(id)); s.family.cuisineNote = note; });
-      toast(pick.size || note ? 'Gespeichert. Claude richtet Vorschläge danach aus.' : 'Gespeichert');
+      toast(pick.size || note ? 'Gespeichert. Tomou richtet Vorschläge danach aus.' : 'Gespeichert');
     }
     closeSheet();
   };
   const sh = sheet(`<div class="hdr"><button class="action" data-taste-later style="color:var(--blue)">${first ? 'Später' : 'Abbrechen'}</button><h3>Was esst ihr gern?</h3><button class="action" data-taste-save style="color:var(--blue);font-weight:600">Fertig</button></div>
-    <p class="footnote" style="margin:4px 0 14px;text-align:center">Tippt alles an, was euch schmeckt. Claude schlägt dann vor allem solche Gerichte vor, unabhängig vom Abnehmen. Später in den Einstellungen änderbar.</p>
+    <p class="footnote" style="margin:4px 0 14px;text-align:center">Tippt alles an, was euch schmeckt. Tomou schlägt dann vor allem solche Gerichte vor, unabhängig vom Abnehmen. Später in den Einstellungen änderbar.</p>
     <div class="taste-grid no-ic">${CUISINES.map((c) => `<button class="taste ${pick.has(c.id) ? 'on' : ''}" data-taste="${c.id}"><span class="te">${c.emoji}</span><span>${esc(c.label)}</span></button>`).join('')}</div>
     <div class="group mt"><div class="row"><input data-taste-note value="${esc(S.family.cuisineNote || '')}" placeholder="Sonst noch? z. B. Omas Rouladen, Thai-Curry" style="text-align:left;width:100%"></div></div>
     <div class="btns"><button class="btn" data-taste-save>Fertig</button></div>`);
@@ -1658,17 +1658,17 @@ const ACT = {
   'show-offers': () => offersSheet(),
   'watch-add': () => watchEditSheet(),
   'watch-all': () => {
-    if (!searchReady()) return errorSheet('Preissuche braucht Claude', 'Trag in den Einstellungen unter „KI“ deinen Claude-Schlüssel ein.');
+    if (!searchReady()) return errorSheet('Preissuche braucht Tomou', 'Trag in den Einstellungen unter „KI“ deinen Claude-Schlüssel ein.');
     runWatch(S.watch.map((w) => w.id), true);
   },
   'check-offers': async () => {
-    if (!searchReady()) return errorSheet('Preissuche braucht Claude', 'Trag in den Einstellungen unter „KI“ deinen Claude-Schlüssel ein. Die Suche kostet pro Durchgang grob 5 bis 30 Cent (Schätzung).');
+    if (!searchReady()) return errorSheet('Preissuche braucht Tomou', 'Trag in den Einstellungen unter „KI“ deinen Claude-Schlüssel ein. Die Suche kostet pro Durchgang grob 5 bis 30 Cent (Schätzung).');
     if (!S.settings.plz) return plzSheet(() => ACT['check-offers']());
     const items = S.shopping.filter((i) => !i.checked);
     if (!items.length) return toast('Die Einkaufsliste ist leer.');
     if (ui.searching) return;
     ui.searching = 'offers'; render();
-    toast('Claude sucht Angebote … das dauert 1–2 Minuten');
+    toast('Tomou sucht Angebote … das dauert 1–2 Minuten');
     try {
       const prompt = offersPrompt({ items: items.map((i) => { const p = L.productOf(i.name); return { name: i.name, pack: p ? L.fmtQty(p.pack, p.unit) : '' }; }), stores: S.settings.stores, plz: S.settings.plz, today: today() });
       const text = await webResearch({ ...S.settings.ai, searchModel: S.settings.searchModel }, prompt, { maxSearches: 10 });
@@ -1973,10 +1973,10 @@ function watchSheet(id) {
       : `<div class="empty-state" style="padding:16px"><div class="e">🔍</div>${w.checked ? 'Kein verlässlicher Preis gefunden.' : 'Noch nicht geprüft.'}</div>`}
     ${w.typed ? `<p class="footnote">Getippt: „${esc(w.typed)}“, korrigiert zu „${esc(w.name)}“.</p>` : ''}
     ${(r?.variants || []).length ? `<div class="caption">Welches genau? Antippen, dann suche ich gezielt danach</div><div class="chips" style="flex-wrap:wrap">${r.variants.map((v, i) => `<button class="chip" data-variant="${i}">${esc(v)}</button>`).join('')}</div>` : ''}
-    ${r?.hint ? `<p class="footnote">Hinweis von Claude: ${esc(r.hint)}</p>` : ''}
+    ${r?.hint ? `<p class="footnote">Hinweis von Tomou: ${esc(r.hint)}</p>` : ''}
     <p class="footnote">${w.checked ? `Geprüft am ${new Date(w.checked).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}.` : ''}${w.target ? ` Wunschpreis: ${eur(w.target)}.` : ''} Preise können sich schnell ändern, bitte beim Händler prüfen.</p>
     <div class="btns"><button class="btn" data-check>🔎 Jetzt prüfen</button><button class="btn secondary" data-edit>Bearbeiten</button><button class="btn danger" data-del>Von der Merkliste nehmen</button></div>`, (sh) => {
-    sh.querySelector('[data-check]').onclick = () => { closeSheet(); if (!searchReady()) return errorSheet('Preissuche braucht Claude', 'Trag in den Einstellungen unter „KI“ deinen Claude-Schlüssel ein.'); runWatch([id], true); };
+    sh.querySelector('[data-check]').onclick = () => { closeSheet(); if (!searchReady()) return errorSheet('Preissuche braucht Tomou', 'Trag in den Einstellungen unter „KI“ deinen Claude-Schlüssel ein.'); runWatch([id], true); };
     sh.querySelector('[data-edit]').onclick = () => { closeSheet(true); watchEditSheet(id); };
     sh.querySelectorAll('[data-variant]').forEach((b) => (b.onclick = () => {
       const v = r.variants[Number(b.dataset.variant)];
@@ -1993,7 +1993,7 @@ async function runWatch(ids, manual = false) {
   if (!ids.length) return;
   if (ui.watchBusy) { if (manual) toast('Die Suche läuft schon …'); return; }
   commit((s) => { s.watchRun = Date.now(); });
-  if (manual) toast(`Claude sucht ${ids.length === 1 ? '' : `${ids.length} Produkte `}… etwa 20 Sekunden${ids.length > 1 ? ' pro Produkt' : ''}`);
+  if (manual) toast(`Tomou sucht ${ids.length === 1 ? '' : `${ids.length} Produkte `}… etwa 20 Sekunden${ids.length > 1 ? ' pro Produkt' : ''}`);
   let deals = 0, done = 0, lastErr = null;
   for (const id of ids) {
     const w = S.watch.find((x) => x.id === id);
@@ -2039,7 +2039,7 @@ function autoWatch() {
 function plzSheet(then) {
   sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>Eure Postleitzahl</h3><span style="width:70px"></span></div>
     <div class="group"><div class="row"><input data-plz inputmode="numeric" maxlength="5" placeholder="z. B. 70173" value="${esc(S.settings.plz || '')}" style="text-align:left"></div></div>
-    <p class="footnote">Prospekt-Angebote gelten oft nur regional. Die Postleitzahl geht nur mit der Suchanfrage an Claude.</p>
+    <p class="footnote">Prospekt-Angebote gelten oft nur regional. Die Postleitzahl geht nur mit der Suchanfrage an Tomou.</p>
     <div class="btns"><button class="btn" data-ok>Weiter</button></div>`, (sh) => {
     sh.querySelector('[data-ok]').onclick = () => {
       const v = sh.querySelector('[data-plz]').value.trim();
@@ -2057,8 +2057,8 @@ function offersSheet() {
     ${by.map(([s, l]) => `<div class="store-h"><span class="store-logo" style="background:${STORES[s].color};color:${STORES[s].text}">${STORES[s].name.toUpperCase()}</span></div>
       <div class="group">${l.map((x) => `<a class="row" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:none"><div class="main"><div class="t">${esc(x.product)}</div><div class="s">für „${esc(x.name)}“${x.amount ? ` · ${esc(x.amount)}` : ''} · ${offerWhen(x)} · Quelle ↗</div></div><span class="val">${eur(x.price)}</span></a>`).join('')}</div>`).join('')}
     ${!list.length ? '<div class="empty-state"><div class="e">🔍</div>Für eure Liste gerade keine Angebote gefunden.</div>' : ''}
-    ${o.hint ? `<p class="footnote">Hinweis von Claude: ${esc(o.hint)}</p>` : ''}
-    <p class="footnote">Gefunden von Claude im Netz am ${o.checked ? new Date(o.checked).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '–'}${o.plz ? ` für PLZ ${esc(o.plz)}` : ''}. Angebote können regional abweichen oder ausverkauft sein. Tippe auf ein Angebot, um die Quelle zu prüfen.</p>`);
+    ${o.hint ? `<p class="footnote">Hinweis von Tomou: ${esc(o.hint)}</p>` : ''}
+    <p class="footnote">Gefunden von Tomou im Netz am ${o.checked ? new Date(o.checked).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '–'}${o.plz ? ` für PLZ ${esc(o.plz)}` : ''}. Angebote können regional abweichen oder ausverkauft sein. Tippe auf ein Angebot, um die Quelle zu prüfen.</p>`);
 }
 
 /** Nach einer Analyse: Ist schon ein Vorrat da, zeigt der Vorher-Nachher-Vergleich, was sich geändert hat. */
@@ -3269,7 +3269,7 @@ const TOUR_KEY = 'essen-tour';
 const TOUR = [
   { v: 0, tab: 'start', t: 'Willkommen im Essensplaner 👋', s: 'Ich zeige dir in zwei Minuten, wie alles funktioniert. Ich lese dir alles vor. Oben rechts kannst du mich stumm schalten, und mit Weiter geht es zum nächsten Schritt.' },
   { v: 0, tab: 'start', sel: '.nextmeal', t: 'Euer nächstes Essen', s: 'Hier steht immer, was als Nächstes auf dem Tisch kommt, mit Preis pro Portion und was im Vorrat schon da ist. Ein Tipp, und du kannst kochen oder tauschen.' },
-  { v: 0, tab: 'start', sel: '.quick', t: 'Schnell erledigt', s: 'Mach ein Foto vom Kühlschrank, sag einfach an, was du gekauft hast, lass die Woche automatisch füllen, oder frag Claude etwas zum Essen.' },
+  { v: 0, tab: 'start', sel: '.quick', t: 'Schnell erledigt', s: 'Mach ein Foto vom Kühlschrank, sag einfach an, was du gekauft hast, lass die Woche automatisch füllen, oder frag Tomou etwas zum Essen.' },
   { v: 45, tab: 'start', sel: '.wstrip', t: 'Gerichte verschieben', s: 'Halte ein Gericht kurz gedrückt und zieh es auf einen anderen Tag. Liegt dort schon etwas, werden die beiden getauscht. Das geht auch im Wochenplan.' },
   { v: 0, tab: 'plan', sel: '.tabbar [data-tab="plan"]', t: 'Der Wochenplan', s: 'Hier siehst du die ganze Woche, Mittag und Abend. Tippe auf ein leeres Feld, um etwas einzuplanen. Was fehlt, kommt auf die Einkaufsliste.' },
   { v: 0, tab: 'vorrat', sel: '.tabbar [data-tab="vorrat"]', t: 'Euer Vorrat', s: 'Alles, was zu Hause ist, mit Menge und Preis. Nach links wischen löscht einen Eintrag. Tippe auf einen Eintrag, um zu buchen, was damit passiert ist.' },
@@ -3281,12 +3281,13 @@ const TOUR = [
   { v: 45, kid: true, tab: 'start', sel: '.kids-pill', alt: '.navbar [data-push="settings"]', t: 'Kinder-Modus', s: 'Unter Einstellungen, Kinder legt ihr eure Kinder an. Dann dürfen sie sich ein Essen wünschen. Der Wunsch erscheint gelb im Plan, und erst wenn ein Erwachsener ja sagt, kommt er auf die Einkaufsliste.' },
   { v: 45, tab: 'start', sel: '.fruit-card', t: 'Obst und Gemüse zwischendurch', s: 'Ab und zu erinnere ich euch an frisches Obst und Gemüse aus dem Vorrat, mit einer Idee, wie man es roh snacken kann. Erledigt bucht es als gegessen, Später fragt in ein paar Stunden nochmal.' },
   { v: 46, kid: true, tab: 'start', sel: '.kids-pill', alt: '.navbar [data-push="settings"]', t: 'Kinder-Modus in ihrer Farbe', s: 'Jedes Kind bekommt jetzt seine eigene Farbe, zum Beispiel hellblau oder rosa. Oben gibt es die Reiter Für mich mit ihren Lieblingen und Ideen mit neuen Gerichten.' },
-  { v: 46, tab: 'start', sel: '.navbar [data-push="settings"]', t: 'Viel mehr Küchen', s: 'Unter Einstellungen, Küchen-Vorlieben gibt es jetzt 36 Küchen, von Griechisch und Mexikanisch über Thai und Japanisch bis Kroatisch. Dazu kommen neue Rezepte, und Claude schlägt passende Gerichte vor.' },
+  { v: 46, tab: 'start', sel: '.navbar [data-push="settings"]', t: 'Viel mehr Küchen', s: 'Unter Einstellungen, Küchen-Vorlieben gibt es jetzt 36 Küchen, von Griechisch und Mexikanisch über Thai und Japanisch bis Kroatisch. Dazu kommen neue Rezepte, und Tomou schlägt passende Gerichte vor.' },
   { v: 46, tab: 'vorrat', sel: '.toast', alt: '.tabbar [data-tab="vorrat"]', t: 'Rückgängig unten', s: 'Hinweise und Rückgängig erscheinen jetzt unten über der Leiste, damit du sie gut mit dem Daumen erreichst.' },
   { v: 48, tab: 'vorrat', sel: '.tabbar [data-tab="vorrat"]', t: 'Tipps beim Benutzen', s: 'Wenn du eine Seite zum ersten Mal öffnest, zeige ich dir unten einen kurzen Tipp, zum Beispiel wie Wischen zum Löschen oder für Verdorbenes geht. Mit Verstanden ist er weg.' },
   { v: 48, tab: 'topf', sel: '.navbar', alt: '.tabbar [data-tab="topf"]', t: 'Dein Spitzname im Wir', s: 'Im Wir sehen alle Familien deinen Spitznamen. Wähle einen freundlichen Namen. Beleidigende oder anstößige Namen lässt die App nicht zu.' },
   { v: 49, tab: 'topf', sel: '.tabbar [data-tab="topf"]', t: 'Wir ist anonym', s: 'Im Wir gibt es nur noch einen Namen, deinen Spitznamen. Niemand sieht, zu welcher Familie du gehörst. Bitte keinen echten Namen verwenden.' },
   { v: 49, tab: 'start', sel: '.tabbar', t: 'Tipps zu allen Funktionen', s: 'Beim Benutzen zeige ich dir nach und nach kurze Tipps zu allen Funktionen, immer einen. Mit Keine Tipps mehr schaltest du sie ab.' },
+  { v: 50, tab: 'start', sel: '[data-act="chat"]', t: 'Das ist Tomou', s: 'Euer Küchen-Assistent hat jetzt einen Namen: Tomou. Er beantwortet Fragen, schreibt Rezepte, liest Kassenzettel und sucht Angebote.' },
   { v: 0, tab: 'start', t: 'Fertig! 🎉', s: 'Das war es. Die Einführung findest du jederzeit unter Einstellungen. Wenn es Neues gibt, zeige ich es dir beim nächsten Öffnen. Guten Appetit!' },
 ];
 const TOUR_V = Math.max(...TOUR.map((x) => x.v));
@@ -3541,7 +3542,7 @@ const HINTS = [
   { id: 'start-ansagen', tab: 'start', sel: '[data-act="voice"]', t: 'Einfach ansagen', s: 'Sag zum Beispiel: zwei Gurken und ein Liter Milch. Ich trage es in den Vorrat oder auf die Liste ein.' },
   { id: 'start-fav', tab: 'start', sel: '[data-push="favoriten"]', t: 'Deine Favoriten', s: 'Hier liegen deine Lieblingsgerichte. Jeder in der Familie hat seine eigenen.' },
   { id: 'start-kinder', tab: 'start', sel: '.kids-pill', t: 'Kinder-Modus', s: 'Hier wünscht sich euer Kind mit Bildern ein Essen. Der Wunsch erscheint gelb im Plan, bis ein Erwachsener ja sagt.' },
-  { id: 'start-chat', tab: 'start', sel: '[data-act="chat"]', t: 'Frag Claude', s: 'Fragen rund ums Kochen, Ersatz für eine Zutat oder eine Idee für heute Abend: einfach hier fragen.' },
+  { id: 'start-chat', tab: 'start', sel: '[data-act="chat"]', t: 'Frag Tomou', s: 'Fragen rund ums Kochen, Ersatz für eine Zutat oder eine Idee für heute Abend: einfach hier fragen.' },
   { id: 'plan-auto', tab: 'plan', sel: '[data-act="autofill"]', t: 'Woche automatisch füllen', s: 'Ich plane die Woche passend zu eurem Vorrat und Geschmack. Einzelne Gerichte könnt ihr danach tauschen.' },
   { id: 'plan-einkauf', tab: 'plan', sel: '[data-act="plan-to-shop"], [data-act="soon-to-shop"]', t: 'Zutaten auf die Liste', s: 'Was für die geplanten Gerichte fehlt, kommt mit einem Tipp auf die Einkaufsliste.' },
   { id: 'plan-clever', tab: 'plan', sel: '[data-act="toggle-clever"]', t: 'Clever kochen', s: 'Mittags schnelle Gerichte, abends solche, die man am nächsten Tag aufwärmen kann.' },
