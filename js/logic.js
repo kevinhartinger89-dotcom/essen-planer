@@ -393,6 +393,15 @@ export function seasonFit(r, month = new Date().getMonth() + 1) {
 // ---------- Küchen-Vorlieben ----------
 let LIKES = [];
 /** Lieblingsküchen der Familie (IDs aus CUISINES). Gilt für alle Ranglisten, bis sie neu gesetzt werden. */
+// No-Gos der Familie ("Fisch, Pilze"): solche Rezepte schlägt die App nicht mehr vor.
+const NOGO_WORDS = { fisch: ['fisch', 'lachs', 'thunfisch', 'kabeljau', 'seelachs', 'garnele', 'forelle', 'hering', 'sardine'], meeresfruechte: ['garnele', 'muschel', 'tintenfisch'], rind: ['rind', 'beef'], pilze: ['pilz', 'champignon', 'shiitake', 'steinpilz'], scharf: ['chili', 'jalape', 'sambal', 'harissa', 'scharf'], nuesse: ['nuss', 'mandel', 'erdnuss', 'cashew', 'pistazie'], schwein: ['schwein', 'speck', 'schinken', 'salami', 'chorizo'], gefluegel: ['hähnchen', 'haehnchen', 'pute', 'huhn', 'chicken'], ei: ['ei ', 'eier'], milch: ['milch', 'käse', 'kaese', 'sahne', 'joghurt', 'quark', 'butter'], gluten: ['nudel', 'spaghetti', 'brot', 'mehl', 'spätzle', 'maultasche', 'couscous', 'bulgur'] };
+let NOGO = [];
+const nogoKey = (w) => w.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z]/g, '');
+export function setDislikes(text = '') {
+  NOGO = String(text || '').split(/[,;\n]+/).map((w) => w.trim()).filter((w) => w.length >= 3).flatMap((w) => NOGO_WORDS[nogoKey(w)] || NOGO_WORDS[nogoKey(w).replace(/e?n$/, '')] || [w.toLowerCase()]);
+}
+export const isNoGo = (r) => NOGO.length > 0 && [r.name, ...(r.ing || []).map(([n]) => n)].some((t) => { const x = ` ${String(t).toLowerCase()} `; return NOGO.some((w) => x.includes(w.endsWith(' ') ? ` ${w}` : w)); });
+
 export function setCuisineLikes(list = []) { LIKES = (list || []).filter((id) => CUISINES.some((c) => c.id === id)); }
 export const cuisineLikes = () => LIKES;
 export const cuisineLabel = (id) => CUISINES.find((c) => c.id === id)?.label || id;
@@ -461,7 +470,7 @@ export function cuisineBoost(r, likes = LIKES) {
 
 export function rankRecipes(pantry, servings, { meal, kidOnly, recent = [], favs = [], month = new Date().getMonth() + 1, now = Date.now(), likes = LIKES, cheat = false } = {}) {
   return RECIPES
-    .filter((r) => !!r.cheat === !!cheat)
+    .filter((r) => !!r.cheat === !!cheat && !isNoGo(r))
     .filter((r) => (!meal || r.meal === meal || (meal === 'Hauptgericht' && r.meal === 'Suppe')) && (!kidOnly || r.kid))
     .map((r) => {
       const m = recipeMatch(r, pantry, servings);
