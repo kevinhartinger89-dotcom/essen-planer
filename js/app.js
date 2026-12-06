@@ -3,7 +3,7 @@ import * as CH from './charts.js';
 import { I as IC } from './icons.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v47';
+export const APP_VERSION = 'v48';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -2759,6 +2759,8 @@ function profileSheet() {
     sh.querySelector('[data-ok]').onclick = async () => {
       const v = Object.fromEntries([...sh.querySelectorAll('[data-f]')].map((i) => [i.dataset.f, i.value.trim()]));
       if (!/^[a-z0-9_.]{3,24}$/.test(v.nickname)) { hint.style.color = 'var(--red)'; hint.textContent = 'Bitte einen Nickname mit 3–24 Zeichen (a–z, 0–9, Punkt, Unterstrich).'; return nick.focus(); }
+      const bad = L.badName(v.nickname) || (v.display_name && L.badName(v.display_name).replace('reserviert', 'reserviert (Anzeigename)'));
+      if (bad) { hint.style.color = 'var(--red)'; hint.textContent = bad; return nick.focus(); }
       try {
         if (!(await C.nicknameFree(v.nickname))) { hint.style.color = 'var(--red)'; hint.textContent = 'Diesen Nickname gibt es schon. Bitte einen anderen.'; return; }
         await C.saveSocialProfile({ ...v, avatar_path: avatar });
@@ -3275,6 +3277,7 @@ const TOUR = [
   { v: 46, tab: 'start', sel: '.kids-pill', alt: '.navbar [data-push="settings"]', t: 'Kinder-Modus in ihrer Farbe', s: 'Jedes Kind bekommt jetzt seine eigene Farbe, zum Beispiel hellblau oder rosa. Oben gibt es die Reiter Für mich mit ihren Lieblingen und Ideen mit neuen Gerichten.' },
   { v: 46, tab: 'start', sel: '.navbar [data-push="settings"]', t: 'Viel mehr Küchen', s: 'Unter Einstellungen, Küchen-Vorlieben gibt es jetzt 36 Küchen, von Griechisch und Mexikanisch über Thai und Japanisch bis Kroatisch. Dazu kommen neue Rezepte, und Claude schlägt passende Gerichte vor.' },
   { v: 46, tab: 'vorrat', sel: '.toast', alt: '.tabbar [data-tab="vorrat"]', t: 'Rückgängig unten', s: 'Hinweise und Rückgängig erscheinen jetzt unten über der Leiste, damit du sie gut mit dem Daumen erreichst.' },
+  { v: 48, tab: 'topf', sel: '.navbar', alt: '.tabbar [data-tab="topf"]', t: 'Dein Spitzname im Wir', s: 'Im Wir sehen alle Familien deinen Spitznamen. Wähle einen freundlichen Namen. Beleidigende oder anstößige Namen lässt die App nicht zu.' },
   { v: 0, tab: 'start', t: 'Fertig! 🎉', s: 'Das war es. Die Einführung findest du jederzeit unter Einstellungen. Wenn es Neues gibt, zeige ich es dir beim nächsten Öffnen. Guten Appetit!' },
 ];
 const TOUR_V = Math.max(...TOUR.map((x) => x.v));

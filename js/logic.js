@@ -1035,3 +1035,24 @@ export function stepIngredients(text, ing, servings) {
     return keys.some((k) => t.includes(k) || t.includes(stemPhrase(k)) || (k.includes(' ') ? false : t.split(' ').some((w) => w.length > 3 && stemWord(w) === stemWord(k))));
   }).map(([name, q]) => ({ name, qty: needQty(name, q, servings), unit: unitOf(name) }));
 }
+
+// ---------------- Nicknames: keine anstößigen oder irreführenden Namen ----------------
+// Wortstämme (werden auch innerhalb längerer Namen erkannt). Bewusst nur eindeutige Stämme, damit z. B. "klasse" frei bleibt.
+export const BAD_NAME_STEMS = ['fick', 'fuck', 'fotze', 'votze', 'hure', 'nutte', 'wichs', 'wixx', 'wixer', 'wichser', 'arschloch', 'schlampe', 'missgeburt', 'spast', 'behindert', 'neger', 'nigger', 'nigga', 'kanake', 'zigeuner', 'schwuchtel', 'tunte', 'faggot', 'tranny', 'hitler', 'nazi', 'heilhitl', 'siegheil', 'sieg.heil', 'ss88', 'hh88', 'adolf', 'reich3', 'drittesreich', 'judensau', 'kinderfick', 'paedo', 'porno', 'porn', 'penis', 'pimmel', 'schwanz', 'muschi', 'titten', 'vagina', 'dildo', 'sperma', 'blowjob', 'cumshot', 'bitch', 'cunt', 'pussy', 'whore', 'slut', 'retard', 'vergewalt', 'raping', 'mongol0id', 'spasti', 'kokain', 'cocaine', 'heroin', 'scheisse', 'shit', 'kacke', 'pisser', 'bastard', 'drecksau', 'hurensohn', 'toetet', 'sex'];
+// Ganze Namen, die nach offizieller Stelle aussehen
+export const RESERVED_NAMES = ['admin', 'administrator', 'support', 'moderator', 'mod', 'team', 'essensplaner', 'claude', 'anthropic', 'official', 'offiziell', 'system', 'root', 'wir'];
+const ALLOW_INSIDE = ['essex', 'sussex', 'sextett', 'sexta', 'shiitake', 'shitake'];
+/** Liefert einen Grund (Text), wenn der Name nicht geht, sonst ''. */
+export function badName(raw = '') {
+  const low = String(raw).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
+  const leet = low.replace(/0/g, 'o').replace(/1|!|\|/g, 'i').replace(/3/g, 'e').replace(/4|@/g, 'a').replace(/5|\$/g, 's').replace(/7/g, 't').replace(/8/g, 'b');
+  const flat = leet.replace(/[^a-z]/g, '');
+  const keepDigits = low.replace(/[^a-z0-9]/g, '');
+  if (RESERVED_NAMES.includes(low.replace(/[^a-z0-9]/g, '')) || /^(admin|support|moderator|essensplaner|claude)[._]?/.test(low)) return 'Dieser Name ist für das Team reserviert.';
+  const hay = [flat, keepDigits, flat.replace(/(.)\1+/g, '$1')];
+  for (const st of BAD_NAME_STEMS) {
+    const s = st.replace(/[^a-z0-9]/g, '');
+    if (hay.some((h) => h.includes(s)) && !ALLOW_INSIDE.some((ok) => hay.some((h) => h.includes(ok)) && ok.includes(s))) return 'Bitte einen freundlichen Namen ohne anstößige Wörter wählen.';
+  }
+  return '';
+}

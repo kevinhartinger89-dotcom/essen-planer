@@ -53,3 +53,39 @@ end;
 $$;
 revoke all on function public.admin_family_delete(uuid) from public, anon;
 grant execute on function public.admin_family_delete(uuid) to authenticated;
+
+
+-- Nicknames bei „Wir“: keine anstößigen oder offiziell wirkenden Namen (gleiche Liste wie in der App, js/logic.js).
+create or replace function public.social_name_bad(n text) returns boolean
+language plpgsql immutable set search_path = public as $$
+declare
+  low text := translate(lower(coalesce(n, '')), 'äöüß', 'aous');
+  flat text := regexp_replace(translate(low, '013457@$!|8', 'oieastasiib'), '[^a-z]', '', 'g');
+  digits text := regexp_replace(low, '[^a-z0-9]', '', 'g');
+  dedup text := regexp_replace(flat, '(.)\1+', '\1', 'g');
+  st text;
+begin
+  if digits = any(array['admin','administrator','support','moderator','mod','team','essensplaner','claude','anthropic','official','offiziell','system','root','wir']) then return true; end if;
+  foreach st in array array['fick','fuck','fotze','votze','hure','nutte','wichs','wixx','wixer','wichser','arschloch','schlampe','missgeburt','spast','behindert','neger','nigger','nigga','kanake','zigeuner','schwuchtel','tunte','faggot','tranny','hitler','nazi','heilhitl','siegheil','siegheil','ss88','hh88','adolf','reich3','drittesreich','judensau','kinderfick','paedo','porno','porn','penis','pimmel','schwanz','muschi','titten','vagina','dildo','sperma','blowjob','cumshot','bitch','cunt','pussy','whore','slut','retard','vergewalt','raping','mongol0id','spasti','kokain','cocaine','heroin','scheisse','shit','kacke','pisser','bastard','drecksau','hurensohn','toetet','sex'] loop
+    if (position(st in flat) > 0 or position(st in digits) > 0 or position(st in dedup) > 0)
+       and not (st in ('sex', 'shit') and (flat ~ '(essex|sussex|sextett|sexta|shiitake|shitake)' or dedup ~ 'shitake')) then
+      return true;
+    end if;
+  end loop;
+  return false;
+end $$;
+
+create or replace function public.social_name_check() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if public.social_name_bad(new.nickname) or (coalesce(new.display_name, '') <> '' and public.social_name_bad(new.display_name)) then
+    raise exception 'Bitte einen freundlichen Namen ohne anstößige Wörter wählen.';
+  end if;
+  return new;
+end $$;
+do $$ begin
+  if to_regclass('public.social_profiles') is not null then
+    drop trigger if exists name_check on public.social_profiles;
+    create trigger name_check before insert or update on public.social_profiles for each row execute function public.social_name_check();
+  end if;
+end $$;
