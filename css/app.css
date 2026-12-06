@@ -1180,3 +1180,15 @@ body.is-dragging .screen { touch-action: none; }
 .toast-undo { background: var(--tint); color: #fff; border: 0; border-radius: 12px; }
 @keyframes toastUp { from { transform: translate(-50%, 24px) scale(.96); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
 @keyframes toastDown { to { transform: translate(-50%, 18px) scale(.97); opacity: 0; } }
+
+/* Tipps beim ersten Benutzen (v48) */
+.hint-tip { position: fixed; left: 12px; right: 12px; bottom: calc(var(--tabh) + var(--safe-b) + 14px); max-width: 460px; margin: 0 auto; z-index: 70; background: color-mix(in srgb, var(--bg2, #fff) 88%, transparent); backdrop-filter: blur(22px) saturate(1.6); -webkit-backdrop-filter: blur(22px) saturate(1.6); color: var(--label); border-radius: 20px; padding: 12px 16px 10px; box-shadow: 0 14px 40px rgba(0,0,0,.22); border: .5px solid var(--sep, rgba(0,0,0,.1)); animation: tcIn .35s var(--spring) both; }
+.hint-tip.out { animation: hintOut .25s both; }
+.hint-tip .ht-t { font-weight: 700; font-size: 16px; }
+.hint-tip p { margin: 4px 0 8px; font-size: 15px; line-height: 1.35; color: var(--label2, inherit); }
+.hint-tip .ht-b { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.hint-on { position: relative; z-index: 1; outline: 2.5px solid var(--accent, var(--blue)); outline-offset: 2px; border-radius: 14px; animation: hintPulse 1.6s ease-in-out 3; }
+@keyframes hintPulse { 50% { outline-offset: 6px; } }
+@keyframes hintOut { to { opacity: 0; translate: 0 10px; } }
+.hint-peek > .row { animation: swipePeek 2.6s ease-in-out .4s 2; }
+@keyframes swipePeek { 20%, 35% { transform: translateX(96px); } 55% { transform: translateX(0); } 70%, 85% { transform: translateX(-96px); } 100% { transform: translateX(0); } }

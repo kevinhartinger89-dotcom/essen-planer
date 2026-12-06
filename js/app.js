@@ -58,6 +58,7 @@ function render() {
   L.setSwipes(S.swipes || []);
   if (!S.onboarded) { app.innerHTML = onboarding(); bind(app); return; }
   maybeAskTaste();
+  clearTimeout(ui.hintT); ui.hintT = setTimeout(maybeHint, 1400);
   const base = `<section class="screen ${ui.tabChanged ? 'enter' : ''}" data-key="tab-${ui.tab}">${VIEWS[ui.tab]()}</section>`;
   const pushed = ui.stack.map((p, i) => `<section class="screen push ${i === ui.stack.length - 1 && ui.pushed ? '' : 'noanim'}" style="${i === ui.stack.length - 1 && ui.pushed ? '' : 'animation:none'}" data-key="push-${p.type}-${p.id || ''}">${PAGES[p.type](p)}</section>`).join('');
   const openShop = S.shopping.filter((i) => !i.checked).length;
@@ -117,7 +118,7 @@ function recipeCard(x, servings = S.family.servings) {
   const m = x.score != null ? x : L.recipeMatch(r, S.pantry, servings);
   const pct = Math.round(m.score * 100);
   return `<button class="rcard" data-open-recipe="${r.id}">
-    ${imgBox(r, 'rimg', `${r.kid ? '<span class="badge kid">⭐ Kind isst mit</span>' : ''}<span class="match">${pct >= 100 ? '✓ Alles da' : `${pct}% da`}</span>`)}
+    ${imgBox(r, 'rimg', `${r.kid && hasKids() ? '<span class="badge kid">⭐ Kind isst mit</span>' : ''}<span class="match">${pct >= 100 ? '✓ Alles da' : `${pct}% da`}</span>`)}
     <div class="rbody"><div class="t">${esc(r.name)}</div><div class="meta"><span>🔥 ${r.kcal} kcal</span><span>⏱ ${r.time} Min</span>${(() => { const c = perPortion(r, servings); return c ? `<span class="cost">≈ ${eur(c)}</span>` : ''; })()}${r.custom ? '<span>✨ Claude</span>' : ''}${x.fresh?.length ? `<span>🆕 ${esc(x.fresh[0])}</span>` : x.season ? '<span>🍂 Saison</span>' : ''}${m.missing.length && pct < 100 ? `<span>🛒 ${m.missing.length} fehlt</span>` : ''}</div></div>
   </button>`;
 }
@@ -213,9 +214,9 @@ VIEWS.start = () => {
   <p class="footnote" style="margin:-4px 4px 8px">Unabhängig vom Vorrat. Beim Einplanen sage ich dir, was ihr weglassen oder ersetzen könnt.</p>
   <div class="hscroll">${ideas(ranked.slice(0, 6)).map((x) => recipeCard(x)).join('')}</div>` : ''}
 
-  <div class="section-h"><h2>Für ${esc(S.family.kidName)}</h2><button class="link" data-push="rezepte" data-filter="kind">Alle</button></div>
+  ${hasKids() ? `<div class="section-h"><h2>Für ${esc(S.family.kidName)}</h2><button class="link" data-push="rezepte" data-filter="kind">Alle</button></div>
   <div class="hscroll">${kids.map((x) => recipeCard(x)).join('')}</div>
-  <div class="kidbox" style="margin-top:0">🌱 <b>Langsam ranführen:</b> ${esc(KID_TIPS[Math.floor(Date.now() / 864e5) % KID_TIPS.length])}</div>
+  <div class="kidbox" style="margin-top:0">🌱 <b>Langsam ranführen:</b> ${esc(KID_TIPS[Math.floor(Date.now() / 864e5) % KID_TIPS.length])}</div>` : ''}
 
   <div class="section-h"><h2>Eure Woche in Zahlen</h2><button class="link" data-tab="plan">Plan</button></div>
   <div class="charts">${dashCharts(m, st, plan)}</div>
@@ -1065,7 +1066,7 @@ PAGES.rezept = ({ id }) => {
     ${Object.entries(swap || {}).filter(([, a]) => !a).map(([o]) => `<button class="row ing-row chev" data-act="ing-alt" data-id="${id}" data-name="${esc(o)}"><div class="ic">${prodIcon(o, true)}</div><div class="main"><div class="t" style="text-decoration:line-through;color:var(--label2)">${esc(o)}</div><div class="s">weggelassen</div></div></button>`).join('')}
   </div>
   ${swap ? `<p class="footnote">✏️ Angepasst: Zutaten, Mengen, Kalorien und Zubereitung. <button class="link" data-act="swap-reset" data-id="${id}">Original wiederherstellen</button></p>` : ''}
-  <div class="kidbox">⭐ <b>Für ${esc(S.family.kidName)}:</b> ${esc(r.kidTip)}</div>
+  ${hasKids() && r.kidTip ? `<div class="kidbox">⭐ <b>Für ${esc(S.family.kidName)}:</b> ${esc(r.kidTip)}</div>` : ''}
   ${r.device ? `<div class="kidbox" style="background:rgba(0,122,255,.1)">🔧 <b>Mit euren Geräten:</b> ${esc(r.device)}</div>` : ''}
   <div class="caption">Zubereitung</div>
   <ol class="group steps">${r.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
@@ -3272,21 +3273,23 @@ const TOUR = [
   { v: 0, tab: 'einkauf', sel: '.tabbar [data-tab="einkauf"]', t: 'Einkaufen', s: 'Die Liste sortiert nach Laden und Regal. Abhaken heißt: liegt im Wagen. Erst mit Einkauf abschließen oder einem Foto vom Kassenzettel kommt alles in den Vorrat.' },
   { v: 0, tab: 'topf', sel: '.tabbar [data-tab="topf"]', t: 'Wir', s: 'Hier zeigen Familien, was sie gekocht haben. Du kannst liken, kommentieren und jedes Gericht direkt bei euch einplanen.' },
   { v: 45, tab: 'start', sel: '.fav-nav', t: 'Deine Favoriten', s: 'Jeder hat jetzt seine eigene Favoriten-Seite. Im Rezept auf Mein Favorit tippen, und es taucht hier auf und kommt in Vorschlägen öfter dran.' },
-  { v: 45, tab: 'start', sel: '.kids-pill', alt: '.navbar [data-push="settings"]', t: 'Kinder-Modus', s: 'Unter Einstellungen, Kinder legt ihr eure Kinder an. Dann dürfen sie sich ein Essen wünschen. Der Wunsch erscheint gelb im Plan, und erst wenn ein Erwachsener ja sagt, kommt er auf die Einkaufsliste.' },
+  { v: 45, kid: true, tab: 'start', sel: '.kids-pill', alt: '.navbar [data-push="settings"]', t: 'Kinder-Modus', s: 'Unter Einstellungen, Kinder legt ihr eure Kinder an. Dann dürfen sie sich ein Essen wünschen. Der Wunsch erscheint gelb im Plan, und erst wenn ein Erwachsener ja sagt, kommt er auf die Einkaufsliste.' },
   { v: 45, tab: 'start', sel: '.fruit-card', t: 'Obst und Gemüse zwischendurch', s: 'Ab und zu erinnere ich euch an frisches Obst und Gemüse aus dem Vorrat, mit einer Idee, wie man es roh snacken kann. Erledigt bucht es als gegessen, Später fragt in ein paar Stunden nochmal.' },
-  { v: 46, tab: 'start', sel: '.kids-pill', alt: '.navbar [data-push="settings"]', t: 'Kinder-Modus in ihrer Farbe', s: 'Jedes Kind bekommt jetzt seine eigene Farbe, zum Beispiel hellblau oder rosa. Oben gibt es die Reiter Für mich mit ihren Lieblingen und Ideen mit neuen Gerichten.' },
+  { v: 46, kid: true, tab: 'start', sel: '.kids-pill', alt: '.navbar [data-push="settings"]', t: 'Kinder-Modus in ihrer Farbe', s: 'Jedes Kind bekommt jetzt seine eigene Farbe, zum Beispiel hellblau oder rosa. Oben gibt es die Reiter Für mich mit ihren Lieblingen und Ideen mit neuen Gerichten.' },
   { v: 46, tab: 'start', sel: '.navbar [data-push="settings"]', t: 'Viel mehr Küchen', s: 'Unter Einstellungen, Küchen-Vorlieben gibt es jetzt 36 Küchen, von Griechisch und Mexikanisch über Thai und Japanisch bis Kroatisch. Dazu kommen neue Rezepte, und Claude schlägt passende Gerichte vor.' },
   { v: 46, tab: 'vorrat', sel: '.toast', alt: '.tabbar [data-tab="vorrat"]', t: 'Rückgängig unten', s: 'Hinweise und Rückgängig erscheinen jetzt unten über der Leiste, damit du sie gut mit dem Daumen erreichst.' },
+  { v: 48, tab: 'vorrat', sel: '.tabbar [data-tab="vorrat"]', t: 'Tipps beim Benutzen', s: 'Wenn du eine Seite zum ersten Mal öffnest, zeige ich dir unten einen kurzen Tipp, zum Beispiel wie Wischen zum Löschen oder für Verdorbenes geht. Mit Verstanden ist er weg.' },
   { v: 48, tab: 'topf', sel: '.navbar', alt: '.tabbar [data-tab="topf"]', t: 'Dein Spitzname im Wir', s: 'Im Wir sehen alle Familien deinen Spitznamen. Wähle einen freundlichen Namen. Beleidigende oder anstößige Namen lässt die App nicht zu.' },
   { v: 0, tab: 'start', t: 'Fertig! 🎉', s: 'Das war es. Die Einführung findest du jederzeit unter Einstellungen. Wenn es Neues gibt, zeige ich es dir beim nächsten Öffnen. Guten Appetit!' },
 ];
 const TOUR_V = Math.max(...TOUR.map((x) => x.v));
+const tourFor = (arr) => arr.filter((x) => !x.kid || hasKids());
 const tourState = () => { try { return JSON.parse(localStorage.getItem(TOUR_KEY)) || {}; } catch { return {}; } };
 const saveTour = (p) => localStorage.setItem(TOUR_KEY, JSON.stringify({ ...tourState(), ...p }));
 function maybeOfferTour() {
   const t = tourState();
   if (t.off || document.querySelector('.sheet:not(.out), .tour, .kids, .ck')) return;
-  const news = t.seen != null ? TOUR.filter((x) => x.v > t.seen) : [];
+  const news = t.seen != null ? tourFor(TOUR).filter((x) => x.v > t.seen) : [];
   if (t.seen != null && !news.length) return;
   if (t.snooze && Date.now() < t.snooze) return;
   const isNew = t.seen != null;
@@ -3301,6 +3304,7 @@ function maybeOfferTour() {
   });
 }
 function startTour(steps) {
+  steps = tourFor(steps);
   document.querySelector('.tour')?.remove();
   let i = 0, mute = !!tourState().mute;
   const el = document.createElement('div'); el.className = 'tour'; document.body.appendChild(el);
@@ -3517,6 +3521,37 @@ function rebuySheet(items) {
   });
 }
 
+// ---------------- Tipps im Alltag ----------------
+// Kleine Hinweise beim ersten Benutzen einer Seite (zusätzlich zur Einführung), damit neue Nutzer wissen, was geht.
+const HINT_KEY = 'essen-hints';
+const HINTS = [
+  { id: 'start-rezept', tab: 'start', sel: '.rcard', t: 'Rezept antippen', s: 'Dort siehst du Zutaten und Schritte. Mit „Einplanen“ kommt es in den Wochenplan, mit ♥ zu deinen Favoriten.' },
+  { id: 'plan-ziehen', tab: 'plan', sel: '[data-plan-entry]', t: 'Gerichte verschieben', s: 'Gericht gedrückt halten und auf einen anderen Tag ziehen. Antippen zeigt alles weitere: Kochmodus, Gekocht, Anderes Gericht oder Entfernen.' },
+  { id: 'vorrat-wischen', tab: 'vorrat', sel: '.swipe', t: 'Wischen im Vorrat', s: 'Nach links wischen löscht einen Artikel. Nach rechts wischen heißt verdorben. Das zählt im Sparbericht, damit ihr seht, was weggeworfen wird.' },
+  { id: 'einkauf-wagen', tab: 'einkauf', sel: '.swipe', t: 'Abhaken heißt: im Wagen', s: 'Abgehakt bleibt erst mal auf der Liste. Mit „Abschließen“ kommt alles in den Vorrat. Nach links wischen löscht einen Artikel.' },
+  { id: 'wir-post', tab: 'topf', sel: '[data-act="tg-new"]', t: 'Mitmachen bei Wir', s: 'Mit ＋ postest du ein Foto oder Rezept. Doppelt aufs Bild tippen heißt „Gefällt mir“. Rezepte anderer holst du mit einem Tipp in euren Plan.' },
+];
+const hintState = () => { try { return JSON.parse(localStorage.getItem(HINT_KEY)) || {}; } catch { return {}; } };
+const saveHints = (p) => localStorage.setItem(HINT_KEY, JSON.stringify({ ...hintState(), ...p }));
+function maybeHint() {
+  const st = hintState();
+  if (st.off || ui.stack.length || document.querySelector('.sheet:not(.out), .tour, .kids, .ck, .hint-tip')) return;
+  const tour = tourState();
+  if (tour.seen == null && !tour.off && !(tour.snooze && Date.now() < tour.snooze)) return; // erst die Einführung anbieten
+  const done = st.done || [];
+  const h = HINTS.find((x) => x.tab === ui.tab && !done.includes(x.id));
+  if (!h) return;
+  const target = document.querySelector(`.screen[data-key="tab-${ui.tab}"] ${h.sel}`);
+  if (!target) return;
+  target.classList.add(target.classList.contains('swipe') ? 'hint-peek' : 'hint-on');
+  const el = document.createElement('div'); el.className = 'hint-tip'; el.setAttribute('role', 'status');
+  el.innerHTML = `<div class="ht-t">💡 ${esc(h.t)}</div><p>${esc(h.s)}</p><div class="ht-b"><button class="link" data-off>Keine Tipps mehr</button><button class="btn small" data-ok>Verstanden</button></div>`;
+  document.body.appendChild(el);
+  const close = (off) => { saveHints({ done: [...new Set([...(hintState().done || []), h.id])], ...(off ? { off: true } : {}) }); target.classList.remove('hint-on', 'hint-peek'); el.classList.add('out'); setTimeout(() => el.remove(), 260); if (off) toast('Okay, keine Tipps mehr. Die Einführung findest du unter Einstellungen.'); };
+  el.querySelector('[data-ok]').onclick = () => close(false);
+  el.querySelector('[data-off]').onclick = () => close(true);
+}
+
 // ---------------- Familienname, Favoriten, Kinder-Modus ----------------
 const PRICE_MODES = {
   auto: { e: '✨', t: 'Referenzpreise übernehmen', s: 'Eure Kassenzettel-Preise zuerst. Wo keiner da ist, nimmt die App einen bekannten Ladenpreis als Referenz. So gibt es immer Kosten.' },
@@ -3564,6 +3599,7 @@ PAGES.favoriten = () => {
        ${!people.length && !legacy.length ? '<div class="empty-state"><div class="e">♥</div>Noch niemand hat Favoriten gesetzt.</div>' : ''}`}`;
 };
 
+const hasKids = () => (S.family.kids || []).length > 0;
 const kidName = (id) => (S.family.kids || []).find((k) => k.id === id)?.name || 'Kind';
 const KID_COLORS = { blau: ['#e3f2ff', '#cfe6ff', '#4a90d9'], rosa: ['#ffe8f2', '#ffd3e6', '#e0518f'], lila: ['#f1e8ff', '#e2d3ff', '#8e5bd9'], gruen: ['#e6f8e8', '#d0f0d4', '#3f9d52'], gelb: ['#fff7d1', '#ffe9a3', '#c99700'] };
 const kidColor = (k) => KID_COLORS[k?.color] || KID_COLORS.gelb;
