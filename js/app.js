@@ -3,7 +3,7 @@ import * as CH from './charts.js';
 import { I as IC } from './icons.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v51';
+export const APP_VERSION = 'v52';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -192,6 +192,7 @@ VIEWS.start = () => {
   ${cheatCard()}
   ${guideCard()}
   ${aheadCard()}
+  ${merkCard()}
   ${!S.pantry.length ? `<div class="card mt center"><div style="font-size:44px">📸</div><b>Was habt ihr gerade im Haus?</b><p class="s" style="color:var(--label2);margin:6px 0 12px">Fotografiere Kühlschrank und Vorratsschrank. Danach bekommst du hier passende Rezepte.</p><button class="btn" data-tab="fotos">Fotos hochladen</button><button class="btn secondary" data-act="voice" style="margin-top:8px">🎙️ Lieber ansagen</button></div>` : ''}
 
   ${(() => { const d = (S.watch || []).filter(watchDeal); return d.length ? `<button class="card mt" data-push="merkliste" style="display:flex;gap:12px;align-items:center;width:100%;text-align:left"><div style="font-size:30px">⭐</div><div style="flex:1"><b>Merkliste: ${d.length === 1 ? 'ein Angebot' : `${d.length} Angebote`}</b><div class="footnote" style="margin:2px 0 0">${d.slice(0, 2).map((w) => `${esc(w.name)}: ${eur(w.result.price)} bei ${esc(w.result.store)}${w.result.until ? ` bis ${fmtDay(w.result.until)}` : ''}`).join('<br>')}</div></div></button>` : ''; })()}
@@ -1743,6 +1744,8 @@ const ACT = {
   'price-mode': () => priceModeSheet(),
   'delete-account': () => { if (!ui.members && cloud.user) loadMembers(); deleteAccountSheet(); },
   'tour-start': () => startTour(TOUR),
+  'unlock-tab': (b) => { unlockTab(b.dataset.tab); toast(`${LATER_TABS[b.dataset.tab].t} ist jetzt unten in der Leiste`); render(); },
+  'merk-hide': () => { saveMode({ merkHide: true }); softRender(); },
   'pro-toggle': () => { const on = !isPro(); saveMode({ pro: on }); toast(on ? 'Profi-Modus an: alle Funktionen sind da' : 'Einfach-Modus: nur das Wichtigste'); render(); },
   'tomou-ask': (b) => { const k = b.dataset.ask; saveMode({ asked: [...(modeState().asked || []), k] }); if (k === 'kueche') tasteSheet(false); else if (k === 'preise') priceModeSheet(true); else if (k === 'kind') push('kinder'); },
   'tomou-skip': (b) => { saveMode({ asked: [...(modeState().asked || []), b.dataset.ask] }); softRender(); },
@@ -2748,7 +2751,7 @@ PAGES.tgpost = ({ id }) => {
 };
 PAGES.tgnotes = () => {
   if (!TG.notes) { TG.notes = []; (async () => { try { TG.notes = await C.notifications(); TG.unseen = 0; C.markSeen(); } catch (e) { toast(e.message); } softRender(); })(); }
-  const txt = { like: 'gefällt dein Post', comment: 'hat deinen Post kommentiert', reply: 'hat dir geantwortet', follow: 'folgt dir jetzt', post: 'hat etwas Neues gepostet' };
+  const txt = { like: 'gefällt dein Post', comment: 'hat deinen Post kommentiert', reply: 'hat dir geantwortet', follow: 'folgt dir jetzt', post: 'hat etwas Neues gepostet', mention: 'hat dich erwähnt' };
   return `<div class="navbar"><button class="back" data-back>Zurück</button><button class="action" data-act="push-settings">🔔 Push</button></div>
   <h1 class="largetitle">Mitteilungen</h1>
   ${!TG.notes.length ? '<p class="footnote center">Noch nichts Neues.</p>' : `<div class="group">${TG.notes.map((n) => `<button class="row ${n.seen ? '' : 'unseen'}" ${n.post_id ? `data-act="tg-open" data-id="${n.post_id}"` : `data-act="tg-profile" data-nick="${esc(n.author?.nickname || '')}"`}>${tgAv(n.author, 40)}<div class="main"><div class="t"><b>@${esc(n.author?.nickname || '?')}</b> ${txt[n.kind] || ''}</div><div class="s">${timeAgo(n.created_at)}</div></div></button>`).join('')}</div>`}`;
@@ -3298,6 +3301,8 @@ const TOUR = [
   { v: 49, tab: 'start', sel: '.tabbar', t: 'Tipps zu allen Funktionen', s: 'Beim Benutzen zeige ich dir nach und nach kurze Tipps zu allen Funktionen, immer einen. Mit Keine Tipps mehr schaltest du sie ab.' },
   { v: 50, tab: 'start', sel: '[data-act="chat"]', t: 'Das ist Tomou', s: 'Euer Küchen-Assistent hat jetzt einen Namen: Tomou. Er beantwortet Fragen, schreibt Rezepte, liest Kassenzettel und sucht Angebote.' },
   { v: 51, tab: 'start', t: 'Einfacher Start', s: 'Die App zeigt am Anfang nur das Wichtigste: heutiges Essen, was ihr kochen könnt, und die Einkaufsliste. Vorrat und Wir kommen nach ein paar Tagen dazu. Unter Einstellungen, Profi-Modus, schaltest du sofort alles frei.' },
+  { v: 52, tab: 'start', sel: '.discover, .merk-card', t: 'Mehr entdecken', s: 'Auf der Startseite schaltest du Vorrat, Wir oder gleich alles mit einem Tipp ein. Neu ist auch die Merkliste: Tomou sucht jede Woche den besten Preis für eure Lieblingsprodukte.' },
+  { v: 52, tab: 'topf', sel: '.tabbar [data-tab="topf"]', t: 'Andere erwähnen', s: 'Schreib bei Wir ein @ und den Anfang eines Spitznamens. Ich schlage passende Namen vor, und der Erwähnte bekommt eine Mitteilung.' },
   { v: 0, tab: 'start', t: 'Fertig! 🎉', s: 'Das war es. Die Einführung findest du jederzeit unter Einstellungen. Wenn es Neues gibt, zeige ich es dir beim nächsten Öffnen. Guten Appetit!' },
 ];
 const TOUR_V = Math.max(...TOUR.map((x) => x.v));
@@ -3570,8 +3575,10 @@ function simpleStart() {
   ${tomouAsks()}
   <div class="section-h"><h2>Was koche ich heute?</h2><button class="link" data-push="rezepte">Alle</button></div>
   <div class="hscroll">${ranked.slice(0, 8).map((x) => recipeCard(x)).join('')}</div>
+  ${merkCard()}
   <button class="card mt simple-shop" data-tab="einkauf"><span class="ss-ic">🛒</span><span class="ss-t"><b>Einkaufsliste</b><small>${open.length ? `${open.length} ${open.length === 1 ? 'Sache' : 'Sachen'}: ${esc(open.slice(0, 3).map((i) => i.name).join(', '))}${open.length > 3 ? ' …' : ''}` : 'Alles erledigt'}</small></span><span class="kp-go">›</span></button>
-  <p class="footnote center mt">Mehr Funktionen kommen nach und nach dazu. Alles sofort: <button class="link" data-act="pro-toggle" style="font-size:inherit">Profi-Modus</button> · Version ${APP_VERSION}</p>`;
+  ${discoverCard()}
+  <p class="footnote center mt">Version ${APP_VERSION}</p>`;
 }
 
 /** Tomou fragt nebenbei, was wir beim Start weggelassen haben (Küchen, Preise), immer nur eine Frage. */
@@ -3616,6 +3623,55 @@ function quickStartSheet() {
   sh.querySelector('[data-go]').onclick = () => { finish(); closeSheet(); toast('Fertig! Den Rest frage ich dich nach und nach.'); };
   document.querySelector('.backdrop').onclick = () => { finish(); closeSheet(); };
 }
+
+/** „Mehr entdecken“: was der Einfach-Modus noch versteckt, mit einem Tipp einschalten. */
+function discoverCard() {
+  if (isPro()) return '';
+  const rows = Object.entries(LATER_TABS).filter(([k]) => !tabOn(k)).map(([k, u]) => `<div class="row"><div class="ic" style="background:var(--fill)">${k === 'vorrat' ? '🧺' : '🍲'}</div><div class="main">${esc(u.t)}<div class="s">${k === 'vorrat' ? 'Was zu Hause ist, Fotos vom Kühlschrank, Verdorbenes zählen' : 'Anonym zeigen, was ihr kocht, Rezepte anderer Familien holen'}</div></div><button class="btn small" data-act="unlock-tab" data-tab="${k}">Einschalten</button></div>`);
+  return `<div class="section-h"><h2>Mehr entdecken</h2></div>
+  <div class="group discover">${rows.join('')}
+    <div class="row"><div class="ic" style="background:var(--fill)">🚀</div><div class="main">Alles auf einmal<div class="s">Profi-Modus: Coach, Angebote, Kalorien, Sparbericht und alles andere</div></div><button class="btn small secondary" data-act="pro-toggle">Einschalten</button></div>
+  </div>`;
+}
+
+/** Merkliste gezielt anbieten und erklären, was sie kann. */
+function merkCard() {
+  if (modeState().merkHide || (S.watch || []).length) return '';
+  return `<div class="card mt merk-card"><div class="mk-h"><span class="mk-e">⭐</span><div><b>Eure Merkliste spart Geld</b><small>Lieblingsprodukte, die ihr sowieso kauft</small></div><button class="mk-x" data-act="merk-hide" aria-label="Ausblenden">✕</button></div>
+    <ul class="mk-l"><li><b>Ihr legt fest, was euch wichtig ist:</b> Kaffee, Windeln, Waschmittel oder sogar Kopfhörer.</li><li><b>Tomou sucht jede Woche</b> bei Edeka, Penny, Netto und offiziellen Händlern den besten Preis.</li><li><b>Ihr bekommt Bescheid,</b> sobald es günstig ist, mit Quelle und gültig bis.</li></ul>
+    <button class="btn small" data-push="merkliste">Merkliste anlegen</button></div>`;
+}
+
+// ---------------- @-Erwähnungen bei „Wir“ ----------------
+// Beim Tippen von @ erscheinen passende Spitznamen. Nur Spitzname und Bild, nichts über die Familie.
+let atPop = null, atT = null;
+function atClose() { atPop?.remove(); atPop = null; }
+document.addEventListener('input', (e) => {
+  const ta = e.target;
+  if (!(ta instanceof HTMLTextAreaElement) || !ta.closest('.tg-cin, .tg-compose, .sheet') || ta.dataset.f || !cloudEnabled || !C.social?.me) return;
+  const before = ta.value.slice(0, ta.selectionStart);
+  const m = /(^|\s)@([a-z0-9_.]{0,24})$/.exec(before);
+  if (!m) return atClose();
+  clearTimeout(atT);
+  atT = setTimeout(async () => {
+    let list = [];
+    try { list = (await C.searchNicks(m[2])).filter((x) => x.nickname !== C.social.me?.nickname); } catch { /* offline */ }
+    atClose();
+    if (!list.length) return;
+    const r = ta.getBoundingClientRect();
+    atPop = document.createElement('div'); atPop.className = 'at-pop';
+    atPop.innerHTML = list.map((x) => `<button data-n="${esc(x.nickname)}">${tgAv(x, 26)}<span>@${esc(x.nickname)}</span></button>`).join('');
+    atPop.style.left = `${Math.max(8, r.left)}px`; atPop.style.bottom = `${window.innerHeight - r.top + 6}px`;
+    document.body.appendChild(atPop);
+    atPop.querySelectorAll('[data-n]').forEach((b) => b.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      const pos = ta.selectionStart, head = ta.value.slice(0, pos).replace(/@([a-z0-9_.]{0,24})$/, `@${b.dataset.n} `);
+      ta.value = head + ta.value.slice(pos); ta.selectionStart = ta.selectionEnd = head.length;
+      ta.dispatchEvent(new Event('input', { bubbles: true })); atClose(); ta.focus();
+    }));
+  }, 180);
+});
+document.addEventListener('focusout', () => setTimeout(() => { if (!document.activeElement?.closest?.('.at-pop')) atClose(); }, 150));
 
 // ---------------- Tipps im Alltag ----------------
 // Kleine Hinweise beim ersten Benutzen einer Seite (zusätzlich zur Einführung), damit neue Nutzer wissen, was geht.

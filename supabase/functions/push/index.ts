@@ -40,6 +40,9 @@ Deno.serve(async (req) => {
 
   const nick = async (uid: string) => (await db.from('social_profiles').select('nickname').eq('user_id', uid).maybeSingle()).data?.nickname || 'Jemand';
   let targets: string[] = [], pref = 'post', msg = { title: 'Wir', body: '', url: './#wir', tag: 'tg' };
+  let mentionText = '', mentionUrl = './#wir';
+  // @spitzname im Text: diese Nutzer bekommen „hat dich erwähnt“ (nur Spitznamen, anonym)
+  const mentioned = async (text: string) => { const n = [...new Set([...String(text || '').toLowerCase().matchAll(/(?:^|\s)@([a-z0-9_.]{3,24})/g)].map((m) => m[1]))]; if (!n.length) return [] as string[]; const { data } = await db.from('social_profiles').select('user_id').in('nickname', n); return (data || []).map((x) => x.user_id as string).filter((x) => x !== me); };
 
   if (body.type === 'test') {
     targets = [me]; pref = '';
@@ -51,6 +54,7 @@ Deno.serve(async (req) => {
     targets = (act || []).map((x) => x.user_id).filter((x) => x !== me);
     const what = (p.recipe as { name?: string } | null)?.name || String(p.text || '').slice(0, 80) || 'ein neues Bild';
     msg = { title: `@${await nick(me)} hat etwas gepostet`, body: what, url: `./#wir/${p.id}`, tag: `post-${p.id}` };
+    mentionText = String(p.text || ''); mentionUrl = `./#wir/${p.id}`;
   } else if (body.type === 'comment' && typeof body.comment_id === 'string') {
     const { data: c } = await db.from('comments').select('id, post_id, user_id, parent_id, text, created_at').eq('id', body.comment_id).maybeSingle();
     if (!c || c.user_id !== me || Date.now() - Date.parse(c.created_at) > 10 * 60e3) return json({ sent: 0 });
@@ -59,15 +63,21 @@ Deno.serve(async (req) => {
     targets = [...new Set([owner, parent].filter((x): x is string => !!x && x !== me))];
     pref = 'comment';
     msg = { title: `@${await nick(me)} ${parent ? 'hat dir geantwortet' : 'hat kommentiert'}`, body: String(c.text || 'GIF').slice(0, 120), url: `./#wir/${c.post_id}`, tag: `c-${c.post_id}` };
+    mentionText = String(c.text || ''); mentionUrl = `./#wir/${c.post_id}`;
   } else return json({ error: 'Unbekannt' }, 400);
 
-  if (!targets.length) return json({ sent: 0 });
-  const { data: subs } = await db.from('push_subs').select('endpoint, keys, prefs, user_id').in('user_id', targets);
+  const ment = mentionText ? await mentioned(mentionText) : [];
+  targets = targets.filter((x) => !ment.includes(x));
+  const mentionMsg = { title: `@${await nick(me)} hat dich erwähnt`, body: mentionText.slice(0, 120), url: mentionUrl, tag: `m-${mentionUrl}` };
+  if (!targets.length && !ment.length) return json({ sent: 0 });
+  const { data: subs } = await db.from('push_subs').select('endpoint, keys, prefs, user_id').in('user_id', [...targets, ...ment]);
   let sent = 0;
   for (const s of subs || []) {
-    if (pref && (s.prefs as Record<string, boolean>)?.[pref] === false) continue;
+    const isMention = ment.includes(s.user_id as string);
+    if (!isMention && pref && (s.prefs as Record<string, boolean>)?.[pref] === false) continue;
+    if (isMention && (s.prefs as Record<string, boolean>)?.comment === false) continue;
     try {
-      await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys as { p256dh: string; auth: string } }, JSON.stringify(msg), { TTL: 86400 });
+      await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys as { p256dh: string; auth: string } }, JSON.stringify(isMention ? mentionMsg : msg), { TTL: 86400 });
       sent++;
     } catch (e) {
       const code = (e as { statusCode?: number }).statusCode;

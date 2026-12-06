@@ -308,6 +308,13 @@ export async function report(postId, commentId, reason) {
   const { error } = await c.from('reports').insert({ user_id: uid(), post_id: postId || null, comment_id: commentId || null, reason: reason || '' });
   if (error && !/duplicate/i.test(error.message)) fail(error);
 }
+/** Für @-Erwähnungen: Spitznamen, die so anfangen (nur Spitzname und Bild, anonym). */
+export async function searchNicks(q) {
+  const c = await client();
+  const { data, error } = await c.from('social_profiles').select('nickname, avatar_path').ilike('nickname', `${String(q).replace(/[%_\\]/g, '')}%`).order('nickname').limit(6);
+  fail(error);
+  return data || [];
+}
 export async function profileByNick(nick) {
   const c = await client();
   const { data } = await c.from('social_profiles').select('*').eq('nickname', nick).maybeSingle();
