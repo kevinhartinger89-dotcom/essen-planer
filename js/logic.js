@@ -910,7 +910,123 @@ export function receiptItems(json) {
     else { qty = n; packs = n; }
     const total = Number(a.preis_gesamt) || (Number(a.preis_stueck) || 0) * n;
     const perPack = p && total > 0 && packs > 0 ? Math.round((total / Math.max(1, Math.round(packs))) * 100) / 100 : null;
-    return { name, qty: Math.round(qty * 100) / 100, unit: p ? p.unit : (u === 'g' || u === 'ml' ? u : 'Stk'), price: total || null, perPack, known: !!p, bon: a.bon || '' };
+    const save = Math.max(0, Math.round((Number(a.rabatt) || 0) * 100) / 100);
+    return { name, qty: Math.round(qty * 100) / 100, unit: p ? p.unit : (u === 'g' || u === 'ml' ? u : 'Stk'), price: total || null, perPack, packs: Math.max(1, Math.round(packs)), save, known: !!p, bon: a.bon || '' };
   }).filter(Boolean);
   return { store, date: json?.datum || null, items };
+}
+
+// ---------- Sparbericht ----------
+/** Günstigster Preis je Grundeinheit (g, ml oder Stk) über die aktiven Läden. */
+export function unitPrice(name, { overrides = {}, enabled = STORE_KEYS } = {}) {
+  const p = productOf(kindOf(name));
+  if (!p || !p.pack) return null;
+  const per = Math.min(...enabled.map((s) => overrides[p.name]?.[s] ?? p.p[STORE_KEYS.indexOf(s)]).filter((x) => x != null));
+  return isFinite(per) ? per / p.pack : null;
+}
+/** Wert einer Menge in Euro (Schätzung über den günstigsten Laden). */
+export const valueOf = (name, qty, opts) => { const u = unitPrice(name, opts); return u == null ? 0 : Math.round(u * qty * 100) / 100; };
+
+const ymOf = (d) => String(d || '').slice(0, 7);
+export function monthShift(ym, n) { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; }
+export const monthName = (ym, withYear = false) => { const [y, m] = ym.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleDateString('de-DE', withYear ? { month: 'long', year: 'numeric' } : { month: 'long' }); };
+
+/**
+ * Ersparnis durch Angebote laut Kassenzettel: Rabattzeilen (save) zählen genau,
+ * sonst Differenz zum üblichen Ladenpreis, wenn mindestens 8 % darunter.
+ */
+export function offerSavings(priceLog = []) {
+  const out = [];
+  for (const x of priceLog) {
+    if (x.src !== 'bon' || !(x.price > 0)) continue;
+    const n = x.n || 1;
+    const p = productOf(kindOf(x.name));
+    const ref = p ? p.p[STORE_KEYS.indexOf(x.store)] : null;
+    let eur = 0, how = '';
+    if (x.save > 0) { eur = x.save; how = 'rabatt'; }
+    else if (ref && x.price <= ref * 0.92) { eur = (ref - x.price) * n; how = 'preis'; }
+    if (eur >= 0.05) out.push({ date: x.date, name: x.name, store: x.store, paid: x.price, ref: x.save > 0 ? Math.round((x.price + x.save / n) * 100) / 100 : ref, n, eur: Math.round(eur * 100) / 100, how });
+  }
+  return out;
+}
+
+/**
+ * Monatsbericht: Angebote (Kassenzettel), Gerettet (Bald-Verderbliches verbraucht),
+ * Weggeworfen und „weniger weggeworfen als im Vormonat“.
+ */
+export function savingsReport({ priceLog = [], saveLog = [] } = {}, ym, months = 6) {
+  const offers = offerSavings(priceLog);
+  const sum = (a) => Math.round(a.reduce((t, x) => t + (x.eur || 0), 0) * 100) / 100;
+  const at = (m) => {
+    const offer = offers.filter((x) => ymOf(x.date) === m);
+    const rescue = saveLog.filter((x) => x.kind === 'rescue' && ymOf(x.date) === m);
+    const waste = saveLog.filter((x) => x.kind === 'waste' && ymOf(x.date) === m);
+    return { ym: m, offer, rescue, waste, offerEur: sum(offer), rescueEur: sum(rescue), wasteEur: sum(waste) };
+  };
+  const cur = at(ym), prev = at(monthShift(ym, -1));
+  const hasPrev = prev.offer.length + prev.rescue.length + prev.waste.length > 0;
+  const lessWaste = hasPrev ? Math.max(0, Math.round((prev.wasteEur - cur.wasteEur) * 100) / 100) : 0;
+  const total = Math.round((cur.offerEur + cur.rescueEur + lessWaste) * 100) / 100;
+  const hist = [];
+  for (let i = months - 1; i >= 0; i--) {
+    const m = monthShift(ym, -i), a = at(m), b = at(monthShift(m, -1));
+    const lw = b.offer.length + b.rescue.length + b.waste.length ? Math.max(0, b.wasteEur - a.wasteEur) : 0;
+    hist.push({ ym: m, total: Math.round((a.offerEur + a.rescueEur + lw) * 100) / 100, waste: a.wasteEur });
+  }
+  const year = ym.slice(0, 4);
+  const yearTotal = Math.round([...Array(12)].map((_, i) => `${year}-${String(i + 1).padStart(2, '0')}`).filter((m) => m <= ym)
+    .reduce((t, m) => { const a = at(m), b = at(monthShift(m, -1)); return t + a.offerEur + a.rescueEur + (b.offer.length + b.rescue.length + b.waste.length ? Math.max(0, b.wasteEur - a.wasteEur) : 0); }, 0) * 100) / 100;
+  // Was landet öfter im Müll? (über alle Monate)
+  const wasteCount = {};
+  for (const x of saveLog.filter((y) => y.kind === 'waste')) { const k = kindOf(x.name); wasteCount[k] = (wasteCount[k] || 0) + 1; }
+  const oftenWasted = Object.entries(wasteCount).filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).map(([name, n]) => ({ name, n }));
+  const empty = !cur.offer.length && !cur.rescue.length && !cur.waste.length;
+  return { ym, total, offerEur: cur.offerEur, rescueEur: cur.rescueEur, wasteEur: cur.wasteEur, prevWasteEur: prev.wasteEur, hasPrev, lessWaste,
+    offers: [...cur.offer].sort((a, b) => b.eur - a.eur), rescued: [...cur.rescue].sort((a, b) => b.eur - a.eur), wasted: [...cur.waste].sort((a, b) => b.eur - a.eur),
+    hist, yearTotal, oftenWasted, empty };
+}
+
+/** Beim Verbrauchen: was davon wäre bald verdorben? Liefert Einträge fürs Spar-Logbuch. */
+export function rescuedFrom(pantry, used, { now = Date.now(), opts, recipeId = null, date = isoDate() } = {}) {
+  const out = [];
+  for (const [name, q] of used) {
+    let left = q;
+    const items = pantry.filter((i) => (i.name === name || kindOf(i.name) === kindOf(name)) && i.qty > 0)
+      .map((i) => ({ i, f: freshness(i, now).left })).sort((a, b) => (a.f ?? 999) - (b.f ?? 999));
+    for (const { i, f } of items) {
+      if (left <= 0) break;
+      const take = Math.min(left, i.qty); left -= take;
+      if (f != null && f <= 2) { const eur = valueOf(i.name, take, opts); if (eur >= 0.05) out.push({ id: uid(), kind: 'rescue', date, name: i.name, qty: Math.round(take * 10) / 10, unit: i.unit || unitOf(i.name), eur, recipeId, left: f }); }
+    }
+  }
+  return out;
+}
+
+// ---------- Kochmodus ----------
+/** Zeiten in einem Schritt finden: „10 Minuten“, „20–25 Min“, „1 Std“, „30 Sek“. Nimmt bei Spannen die längere Zeit. */
+export function stepTimers(text) {
+  const out = [];
+  const re = /(\d+(?:[,.]\d+)?)(?:\s*(?:[–-]|bis)\s*(\d+(?:[,.]\d+)?))?\s*(Sekunden|Sek\.?|Minuten|Min\.?|Stunden|Stunde|Std\.?)(?![a-zäöü])/gi;
+  let m;
+  while ((m = re.exec(text))) {
+    const a = Number(m[1].replace(',', '.')), b = m[2] ? Number(m[2].replace(',', '.')) : null;
+    const u = m[3].toLowerCase();
+    const f = u.startsWith('s') && !u.startsWith('st') ? 1 : u.startsWith('st') ? 3600 : 60;
+    const sec = Math.round((b || a) * f);
+    if (sec < 10 || sec > 6 * 3600) continue;
+    const before = text.slice(0, m.index).split(/[,.;]/).pop().trim();
+    const after = text.slice(m.index + m[0].length).split(/[,.;]/)[0].trim();
+    const verb = (after.split(' ').find((w) => /(en|ern|eln)$/.test(w) && w.length > 4) || before.split(' ').reverse().find((w) => /(en|ern|eln)$/.test(w) && w.length > 4) || '').replace(/[^a-zäöüß]/gi, '');
+    out.push({ sec, text: m[0].replace(/\s+/g, ' '), label: verb ? verb.charAt(0).toUpperCase() + verb.slice(1) : 'Timer' });
+  }
+  return out;
+}
+/** Welche Zutaten nennt ein Schritt? Mit Menge für die Portionen. */
+export function stepIngredients(text, ing, servings) {
+  const t = norm(text);
+  return ing.filter(([name]) => {
+    const p = productOf(name);
+    const keys = [name, ...(p?.alias || [])].map(norm).filter((k) => k.length > 2);
+    return keys.some((k) => t.includes(k) || t.includes(stemPhrase(k)) || (k.includes(' ') ? false : t.split(' ').some((w) => w.length > 3 && stemWord(w) === stemWord(k))));
+  }).map(([name, q]) => ({ name, qty: needQty(name, q, servings), unit: unitOf(name) }));
 }

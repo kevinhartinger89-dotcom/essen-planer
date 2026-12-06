@@ -123,6 +123,8 @@ export async function loadAll(defaultName = '') {
     fail(h.error);
     cloud.household = h.data;
     cloud.rev = h.data?.rev || 0;
+    // Keine Antwort trotz Familie: vom Admin pausiert?
+    cloud.paused = !h.data && !!(await c.rpc('my_household_disabled').then((r) => r.data).catch(() => false));
   }
   return cloud;
 }
@@ -212,5 +214,148 @@ export const adminFeedbackDone = (fid, isDone = true) => rpc('admin_feedback_don
 export async function setFamilyName(name) {
   const c = await client();
   const { error } = await c.from('households').update({ name }).eq('id', cloud.household.id);
+  fail(error);
+}
+
+// ---------------- Topfgucker (Social) ----------------
+// Geteilt mit allen Familien ist nur, was jemand bewusst postet, plus Nickname/Profilbild.
+export const social = { status: '', me: null };
+const uid = () => cloud.user?.id;
+const pub = (path) => (path ? `${SUPABASE_URL}/storage/v1/object/public/social/${path}` : '');
+export const mediaUrl = pub;
+async function profilesFor(ids) {
+  const list = [...new Set(ids.filter(Boolean))];
+  if (!list.length) return {};
+  const c = await client();
+  const { data } = await c.from('social_profiles').select('user_id, nickname, display_name, avatar_path').in('user_id', list);
+  return Object.fromEntries((data || []).map((p) => [p.user_id, p]));
+}
+/** Status holen: pending (wartet auf Freischaltung), active, blocked. Legt den Antrag an, falls nötig. */
+export async function socialInit() {
+  const c = await client();
+  social.status = await rpc('social_request');
+  const { data } = await c.from('social_profiles').select('*').eq('user_id', uid()).maybeSingle();
+  social.me = data || null;
+  return social;
+}
+export async function saveSocialProfile(p) {
+  const c = await client();
+  const row = { user_id: uid(), nickname: p.nickname, display_name: p.display_name || '', bio: p.bio || '', avatar_path: p.avatar_path || '' };
+  const { data, error } = await c.from('social_profiles').upsert(row).select('*').single();
+  if (error && /duplicate|unique/i.test(error.message)) throw new Error('Diesen Nickname gibt es schon. Bitte einen anderen wählen.');
+  if (error && /check/i.test(error.message)) throw new Error('Nickname: 3–24 Zeichen, nur a–z, 0–9, Punkt und Unterstrich.');
+  fail(error);
+  social.me = data;
+  return data;
+}
+export const nicknameFree = async (n) => { const c = await client(); const { data } = await c.from('social_profiles').select('user_id').eq('nickname', n).maybeSingle(); return !data || data.user_id === uid(); };
+export const feed = (o = {}) => rpc('social_feed', { before: o.before || new Date().toISOString(), lim: o.lim || 12, only_user: o.user || null, only_following: !!o.following });
+export async function createPost(p) {
+  const c = await client();
+  const { data, error } = await c.from('posts').insert({ user_id: uid(), kind: p.kind || 'free', text: p.text || '', images: p.images || [], recipe: p.recipe || null, poll: p.poll || null }).select('id').single();
+  fail(error);
+  pushSend({ type: 'post', post_id: data.id }).catch(() => {});
+  return data.id;
+}
+export async function deletePost(post) {
+  const c = await client();
+  const { error } = await c.from('posts').delete().eq('id', post.id); fail(error);
+  if (post.images?.length && post.user_id === uid()) await c.storage.from('social').remove(post.images).catch(() => {});
+}
+export async function editPost(id, text) { const c = await client(); const { error } = await c.from('posts').update({ text }).eq('id', id); fail(error); }
+export async function toggle(table, postId, on) {
+  const c = await client();
+  const col = table === 'comment_likes' ? 'comment_id' : 'post_id';
+  const q = on ? c.from(table).insert({ [col]: postId, user_id: uid() }) : c.from(table).delete().eq(col, postId).eq('user_id', uid());
+  const { error } = await q; if (error && !/duplicate/i.test(error.message)) fail(error);
+}
+export async function comments(postId) {
+  const c = await client();
+  const { data, error } = await c.from('comments').select('id, post_id, user_id, parent_id, text, gif, created_at').eq('post_id', postId).order('created_at').limit(300);
+  fail(error);
+  const ids = (data || []).map((x) => x.id);
+  const likes = ids.length ? (await c.from('comment_likes').select('comment_id, user_id').in('comment_id', ids)).data || [] : [];
+  const prof = await profilesFor((data || []).map((x) => x.user_id));
+  return (data || []).map((x) => ({ ...x, author: prof[x.user_id] || null, likes: likes.filter((l) => l.comment_id === x.id).length, liked: likes.some((l) => l.comment_id === x.id && l.user_id === uid()) }));
+}
+export async function addComment(postId, text, gif = '', parentId = null) {
+  const c = await client();
+  const { data, error } = await c.from('comments').insert({ post_id: postId, user_id: uid(), text, gif, parent_id: parentId }).select('id').single();
+  fail(error);
+  pushSend({ type: 'comment', comment_id: data.id }).catch(() => {});
+  return data.id;
+}
+export async function deleteComment(id) { const c = await client(); const { error } = await c.from('comments').delete().eq('id', id); fail(error); }
+export async function report(postId, commentId, reason) {
+  const c = await client();
+  const { error } = await c.from('reports').insert({ user_id: uid(), post_id: postId || null, comment_id: commentId || null, reason: reason || '' });
+  if (error && !/duplicate/i.test(error.message)) fail(error);
+}
+export async function profileByNick(nick) {
+  const c = await client();
+  const { data } = await c.from('social_profiles').select('*').eq('nickname', nick).maybeSingle();
+  if (!data) return null;
+  const [a, b, f] = await Promise.all([
+    c.from('follows').select('follower', { count: 'exact', head: true }).eq('followee', data.user_id),
+    c.from('follows').select('followee', { count: 'exact', head: true }).eq('follower', data.user_id),
+    c.from('follows').select('follower').eq('followee', data.user_id).eq('follower', uid()).maybeSingle(),
+  ]);
+  return { ...data, followers: a.count || 0, following: b.count || 0, iFollow: !!f.data };
+}
+export const follow = (them, on) => toggleFollow(them, on);
+async function toggleFollow(them, on) {
+  const c = await client();
+  const { error } = on ? await c.from('follows').insert({ follower: uid(), followee: them }) : await c.from('follows').delete().eq('follower', uid()).eq('followee', them);
+  if (error && !/duplicate/i.test(error.message)) fail(error);
+}
+export async function notifications() {
+  const c = await client();
+  const { data } = await c.from('notifications').select('*').eq('user_id', uid()).order('created_at', { ascending: false }).limit(60);
+  const prof = await profilesFor((data || []).map((n) => n.actor));
+  return (data || []).map((n) => ({ ...n, author: prof[n.actor] || null }));
+}
+export async function unseenCount() {
+  if (!cloud.user) return 0;
+  const c = await client();
+  const { count } = await c.from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', uid()).eq('seen', false);
+  return count || 0;
+}
+export async function markSeen() { const c = await client(); await c.from('notifications').update({ seen: true }).eq('user_id', uid()).eq('seen', false); }
+export async function savedPosts() { const c = await client(); const { data } = await c.from('post_saves').select('post_id').eq('user_id', uid()); return (data || []).map((x) => x.post_id); }
+/** Bild oder Video hochladen (eigener Ordner). Liefert den Pfad im Speicher. */
+export async function upload(blob, ext) {
+  const c = await client();
+  const path = `${uid()}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const { error } = await c.storage.from('social').upload(path, blob, { contentType: blob.type, cacheControl: '31536000', upsert: false });
+  if (error && /exceeded|too large|payload/i.test(error.message)) throw new Error('Die Datei ist zu groß.');
+  fail(error);
+  return path;
+}
+// Push
+async function pushSend(body) {
+  const c = await client();
+  const { data } = await c.auth.getSession();
+  const r = await fetch(`${SUPABASE_URL}/functions/v1/push`, { method: 'POST', headers: { 'content-type': 'application/json', apikey: SUPABASE_ANON_KEY, authorization: `Bearer ${data.session?.access_token || ''}` }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || (r.status === 404 ? 'Die Push-Funktion ist in Supabase noch nicht eingerichtet.' : `Push-Fehler ${r.status}`));
+  return j;
+}
+export const pushKey = async () => (await pushSend({ type: 'key' })).key;
+export const pushTest = () => pushSend({ type: 'test' });
+export async function savePushSub(sub, prefs) {
+  const c = await client(); const j = sub.toJSON();
+  const { error } = await c.from('push_subs').upsert({ endpoint: j.endpoint, user_id: uid(), keys: j.keys, prefs }); fail(error);
+}
+export async function deletePushSub(endpoint) { const c = await client(); await c.from('push_subs').delete().eq('endpoint', endpoint); }
+// Admin
+export const adminSocial = () => rpc('admin_social');
+export const adminModerate = (rid, action) => rpc('admin_moderate', { rid, action });
+export const adminSocialUsers = () => rpc('admin_social_users');
+export const adminSocialSet = (u, st) => rpc('admin_social_set', { uid: u, st });
+export const adminFamiliesDisabled = () => rpc('admin_families_disabled');
+export const adminFamilySet = (hid, off) => rpc('admin_family_set', { hid, off });
+export async function vote(postId, option) {
+  const c = await client();
+  const { error } = option == null ? await c.from('poll_votes').delete().eq('post_id', postId).eq('user_id', uid()) : await c.from('poll_votes').upsert({ post_id: postId, user_id: uid(), option });
   fail(error);
 }

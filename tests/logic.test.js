@@ -276,3 +276,50 @@ test('Wischen: links gewischt rutscht nach hinten, Geschmack wird gelernt', () =
   assert.ok(!L.swipeDeck(L.rankRecipes([], 2, {}), [{ id, yes: false, at: now }], 50).some((x) => x.recipe.id === id));
   L.setSwipes([]);
 });
+
+test('Sparbericht: Rabatt, Preis unter Normalpreis, Gerettet, Weggeworfen', () => {
+  const ref = CATALOG.find((p) => p.name === 'Gurke').p[1];
+  const priceLog = [
+    { name: 'Gurke', store: 'penny', price: Math.round(ref * 0.5 * 100) / 100, date: '2026-12-02', src: 'bon', n: 2 },
+    { name: 'Milch', store: 'penny', price: 0.99, date: '2026-12-03', src: 'bon', save: 0.4 },
+    { name: 'Milch', store: 'penny', price: 0.5, date: '2026-12-03', src: 'hand' }, // Handpreis zählt nicht
+  ];
+  const saveLog = [
+    { kind: 'rescue', date: '2026-12-04', name: 'Champignons', eur: 1.2 },
+    { kind: 'waste', date: '2026-12-05', name: 'Blattsalat', eur: 1 },
+    { kind: 'waste', date: '2026-11-10', name: 'Blattsalat', eur: 3 },
+  ];
+  const r = L.savingsReport({ priceLog, saveLog }, '2026-12');
+  assert.equal(r.offers.length, 2);
+  assert.equal(r.offers.find((x) => x.name === 'Milch').eur, 0.4);
+  assert.ok(Math.abs(r.offers.find((x) => x.name === 'Gurke').eur - (ref - Math.round(ref * 0.5 * 100) / 100) * 2) < 0.02);
+  assert.equal(r.rescueEur, 1.2);
+  assert.equal(r.wasteEur, 1);
+  assert.equal(r.lessWaste, 2);
+  assert.ok(Math.abs(r.total - (r.offerEur + 1.2 + 2)) < 0.01);
+  assert.equal(r.hist.length, 6);
+  assert.equal(r.hist[5].ym, '2026-12');
+  assert.deepEqual(r.oftenWasted, [{ name: 'Blattsalat', n: 2 }]);
+  assert.equal(L.monthShift('2026-01', -1), '2025-12');
+  assert.ok(L.savingsReport({}, '2026-12').empty);
+});
+
+test('Gerettet: nur was bald verdirbt', () => {
+  const now = Date.parse('2026-12-05T12:00:00');
+  const pantry = [{ id: 'a', name: 'Champignons', qty: 250, unit: 'g', added: now - 3 * 864e5 }, { id: 'b', name: 'Nudeln', qty: 500, unit: 'g', added: now - 30 * 864e5 }];
+  const out = L.rescuedFrom(pantry, [['Champignons', 200], ['Nudeln', 250]], { now, date: '2026-12-05' });
+  assert.equal(out.length, 1);
+  assert.equal(out[0].name, 'Champignons');
+  assert.equal(out[0].qty, 200);
+  assert.ok(out[0].eur > 0);
+});
+
+test('Kochmodus: Zeiten und Zutaten im Schritt', () => {
+  assert.deepEqual(L.stepTimers('Zwiebel andünsten, passierte Tomaten dazu, 10 Minuten köcheln, salzen.').map((t) => [t.sec, t.label]), [[600, 'Köcheln']]);
+  assert.equal(L.stepTimers('Alles 20–25 Minuten backen, einmal wenden.')[0].sec, 1500);
+  assert.equal(L.stepTimers('1 Std ziehen lassen')[0].sec, 3600);
+  assert.equal(L.stepTimers('30 Sek. mixen')[0].sec, 30);
+  assert.equal(L.stepTimers('Ofen auf 220 °C vorheizen.').length, 0);
+  const ing = L.stepIngredients('Zwiebel fein würfeln und in Öl andünsten, passierte Tomaten dazu.', [['Zwiebeln', 0.5], ['Passierte Tomaten', 200], ['Nudeln', 100]], 2);
+  assert.deepEqual(ing.map((x) => x.name), ['Zwiebeln', 'Passierte Tomaten']);
+});

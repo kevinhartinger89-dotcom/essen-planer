@@ -21,6 +21,7 @@ Private Angaben der Familie (Gewicht, Namen des Kindes, Schlüssel, Admin-ID) st
 - Login: Passkey (experimentell) + E-Mail/Passwort. „Confirm email“ aus, Sign-ups an (andere Familien dürfen sich anmelden, Daten getrennt).
 - Gemeinsam im Haushalt (`sharedOf`/`applyShared`, Arrays per id zusammengeführt): Vorrat, Einkauf, Plan, Verlauf, Favoriten, Abneigungen, eigene Rezepte (`myRecipes`), Preisverlauf (`priceLog`), Merkliste, Angebote. Coach-Daten sind privat je Person.
 - Edge Function `ai-proxy`: Admin kann Familien seinen KI-Zugang freigeben (`proxyActive()`).
+- **Social „Wir“ (v43):** `supabase/social.sql` (Tabellen posts, comments, likes, polls, follows, reports, notifications, push_subs, push_keys, `social_access` pending/active/blocked, `households.disabled`; RLS über `social_ok()`; Storage-Bucket `social` öffentlich, 12 MB, nur eigener Ordner) und Edge Function `push` (`supabase/functions/push/index.ts`, npm:web-push; VAPID-Schlüssel erzeugt sie selbst in `push_keys`, kein Secret nötig). Admin (über `is_admin()`) schaltet Nutzer frei, pausiert Familien ohne Löschen, sieht Speicher-Füllstand. Free-Tarif: 1 GB Dateien, 5 GB Traffic. Bilder ~1440 px WebP, Videos 720p ≤30 s ≤12 MB (`js/media.js`). Stand 5.12.: SQL und Funktion **noch nicht eingerichtet** (braucht Login des Nutzers) – PR 6 erst danach mergen.
 - **Offen beim Nutzer:** „Allow anonymous sign-ins“ für den Einladungslink – das schaltet nur der Nutzer selbst. Beitritt per Code geht auch so.
 
 ## 3. Funktionen (Auszug, nach Version)
@@ -57,9 +58,14 @@ Private Angaben der Familie (Gewicht, Namen des Kindes, Schlüssel, Admin-ID) st
 - Produkte: `prodIcon(name)` = farbige Kachel je Abteilung (`CAT_STYLE`) mit passendem Symbol (`GLYPH_WORDS`), wie in den iOS-Einstellungen.
 - Farben: iOS-Systemfarben (Grün #34C759, Blau #007AFF, Orange #FF9500, Rot #FF3B30 …), Dark Mode über CSS-Variablen.
 
+- v43: Tab **„Wir“** (statt Fotos; Fotos über 📷 im Vorrat). Schriftzug: Bricolage Grotesque (SIL OFL), Teilmenge `fonts/wir-bricolage.woff2`. Feed (Für alle/Gefolgt), Vollbild wie TikTok (`openReels`), Composer (bis 10 Bilder mit Editor: Filter, Licht, Zuschnitt, Text, Sticker; oder 1 Video; Umfrage 2–6 Optionen; Rezept aus Plan/Sammlung/eigenes), Kommentare mit Antworten, Likes, GIFs (Noto-Animationen), Profile mit Nickname, Folgen, Mitteilungen, Push (iOS nur als Home-Bildschirm-App), Einplanen aus Post (`tgPlan` legt `tg-<id>` in myRecipes an), Melden (3 Meldungen = automatisch versteckt), Tageslimit 20 Posts/200 Kommentare. App-Name soll später per Umfrage in „Wir“ gefunden werden.
+
+- v44: **Kochmodus** (`openCook`, Klasse `.ck`): Bereitlegen-Liste, Schritt je Seite (Scroll-Snap), `L.stepTimers` (Zeiten aus dem Text, bei Spannen die längere), `L.stepIngredients`, Timer-Dock (`CK.timers`, Endzeit-basiert, Ton per WebAudio, Vibration, Ansage), Vorlesen (speechSynthesis), Sprachsteuerung (webkitSpeechRecognition, Befehle weiter/zurück/nochmal/Timer/Zutaten/stopp, pausiert beim Vorlesen), Bildschirm an (Wake Lock, sonst `assets/wach.mp4` stumm in Schleife). Einstieg: Rezept „Kochmodus starten“, „▶ Kochen“ auf der Karte „Nächstes Essen“, Plan-Eintrag, Stories, „Für dich“-Ende, „Wir“-Rezepte. `cookNow` fragt bei fehlenden Zutaten nach (Alternativen oder trotzdem). **Sparbericht** (`PAGES.sparen`, `saveCard` auf Start): `L.savingsReport` aus `priceLog` (Kassenzettel: neues Feld `rabatt` → `save`, Packungen `n`; sonst ≥ 8 % unter Katalogpreis) und `S.saveLog` (geteilt, `rescue` beim Kochen/Verbrauchen von Artikeln mit ≤ 2 Tagen Haltbarkeit über `L.rescuedFrom`, `waste` über neue Vorrat-Buchung „Weggeworfen“). „Weniger weggeworfen“ = Rückgang zum Vormonat. Teilen-Bild per Canvas (System-Teilen oder „Wir“). Stories: Einplanen öffnet „Wann?“ statt automatisch. „Wir“ zeigt „startet in Kürze“, wenn die Supabase-Tabellen fehlen.
+
 ## 6. Testen
-- `node --test` (20 Tests in `tests/logic.test.js`).
+- `node --test tests/logic.test.js` (25 Tests in `tests/logic.test.js`).
 - Oberfläche: Playwright-Skripte mit gemocktem Supabase/Claude (lokal `python3 -m http.server 8765`). Beispiele der Abläufe: Chat-Rezept → Korb, Gekocht mit Ersatz, Wischen, Kassenzettel mit Nachfrage/Ersatz, Dashboard, Suche, Android.
+- Social ohne echte Cloud: `js/cloud.js` durch eine Mock-Datei ersetzen (In-Memory-DB in localStorage), dann alle Abläufe per Playwright.
 - Nach jedem Push: ~70 s warten, live `sw.js`-Version prüfen.
 
 ## 7. Offen / Ideen
@@ -69,6 +75,7 @@ Private Angaben der Familie (Gewicht, Namen des Kindes, Schlüssel, Admin-ID) st
 - Gemüse/andere Abteilungen werden beim Bon nicht automatisch als Ersatz vorgewählt (bewusst, nur Auswahl von Hand).
 - Einladungslink braucht „Allow anonymous sign-ins“ (Nutzer).
 - Angebote/Bestpreise: Claude-Websuche, keine offiziellen Laden-APIs.
+- Wir: Echtzeit-Aktualisierung und echte GIF-Suche fehlen noch.
 
 ## 8. Bekannte Macken
 - Während eines Deploys kann kurz eine halbe Version geladen werden; die Heilung in `index.html` lädt einmal neu.

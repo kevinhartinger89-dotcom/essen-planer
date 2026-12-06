@@ -3,13 +3,14 @@ import * as CH from './charts.js';
 import { I as IC } from './icons.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v42';
+export const APP_VERSION = 'v44';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
 import { askClaude, customRecipePrompt, chatSystem, chatClaude, readReceipt, outsideMealPrompt } from './ai.js';
 import { PROVIDERS, inventoryPrompt, recipePrompt, analyzePhotos, testConnection, resolveModel, webResearch, extractJson, offersPrompt, watchPrompt } from './ai.js';
 import * as C from './cloud.js';
+import { editImage, prepareVideo, squareThumb, MAX_VIDEO_S } from './media.js';
 const { cloud, cloudEnabled } = C;
 
 // ---------------- Zustand ----------------
@@ -23,6 +24,7 @@ const commit = (fn) => { fn(S); persist(); render(); };
 const member = () => S.family.members.find((m) => m.id === S.activeMember) || S.family.members[0];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const eur = (x) => (x ?? 0).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
+const priceOpts = () => ({ overrides: S.settings.priceOverrides || {}, enabled: S.settings.stores?.length ? S.settings.stores : undefined });
 const today = () => L.isoDate();
 const dayName = (iso, long = false) => new Date(iso + 'T12:00').toLocaleDateString('de-DE', long ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'short', day: 'numeric', month: 'numeric' });
 const GRADS = [['#ffecd2', '#fcb69f'], ['#a1ffce', '#faffd1'], ['#fbc2eb', '#a6c1ee'], ['#fddb92', '#d1fdff'], ['#c2e9fb', '#a1c4fd'], ['#fdfbfb', '#ebedee'], ['#ffd1a9', '#ff9a8b']];
@@ -36,9 +38,10 @@ const I = {
   fotos: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9.4 3h5.2a2 2 0 0 1 1.7 1l1 1.6H20a2.5 2.5 0 0 1 2.5 2.5v10A2.5 2.5 0 0 1 20 20.6H4a2.5 2.5 0 0 1-2.5-2.5v-10A2.5 2.5 0 0 1 4 5.6h2.7l1-1.6a2 2 0 0 1 1.7-1ZM12 8.4a4.6 4.6 0 1 0 0 9.2 4.6 4.6 0 0 0 0-9.2Zm0 2a2.6 2.6 0 1 1 0 5.2 2.6 2.6 0 0 1 0-5.2Z"/></svg>',
   vorrat: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 3h16a2 2 0 0 1 2 2v2a2 2 0 0 1-1 1.7V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8.7A2 2 0 0 1 2 7V5a2 2 0 0 1 2-2Zm1 6v10h14V9Zm4.5 2.5h5a1 1 0 1 1 0 2h-5a1 1 0 1 1 0-2Z"/></svg>',
   einkauf: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M1.5 3.2a1 1 0 0 1 1-1h1.6a1.8 1.8 0 0 1 1.8 1.4l.3 1.4h14.3a1.5 1.5 0 0 1 1.4 1.9l-1.8 6.6a2 2 0 0 1-1.9 1.5H8.4l.4 1.8h10.4a1 1 0 1 1 0 2H8.6a1.8 1.8 0 0 1-1.8-1.4L4 4.2H2.5a1 1 0 0 1-1-1ZM9 19.6a1.7 1.7 0 1 1 0 3.4 1.7 1.7 0 0 1 0-3.4Zm9 0a1.7 1.7 0 1 1 0 3.4 1.7 1.7 0 0 1 0-3.4Z"/></svg>',
+  topf: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 2.5a1 1 0 0 1 1 1v.6c0 .5.2.8.6 1.1.6.5 1 1.2 1 2V8h-2v-.8c0-.3-.1-.5-.4-.7C8.5 6 8 5.2 8 4.1v-.6a1 1 0 0 1 1-1Zm5 0a1 1 0 0 1 1 1v.6c0 .5.2.8.6 1.1.6.5 1 1.2 1 2V8h-2v-.8c0-.3-.1-.5-.4-.7-.7-.5-1.2-1.3-1.2-2.4v-.6a1 1 0 0 1 1-1ZM2 10a1 1 0 0 1 1-1h18a1 1 0 1 1 0 2h-.3l-.6 6.6A4 4 0 0 1 16.1 21H7.9a4 4 0 0 1-4-3.4L3.3 11H3a1 1 0 0 1-1-1Zm10 2.6c-.9-1-2.9-.6-2.9 1.1 0 1.5 1.9 2.6 2.9 3.4 1-.8 2.9-1.9 2.9-3.4 0-1.7-2-2.1-2.9-1.1Z"/></svg>',
   gear: '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M10.3 2h3.4l.5 2.6c.6.2 1.2.5 1.7.9l2.5-.9 1.7 2.9-2 1.8a7 7 0 0 1 0 1.9l2 1.8-1.7 2.9-2.5-.9c-.5.4-1.1.7-1.7.9l-.5 2.6h-3.4l-.5-2.6a7 7 0 0 1-1.7-.9l-2.5.9-1.7-2.9 2-1.8a7 7 0 0 1 0-1.9l-2-1.8 1.7-2.9 2.5.9c.5-.4 1.1-.7 1.7-.9ZM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" transform="translate(0 1.5)"/></svg>',
 };
-const TABS = [['start', 'Start'], ['plan', 'Wochenplan'], ['fotos', 'Fotos'], ['vorrat', 'Vorrat'], ['einkauf', 'Einkauf']];
+const TABS = [['start', 'Start'], ['plan', 'Wochenplan'], ['topf', 'Wir'], ['vorrat', 'Vorrat'], ['einkauf', 'Einkauf']];
 
 // ---------------- Render ----------------
 function render() {
@@ -54,7 +57,7 @@ function render() {
   const pushed = ui.stack.map((p, i) => `<section class="screen push ${i === ui.stack.length - 1 && ui.pushed ? '' : 'noanim'}" style="${i === ui.stack.length - 1 && ui.pushed ? '' : 'animation:none'}" data-key="push-${p.type}-${p.id || ''}">${PAGES[p.type](p)}</section>`).join('');
   const openShop = S.shopping.filter((i) => !i.checked).length;
   const fab = '<button class="chat-fab" data-act="chat" aria-label="Frag Claude">💬</button>';
-  const tabbar = `<nav class="tabbar"><div class="brand">🥗 Essensplaner</div>${TABS.map(([k, label]) => `<button data-tab="${k}" class="${ui.tab === k ? 'on' : ''}">${I[k]}<span>${label}</span>${k === 'einkauf' && openShop ? `<i class="dot">${openShop}</i>` : ''}</button>`).join('')}</nav>`;
+  const tabbar = `<nav class="tabbar"><div class="brand">🥗 Essensplaner</div>${TABS.map(([k, label]) => `<button data-tab="${k}" class="${ui.tab === k ? 'on' : ''}">${I[k]}<span class="${k === 'topf' ? 'wir-tab' : ''}">${label}</span>${k === 'einkauf' && openShop ? `<i class="dot">${openShop}</i>` : ''}</button>`).join('')}</nav>`;
   app.innerHTML = base + pushed + fab + tabbar;
   app.querySelectorAll('.screen[data-key]').forEach((el) => { if (ui.scroll[el.dataset.key] && !(ui.pushed && el.classList.contains('push'))) el.scrollTop = ui.scroll[el.dataset.key]; });
   app.querySelectorAll('.screen[data-key]').forEach((el) => el.querySelectorAll('.hscroll').forEach((h, i) => { const x = hs[`${el.dataset.key}-${i}`]; if (x) h.scrollLeft = x; }));
@@ -73,7 +76,7 @@ function wireNav(root) {
     const t = sc.querySelector(':scope > .largetitle, :scope .hello-t');
     if (!nav) return;
     if (t && !nav.querySelector('.navtitle')) {
-      const n = document.createElement('span'); n.className = 'navtitle no-ic'; n.textContent = t.dataset.title || t.textContent.trim(); nav.append(n);
+      const n = document.createElement('span'); n.className = `navtitle no-ic${t.classList.contains('wir-mark') ? ' wir-nav' : ''}`; n.textContent = t.dataset.title || t.textContent.trim(); nav.append(n);
       // Nur zeigen, wenn links und rechts genug Platz ist (sonst überdeckt er Knöpfe wie „Automatisch füllen“)
       requestAnimationFrame(() => { const r = n.getBoundingClientRect(); const hit = [...nav.children].filter((c) => c !== n).some((c) => { const q = c.getBoundingClientRect(); return q.width && q.right > r.left - 8 && q.left < r.right + 8; }); n.classList.toggle('hidden', hit); });
     }
@@ -169,6 +172,7 @@ VIEWS.start = () => {
     <button data-tab="vorrat"><span class="sb-ic" style="--c:#34c759">🧺</span><b>${S.pantry.length}</b><small>im Vorrat</small></button>
     <button data-tab="einkauf"><span class="sb-ic" style="--c:#007aff">🛒</span><b>${S.shopping.filter((i) => !i.checked).length}</b><small>${plan.total ? `≈ ${eur(plan.total)}` : 'einkaufen'}</small></button>
   </div>
+  ${saveCard()}
   </div>
 
   ${cheatCard()}
@@ -419,11 +423,11 @@ function chatSheet() {
 }
 
 // ---------------- Preisverlauf ----------------
-function logPrice(s, name, store, price, date, src) {
+function logPrice(s, name, store, price, date, src, extra = {}) {
   s.priceLog ||= [];
   // gleicher Tag + Laden: nur den neuesten Preis behalten
   s.priceLog = s.priceLog.filter((x) => !(x.name === name && x.store === store && x.date === date));
-  s.priceLog.push({ name, store, price, date: date || today(), src });
+  s.priceLog.push({ name, store, price, date: date || today(), src, ...(extra.n > 1 ? { n: extra.n } : {}), ...(extra.save > 0 ? { save: extra.save } : {}) });
 }
 const priceHist = (name) => (S.priceLog || []).filter((x) => x.name === name || L.kindOf(x.name) === L.kindOf(name)).sort((a, b) => a.date.localeCompare(b.date));
 function lastPaid(name) { const h = priceHist(name).filter((x) => x.src === 'bon'); return h[h.length - 1] || null; }
@@ -485,7 +489,7 @@ function finishSheet(items, { store = null, title = 'Einkauf abschließen', date
         s.pantry = L.addToPantry(s.pantry, chosen.map(({ name, qty, unit }) => ({ name, qty, unit })));
         // Von der Liste: genau diese Einträge; vom Bon: passende Artikel (auch Sorten, z. B. Feldsalat für Blattsalat)
         s.shopping = s.shopping.filter((i) => !(ids.has(i.id) || (!ids.size && kinds.has(L.kindOf(i.name)))));
-        if (store) for (const x of chosen) if (x.perPack && L.productOf(x.name)) { s.settings.priceOverrides[x.name] = { ...(s.settings.priceOverrides[x.name] || {}), [store]: x.perPack }; logPrice(s, x.name, store, x.perPack, date, 'bon'); }
+        if (store) for (const x of chosen) if (x.perPack && L.productOf(x.name)) { s.settings.priceOverrides[x.name] = { ...(s.settings.priceOverrides[x.name] || {}), [store]: x.perPack }; logPrice(s, x.name, store, x.perPack, date, 'bon', { n: x.packs, save: x.save }); }
       });
       toast(`${chosen.length} Artikel im Vorrat ✓`);
       // Neu Gekauftes: Claude schreibt gleich frische Rezeptideen dazu (keine Wiederholungen)
@@ -761,7 +765,7 @@ VIEWS.fotos = () => {
   const auto = aiReady();
   const todo = analyzeTargets().length;
   return `
-  <div class="navbar">${SEARCH_BTN}${list.length ? `<button class="action" data-act="select-all">${sel === list.length ? 'Keine' : 'Alle'} auswählen</button>` : ''}</div>
+  <div class="navbar"><button class="back" data-tab="vorrat">Vorrat</button>${list.length ? `<button class="action" data-act="select-all">${sel === list.length ? 'Keine' : 'Alle'} auswählen</button>` : ''}</div>
   <h1 class="largetitle">Fotos</h1>
   <p class="subtitle">Kühlschrank, Vorratsschrank, Gefrierfach. Daraus wird euer Vorrat.</p>
   <div class="dropzone" id="drop">
@@ -795,7 +799,7 @@ VIEWS.vorrat = () => {
   const groups = {};
   for (const it of items) { const c = L.productOf(it.name)?.cat || 'Sonstiges'; (groups[c] ||= []).push(it); }
   return `
-  <div class="navbar">${SEARCH_BTN}<span style="display:flex;gap:14px;align-items:center"><button class="action" data-act="voice" aria-label="Ansagen" style="font-size:22px;line-height:1">🎙️</button><button class="action" data-act="add-pantry" aria-label="Hinzufügen" style="font-size:28px;line-height:1">＋</button></span></div>
+  <div class="navbar">${SEARCH_BTN}<span style="display:flex;gap:14px;align-items:center"><button class="action" data-tab="fotos" aria-label="Fotos vom Vorrat" style="font-size:22px;line-height:1">📷</button><button class="action" data-act="voice" aria-label="Ansagen" style="font-size:22px;line-height:1">🎙️</button><button class="action" data-act="add-pantry" aria-label="Hinzufügen" style="font-size:28px;line-height:1">＋</button></span></div>
   <h1 class="largetitle">Vorrat</h1>
   <input class="row" style="background:var(--fill);border-radius:10px;min-height:38px;border:0;outline:none" placeholder="Suchen" value="${esc(ui.pantryQuery)}" data-search>
   ${!S.pantry.length ? `<div class="empty-state"><div class="e">🧺</div>Der Vorrat ist leer.<br>Füge Fotos hinzu oder trage Lebensmittel ein.<div class="btns"><button class="btn" data-tab="fotos">Fotos analysieren</button><button class="btn secondary" data-act="voice">🎙️ Ansagen</button><button class="btn secondary" data-act="add-pantry">Lebensmittel hinzufügen</button></div></div>` : ''}
@@ -927,18 +931,39 @@ PAGES.admin = () => {
     <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>${esc(f.name || (f.members || []).map((m) => m.name).filter(Boolean).join(', ') || 'Ohne Namen')}</b>${f.is_admin_family ? '<span class="badge">deine Familie</span>' : f.own_key ? '<span class="badge">eigener Schlüssel</span>' : ''}</div>
     <div class="footnote" style="margin:4px 0">${(f.members || []).map((m) => `${esc(m.name || '?')} (${agoText(m.last_seen)})`).join(' · ') || 'keine Mitglieder'}</div>
     <div class="footnote" style="margin:0 0 8px">Angelegt ${new Date(f.created_at).toLocaleDateString('de-DE')} · ${f.calls_30d} Anfragen, ${f.searches_30d} Websuchen in 30 Tagen${Number(f.in_tokens_30d) ? ` · ${Math.round((Number(f.in_tokens_30d) + Number(f.out_tokens_30d)) / 1000)}k Tokens` : ''}${Number(f.open_feedback) ? ` · 💬 ${f.open_feedback} offen` : ''}</div>
+    ${f.is_admin_family || !ui.admin.fam ? '' : `<div class="row" style="padding:6px 0"><div class="main">Familie aktiv<div class="s">${ui.admin.fam[f.id] ? '⏸️ pausiert: kein Zugriff, Daten bleiben' : 'App und „Wir“ nutzbar'}</div></div><button class="switch ${ui.admin.fam[f.id] ? '' : 'on'}" data-fam="${f.id}" data-off="${ui.admin.fam[f.id] ? 0 : 1}" aria-label="Familie aktiv"></button></div>`}
     ${f.is_admin_family ? '' : `<div class="row" style="padding:6px 0"><div class="main">Claude-Zugang freigeben</div><button class="switch ${f.granted ? 'on' : ''}" data-grant="${f.id}" aria-label="freigeben"></button></div>
     <div class="row" style="padding:6px 0"><div class="main">Monatslimit (Anfragen)<div class="s">diesen Monat genutzt: ${f.used} von ${f.monthly_limit}</div></div><input data-limit="${f.id}" inputmode="numeric" value="${f.monthly_limit}" style="max-width:80px"></div>`}
   </div>`).join('')}
+  ${a ? adminSocialHtml(a) : ''}
   <div class="caption">Meldungen</div>
   ${a && !(a.feedback || []).length ? '<p class="footnote">Noch keine Meldungen.</p>' : ''}
   <div class="group">${(a?.feedback || []).slice(0, 50).map((f) => `<div class="row ${f.done ? 'done' : ''}"><div class="main"><div class="t" style="white-space:pre-wrap">${esc(f.message)}</div><div class="s">${esc(f.name || '?')}${f.family ? ` · ${esc(f.family)}` : ''} · ${whenText(f.created_at)}${f.page ? ` · ${esc(f.page)}` : ''}</div></div>
     <button class="btn small ${f.done ? 'secondary' : ''}" data-fb-done="${f.id}" data-done="${f.done ? 0 : 1}">${f.done ? 'Wieder offen' : 'Erledigt'}</button></div>`).join('')}</div>
   <p class="footnote">Freigegebene Familien nutzen deinen Claude-Schlüssel aus den Einstellungen, aber nur über den Server (Edge Function „ai-proxy“). In ihren Browser kommt er nie. Jede Anfrage zählt gegen ihr Monatslimit. Eine Fotoanalyse ist eine Anfrage, eine Preissuche ein bis drei.</p>`;
 };
+function adminSocialHtml(a) {
+  if (!a.social) return '<div class="caption">„Wir“ (Social)</div><p class="footnote">Noch nicht eingerichtet (supabase/social.sql fehlt).</p>';
+  const so = a.social, mb = Number(so.storage_bytes) / 1048576, pc = Math.min(100, (mb / 1024) * 100);
+  const users = a.susers || [];
+  const lab = { pending: 'wartet', active: 'frei', blocked: 'gesperrt' };
+  return `<div class="caption">„Wir“ (Social)</div>
+  <div class="card"><div style="display:flex;justify-content:space-between"><b>Speicher (Gratis: 1 GB)</b><span>${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB · ${pc.toFixed(pc < 1 ? 1 : 0)} %</span></div>
+    <div class="tg-bar"><i style="width:${Math.max(1, pc)}%;background:${pc > 85 ? 'var(--red)' : pc > 60 ? 'var(--orange)' : 'var(--tint)'}"></i></div>
+    <div class="footnote" style="margin:6px 0 0">${so.files} Dateien · ${so.posts} Posts · ${so.profiles} Profile. Ab 85 % lieber alte Videos löschen, sonst wird hochladen gebremst. Kosten entstehen im Gratis-Tarif nicht.</div></div>
+  <div class="caption">Nutzer freischalten (${users.filter((u) => u.status === 'pending').length} warten)</div>
+  <div class="group">${users.map((u) => `<div class="row"><div class="main"><div class="t">${u.nickname ? `@${esc(u.nickname)}` : '<i>ohne Nickname</i>'}${u.name ? ` · ${esc(u.name)}` : ''}</div><div class="s">${lab[u.status]} · ${u.posts} Posts</div></div>
+    ${u.status !== 'active' ? `<button class="btn small" data-tgu="${u.user_id}" data-st="active">Freischalten</button>` : `<button class="btn small danger" data-tgu="${u.user_id}" data-st="blocked">Sperren</button>`}</div>`).join('') || '<div class="row"><div class="main s">Noch niemand.</div></div>'}</div>
+  <div class="caption">Gemeldete Inhalte (${(so.reports || []).length})</div>
+  <div class="group">${(so.reports || []).map((r) => `<div class="row"><div class="main"><div class="t">${esc((r.text || '(Bild/GIF)').slice(0, 120))}</div><div class="s">${esc(r.reason)} · ${r.hidden ? 'ausgeblendet' : 'sichtbar'}${r.post_id ? ` · <button class="link" data-act="tg-open" data-id="${r.post_id}">ansehen</button>` : ''}</div></div>
+    <button class="btn small secondary" data-mod="${r.id}" data-a="keep">Behalten</button><button class="btn small danger" data-mod="${r.id}" data-a="delete" style="margin-left:6px">Löschen</button></div>`).join('') || '<div class="row"><div class="main s">Keine offenen Meldungen.</div></div>'}</div>`;
+}
 async function loadAdmin() {
   ui.adminLoading = true;
-  try { const [families, feedback] = await Promise.all([C.adminOverview(), C.adminFeedback()]); ui.admin = { families: families || [], feedback: feedback || [] }; }
+  try {
+    const [families, feedback, social, susers, fam] = await Promise.all([C.adminOverview(), C.adminFeedback(), C.adminSocial().catch(() => null), C.adminSocialUsers().catch(() => null), C.adminFamiliesDisabled().catch(() => null)]);
+    ui.admin = { families: families || [], feedback: feedback || [], social, susers, fam };
+  }
   catch (e) { ui.admin = { families: [], feedback: [] }; toast(e.message); }
   ui.adminLoading = false; softRender(); setTimeout(softRender, 400);
 }
@@ -1031,10 +1056,12 @@ PAGES.rezept = ({ id }) => {
   <div class="caption">Zubereitung</div>
   <ol class="group steps">${r.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
   <div class="btns">
-    <button class="btn" data-act="plan-recipe" data-id="${id}">📅 In den Wochenplan</button>
+    <button class="btn ck-start" data-act="cook-mode" data-id="${id}"><span>▶</span> Kochmodus starten</button>
+    <button class="btn secondary" data-act="plan-recipe" data-id="${id}">📅 In den Wochenplan</button>
     <div class="btns two" style="margin-top:0"><button class="btn secondary" data-act="toggle-fav" data-id="${id}">${(S.favorites || []).includes(id) ? '♥ Lieblingsgericht' : '♡ Lieblingsgericht'}</button><button class="btn secondary" data-act="toggle-dislike" data-id="${id}">${(S.avoid || []).includes(id) ? '🚫 Nicht mehr vorschlagen' : '👎 Mögen wir nicht'}</button></div>
     ${r.custom ? `<p class="footnote center">✨ Von Claude für euch geschrieben${r.created ? ` am ${new Date(r.created).toLocaleDateString('de-DE')}` : ''}. <button class="link" data-act="del-custom" data-id="${id}" style="color:var(--red)">Aus der Sammlung entfernen</button></p>` : ''}
     <button class="btn blue" data-act="cook-now" data-id="${id}">🍳 Heute gekocht – Vorrat abziehen</button>
+    ${cloudEnabled && cloud.user ? `<button class="btn secondary" data-act="tg-post-recipe" data-id="${id}">🍲 Bei „Wir“ zeigen</button>` : ''}
     ${m.missing.length ? `<button class="btn secondary" data-act="missing-to-shop" data-id="${id}">🛒 ${m.missing.length} fehlende Zutaten auf die Liste</button>` : ''}
     <label class="btn secondary">📷 Eigenes Foto vom Gericht<input type="file" accept="image/*" capture="environment" hidden data-recipe-photo="${id}"></label>
   </div>`;
@@ -1094,6 +1121,7 @@ PAGES.settings = () => {
   ${cloud.user ? `<div class="group">
     <button class="row chev" data-push="familie"><div class="ic" style="background:var(--fill)">👨‍👩‍👧</div><div class="main">Familie & Aktivität</div></button>
     ${ui.access?.admin ? '<button class="row chev" data-push="admin"><div class="ic" style="background:var(--fill)">🛠</div><div class="main">Admin Center</div></button>' : ''}
+    <button class="row chev" data-act="push-settings"><div class="ic" style="background:var(--fill)">🔔</div><div class="main">Push-Nachrichten<div class="s">mit Test-Nachricht</div></div></button>
     <button class="row chev" data-act="feedback"><div class="ic" style="background:var(--fill)">💬</div><div class="main">Problem melden</div></button>
   </div>` : ''}
   <div class="caption">Familie</div>
@@ -1381,7 +1409,7 @@ function toast(msg, undo = null) {
   navigator.vibrate?.(10);
 }
 /** Änderung mit „Rückgängig“ im Hinweis: vorher Stand merken, bei Tipp zurückholen. Gegen Fehlbedienung. */
-const UNDO_KEYS = ['pantry', 'shopping', 'plan', 'watch', 'swipes', 'history', 'family'];
+const UNDO_KEYS = ['pantry', 'shopping', 'plan', 'watch', 'swipes', 'history', 'family', 'saveLog'];
 function undoable(msg, fn) {
   const snap = structuredClone(Object.fromEntries(UNDO_KEYS.map((k) => [k, S[k]])));
   commit(fn);
@@ -1415,6 +1443,15 @@ function hydrateImages(root) {
 function bind(root) {
   root.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => go(b.dataset.tab)));
   root.querySelectorAll('[data-story]').forEach((b) => (b.onclick = () => openStory(b.dataset.story)));
+  root.querySelectorAll('[data-fam]').forEach((b) => (b.onclick = () => {
+    const off = b.dataset.off === '1';
+    const doIt = async () => { b.disabled = true; try { await C.adminFamilySet(b.dataset.fam, off); toast(off ? 'Familie pausiert' : 'Familie wieder aktiv'); ui.admin = null; render(); } catch (e) { b.disabled = false; toast(e.message); } };
+    if (!off) return doIt();
+    sheet(`<h3 class="center" style="margin-top:8px">Familie pausieren?</h3><p class="footnote center">Alle in dieser Familie kommen nicht mehr in die App und nicht mehr zu „Wir“. Der geteilte Claude-Zugang wird ausgeschaltet. Es wird nichts gelöscht, du kannst sie jederzeit wieder aktivieren.</p><div class="btns"><button class="btn danger" data-ok>Pausieren</button><button class="btn secondary" data-close>Abbrechen</button></div>`, (sh) => { sh.querySelector('[data-ok]').onclick = () => { closeSheet(true); doIt(); }; });
+  }));
+  root.querySelectorAll('[data-tgu]').forEach((b) => (b.onclick = async () => { b.disabled = true; try { await C.adminSocialSet(b.dataset.tgu, b.dataset.st); toast(b.dataset.st === 'active' ? 'Freigeschaltet ✓' : 'Gesperrt'); ui.admin = null; render(); } catch (e) { b.disabled = false; toast(e.message); } }));
+  root.querySelectorAll('[data-mod]').forEach((b) => (b.onclick = async () => { b.disabled = true; try { await C.adminModerate(Number(b.dataset.mod), b.dataset.a); toast(b.dataset.a === 'delete' ? 'Gelöscht' : 'Bleibt sichtbar'); ui.admin = null; TG.loaded = false; render(); } catch (e) { b.disabled = false; toast(e.message); } }));
+  wireTopf(root);
   root.querySelectorAll('[data-push]').forEach((b) => (b.onclick = () => { if (b.dataset.filter) ui.recipeFilter = b.dataset.filter; push(b.dataset.push); }));
   root.querySelectorAll('[data-back]').forEach((b) => (b.onclick = pop));
   root.querySelectorAll('[data-open-recipe]').forEach((b) => (b.onclick = () => push('rezept', b.dataset.openRecipe)));
@@ -1434,7 +1471,7 @@ function bind(root) {
     try { await C.setFamilyName(i.value.trim().slice(0, 60)); cloud.household.name = i.value.trim().slice(0, 60); toast('Gespeichert'); } catch (e) { toast(e.message); }
   }));
   root.querySelectorAll('[data-filter-set]').forEach((b) => (b.onclick = () => { ui.recipeFilter = b.dataset.filterSet; render(); }));
-  root.querySelectorAll('[data-act]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); ACT[b.dataset.act]?.(b); }));
+  root.querySelectorAll('[data-act]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); if (b.parentElement?.closest('[data-open-recipe],[data-act]')) e.stopPropagation(); ACT[b.dataset.act]?.(b); }));
   root.querySelectorAll('[data-start-as]').forEach((b) => (b.onclick = () => commit((s) => { s.activeMember = b.dataset.startAs; s.onboarded = true; })));
   root.querySelectorAll('[data-member-name]').forEach((i) => (i.onchange = () => { S.family.members.find((m) => m.id === i.dataset.memberName).name = i.value.trim() || (i.dataset.memberName === 'p1' ? 'Ich' : 'Partnerin'); persist(); }));
   root.querySelectorAll('[data-family]').forEach((i) => (i.onchange = () => { S.family[i.dataset.family] = i.value.trim(); persist(); }));
@@ -1620,6 +1657,41 @@ const ACT = {
   'plan-recipe': (b) => planRecipeSheet(b.dataset.id),
   'cook-now': (b) => cookSheet(b.dataset.id, ui.servings?.[b.dataset.id] ?? S.family.servings, null, ui.recipeSwap?.[b.dataset.id]),
   'ing-alt': (b) => ingAltSheet(b.dataset.id, b.dataset.name),
+  'tg-new': () => composer(),
+  'tg-cook': (b) => tgPlan(b.dataset.id, true),
+  'cook-mode': (b) => cookNow(b.dataset.id, { entryId: b.dataset.entry || null }),
+  'save-month': (b) => { const ym = L.monthShift(ui.saveYm || curYm(), Number(b.dataset.d)); if (ym <= curYm()) { ui.saveYm = ym; render(); } },
+  'save-goto': (b) => { ui.saveYm = b.dataset.ym; render(); },
+  'save-share': async () => {
+    const rp = saveReport(ui.saveYm || curYm());
+    const blob = await saveShareImage(rp);
+    const file = new File([blob], `sparbericht-${rp.ym}.png`, { type: 'image/png' });
+    const canWir = cloudEnabled && cloud.user && C.social?.status === 'active';
+    sheet(`<h3 class="center" style="margin-top:8px">Sparbericht teilen</h3><img src="${URL.createObjectURL(blob)}" alt="" style="width:62%;display:block;margin:8px auto 4px;border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.2)">
+      <div class="btns">${canWir ? '<button class="btn" data-wir>🍲 Bei „Wir“ posten</button>' : ''}${navigator.canShare?.({ files: [file] }) ? `<button class="btn ${canWir ? 'secondary' : ''}" data-sys>Teilen …</button>` : ''}<button class="btn secondary" data-close>Abbrechen</button></div>`, (sh) => {
+      sh.querySelector('[data-wir]')?.addEventListener('click', () => { closeSheet(true); composer({ images: [blob], text: `Diesen ${L.monthName(rp.ym)} haben wir ${eur(rp.total)} gespart 💶` }); });
+      sh.querySelector('[data-sys]')?.addEventListener('click', async () => { try { await navigator.share({ files: [file], title: 'Unser Sparbericht' }); closeSheet(); } catch { /* abgebrochen */ } });
+    });
+  },
+  'tg-post-recipe': (b) => composer({ recipe: recipeSnap(L.recipeById(b.dataset.id), ui.recipeSwap?.[b.dataset.id]), kind: 'recipe' }),
+  'tg-like': (b) => tgLike(b.dataset.id),
+  'tg-reels': (b) => openReels(b.dataset.id || null),
+  'tg-vote': (b) => tgVote(b.dataset.id, Number(b.dataset.o)),
+  'tg-save': async (b) => { const p = tgPost(b.dataset.id); if (!p) return; p.saved = !p.saved; softRender(); toast(p.saved ? 'Gemerkt 🔖' : 'Nicht mehr gemerkt'); try { await C.toggle('post_saves', p.id, p.saved); } catch (e) { p.saved = !p.saved; softRender(); toast(e.message); } },
+  'tg-comments': (b) => commentsSheet(b.dataset.id),
+  'tg-more': (b) => postMoreSheet(b.dataset.id),
+  'tg-plan': (b) => tgPlan(b.dataset.id),
+  'tg-recipe': (b) => tgRecipeSheet(b.dataset.id),
+  'tg-share': async (b) => { const p = tgPost(b.dataset.id); if (!p) return; const url = `${location.origin}${location.pathname}#wir/${p.id}`; const text = p.recipe ? `${p.recipe.name} bei @${p.nickname} bei „Wir“` : `@${p.nickname} bei „Wir“`; try { if (navigator.share) await navigator.share({ title: 'Wir', text, url }); else { await copy(`${text}: ${url}`); toast('Link kopiert'); } } catch { /* abgebrochen */ } },
+  'tg-profile': (b) => openTgProfile(b.dataset.nick),
+  'tg-open': (b) => push('tgpost', b.dataset.id),
+  'tg-notes': () => { TG.notes = null; push('tgnotes'); },
+  'tg-refresh': () => tgLoad(true),
+  'tg-mode': (b) => { if (TG.mode === b.dataset.mode) return; TG.mode = b.dataset.mode; TG.posts = []; TG.loaded = false; TG.end = false; tgLoad(true); },
+  'tg-follow': async (b) => { const pr = TG.profile[b.dataset.nick]; if (!pr) return; pr.iFollow = !pr.iFollow; pr.followers += pr.iFollow ? 1 : -1; softRender(); try { await C.follow(pr.user_id, pr.iFollow); toast(pr.iFollow ? `Du folgst @${pr.nickname}` : 'Nicht mehr gefolgt'); } catch (e) { pr.iFollow = !pr.iFollow; pr.followers += pr.iFollow ? 1 : -1; softRender(); toast(e.message); } },
+  'tg-edit-profile': () => profileSheet(),
+  'tg-recheck': () => { TG.ready = false; TG.err = ''; tgInit(); },
+  'push-settings': () => pushSettings(),
   'swap-reset': (b) => { delete ui.recipeSwap?.[b.dataset.id]; render(); toast('Original-Rezept'); },
   'plan-slot': (b) => pickRecipe(b.dataset.date, b.dataset.slot),
   'missing-to-shop': (b) => {
@@ -2068,6 +2140,7 @@ function editPantry(id, preset = null) {
   const targets = swapTargets(it);
   const opts = [{ k: 'used', t: 'Verbraucht', s: 'wird vom Vorrat abgezogen' },
     ...targets.map((x, i) => ({ k: `swap${i}`, t: `Statt ${x.cur} verwendet`, s: `für ${x.r.name} (${slotWhen(x.e)})` })),
+    { k: 'waste', t: 'Weggeworfen', s: 'abgelaufen oder verdorben, zählt im Sparbericht' },
     { k: 'wrong', t: 'War falsch, löschen', s: 'z. B. von der Foto-Analyse falsch erkannt' }];
   let pick = preset || null, rebuy = false;
   const amountFor = (k) => (k?.startsWith('swap') ? Math.min(it.qty, targets[Number(k.slice(4))].need) : it.qty);
@@ -2096,8 +2169,13 @@ function editPantry(id, preset = null) {
       const amt = Math.max(0, Number(sh.querySelector('[data-amt]').value.replace(',', '.')) || 0);
       const tg = pick.startsWith('swap') ? targets[Number(pick.slice(4))] : null;
       const p = L.productOf(it.name);
+      const waste = pick === 'waste';
+      const wasteEur = waste ? L.valueOf(it.name, amt, priceOpts()) : 0;
+      const rescued = waste ? [] : L.rescuedFrom([it], [[it.name, amt]], { opts: priceOpts(), date: today() });
       closeSheet();
       commit((s) => {
+        if (waste && amt > 0) s.saveLog = [...(s.saveLog || []), { id: L.uid(), kind: 'waste', date: today(), name: it.name, qty: amt, unit: it.unit, eur: wasteEur }].slice(-500);
+        if (rescued.length) s.saveLog = [...(s.saveLog || []), ...rescued].slice(-500);
         const x = s.pantry.find((y) => y.id === id);
         x.qty = Math.max(0, x.qty - amt);
         s.pantry = s.pantry.filter((y) => y.qty > 0);
@@ -2109,7 +2187,7 @@ function editPantry(id, preset = null) {
         }
         if (rebuy) s.shopping = L.mergeShopping(s.shopping, [{ name: it.name, qty: p ? p.pack : it.qty, unit: it.unit }], 'nachkaufen');
       });
-      toast(tg ? `${tg.r.name}: jetzt mit ${it.name}${rebuy ? ', nachkaufen gemerkt' : ''}` : `${it.name}: ${L.fmtQty(amt, it.unit)} gebucht${rebuy ? ', auf der Einkaufsliste' : ''}`);
+      toast(waste ? `${it.name} als weggeworfen gebucht${wasteEur ? ` (${eur(wasteEur)})` : ''}${rebuy ? ', auf der Einkaufsliste' : ''}` : tg ? `${tg.r.name}: jetzt mit ${it.name}${rebuy ? ', nachkaufen gemerkt' : ''}` : `${it.name}: ${L.fmtQty(amt, it.unit)} gebucht${rescued.length ? ', vor dem Verderben gerettet' : ''}${rebuy ? ', auf der Einkaufsliste' : ''}`);
     };
   });
 }
@@ -2212,6 +2290,587 @@ function ingAltSheet(recipeId, name) {
   });
 }
 
+// ---------------- Topfgucker (Social) ----------------
+// Familienübergreifend: Posts, Likes, Kommentare, Folgen. Haushaltsdaten bleiben getrennt.
+const TG = { posts: [], loading: false, end: false, mode: 'alle', err: '', loaded: false, unseen: 0, notes: null, profile: {}, profPosts: {}, ready: false };
+const tgUrl = (p) => C.mediaUrl(p);
+const isVideo = (path) => /\.(mp4|webm)$/i.test(path || '');
+function timeAgo(iso) {
+  const s = (Date.now() - Date.parse(iso)) / 1000;
+  if (s < 60) return 'gerade eben';
+  if (s < 3600) return `vor ${Math.floor(s / 60)} Min.`;
+  if (s < 86400) return `vor ${Math.floor(s / 3600)} Std.`;
+  if (s < 7 * 86400) return `vor ${Math.floor(s / 86400)} T.`;
+  return new Date(iso).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
+}
+const tgAv = (p, size = 34) => {
+  const n = (p?.display_name || p?.nickname || '?').trim();
+  return p?.avatar_path ? `<img class="tg-av" src="${esc(tgUrl(p.avatar_path))}" alt="" style="width:${size}px;height:${size}px" loading="lazy">`
+    : `<span class="tg-av ph" style="width:${size}px;height:${size}px;font-size:${size * 0.42}px;background:linear-gradient(135deg,${grad(n).join(',')})">${esc(n[0]?.toUpperCase() || '?')}</span>`;
+};
+const linkify = (t) => esc(t).replace(/(^|\s)#([\wäöüß]+)/gi, '$1<span class="tg-tag">#$2</span>').replace(/(^|\s)@([a-z0-9_.]+)/g, '$1<button class="tg-at" data-act="tg-profile" data-nick="$2">@$2</button>');
+
+async function tgInit() {
+  if (TG.ready || !cloudEnabled || !cloud.user) return;
+  TG.ready = true;
+  try { await C.socialInit(); } catch (e) { TG.err = e.message; }
+  softRender();
+  if (C.social.status === 'active' && C.social.me) { tgLoad(true); tgUnseen(); }
+}
+async function tgUnseen() { try { TG.unseen = await C.unseenCount(); softRender(); } catch { /* egal */ } }
+async function tgLoad(reset = false) {
+  if (TG.loading || (!reset && TG.end)) return;
+  TG.loading = true; if (reset) softRender();
+  try {
+    const before = reset || !TG.posts.length ? null : TG.posts[TG.posts.length - 1].created_at;
+    const rows = await C.feed({ before, following: TG.mode === 'folge' });
+    TG.posts = reset ? rows : [...TG.posts, ...rows];
+    TG.end = rows.length < 12; TG.err = ''; TG.loaded = true;
+  } catch (e) { TG.err = e.message; }
+  TG.loading = false; softRender();
+}
+const tgPost = (id) => TG.posts.find((p) => p.id === id) || Object.values(TG.profPosts).flat().find((p) => p.id === id) || TG.single?.[id];
+
+function tgGate() {
+  if (!cloudEnabled) return '<div class="empty-state"><div class="e">🍲</div>„Wir“ braucht das Familien-Konto. Bitte in den Einstellungen anmelden.</div>';
+  if (!cloud.user) return '<div class="empty-state"><div class="e">🍲</div>Bitte zuerst anmelden.<div class="btns"><button class="btn" data-push="settings">Zu den Einstellungen</button></div></div>';
+  if (!TG.ready) { setTimeout(tgInit, 0); return '<div class="center mt"><span class="spinner dark"></span></div>'; }
+  if (TG.err && !C.social.status) return /could not find|does not exist|PGRST20|schema cache|404|not found/i.test(TG.err)
+    ? `<div class="card mt center tg-hello"><div style="font-size:52px">🚧</div><h2>„Wir“ startet in Kürze</h2><p>Hier entsteht euer gemeinsamer Treffpunkt für alle Familien: Fotos, Videos, Rezepte und Umfragen. Der Admin schaltet ihn gerade frei.</p>${ui.access?.admin ? '<p class="footnote">Admin: In Supabase fehlt noch die Einrichtung (social.sql und die Funktion „push“).</p>' : ''}<button class="btn secondary" data-act="tg-recheck">Nochmal prüfen</button></div>`
+    : `<div class="empty-state"><div class="e">⚠️</div>${esc(TG.err)}<p class="footnote">Bitte später nochmal versuchen.</p><div class="btns"><button class="btn secondary" data-act="tg-recheck">Nochmal prüfen</button></div></div>`;
+  if (C.social.status === 'blocked') return '<div class="empty-state"><div class="e">🔒</div>Dein Zugang zu „Wir“ ist gerade gesperrt.<br>Bitte beim Admin melden.</div>';
+  if (!C.social.me) return `<div class="card mt center tg-hello"><div style="font-size:52px">👋</div><h2>Willkommen bei „Wir“</h2><p>Euer gemeinsamer Treffpunkt: Fotos, Videos, Umfragen und Rezepte von allen Familien. Rezepte holt ihr mit einem Tipp samt Zutaten in euren Wochenplan.</p><p class="footnote">Zuerst brauchst du einen Nickname. Den sehen alle, deinen echten Namen nicht.</p><button class="btn" data-act="tg-edit-profile">Nickname wählen</button></div>`;
+  if (C.social.status === 'pending') return `<div class="card mt center tg-hello"><div style="font-size:52px">⏳</div><h2>Fast geschafft, @${esc(C.social.me.nickname)}</h2><p>Der Admin muss dich einmal freischalten. Danach siehst du hier alle Posts.</p><button class="btn secondary" data-act="tg-recheck">Nochmal prüfen</button></div>`;
+  return '';
+}
+
+VIEWS.topf = () => {
+  const gate = tgGate();
+  const me = C.social.me;
+  const head = `<div class="navbar"><button class="action" data-act="tg-notes" aria-label="Mitteilungen" style="position:relative">${IC('heart')}${TG.unseen ? `<i class="tg-dot">${TG.unseen > 9 ? '9+' : TG.unseen}</i>` : ''}</button>
+    <span style="display:flex;gap:16px;align-items:center">${!gate ? `<button class="action" data-act="tg-new" aria-label="Neuer Post" style="font-size:30px;line-height:1">＋</button>` : ''}${me ? `<button class="avatar-btn" data-act="tg-profile" data-nick="${esc(me.nickname)}" aria-label="Mein Profil">${tgAv(me, 34)}</button>` : ''}</span></div>
+    <div class="wir-head"><h1 class="largetitle tg-title wir-mark" data-title="Wir">Wir<span class="wir-dot"></span></h1>${!gate ? '<button class="wir-play" data-act="tg-reels" aria-label="Vollbild wie bei TikTok"><span>▶</span>Vollbild</button>' : ''}</div>`;
+  if (gate) return head + gate;
+  if (!TG.loaded && !TG.loading) setTimeout(() => tgLoad(true), 0);
+  return `${head}
+  <div class="seg tg-seg"><span class="thumb" style="left:calc(${TG.mode === 'alle' ? 0 : 50}% + 2px);width:calc(50% - 4px)"></span><button data-act="tg-mode" data-mode="alle">Für alle</button><button data-act="tg-mode" data-mode="folge">Gefolgt</button></div>
+  ${TG.err ? `<p class="footnote center" style="color:var(--red)">${esc(TG.err)} <button class="link" data-act="tg-refresh">Erneut versuchen</button></p>` : ''}
+  <div class="tg-feed">${TG.posts.map(postCard).join('')}</div>
+  ${TG.loading ? '<div class="center mt"><span class="spinner dark"></span></div>' : ''}
+  ${TG.loaded && !TG.posts.length ? `<div class="empty-state"><div class="e">📸</div>${TG.mode === 'folge' ? 'Du folgst noch niemandem. Tippe bei einem Post auf den Namen und dann auf „Folgen“.' : 'Noch keine Posts. Mach den Anfang!'}<div class="btns"><button class="btn" data-act="tg-new">Ersten Post erstellen</button></div></div>` : ''}
+  ${TG.posts.length && !TG.end ? '<div class="tg-more" data-tg-more></div>' : TG.posts.length ? '<p class="footnote center">Das war alles. Schau später wieder rein 👋</p>' : ''}`;
+};
+
+function mediaHtml(p) {
+  const imgs = p.images || [];
+  if (!imgs.length && p.recipe) {
+    const r = L.recipeById(p.recipe.id) || p.recipe;
+    return `<div class="tg-media single" data-tg-dbl="${p.id}">${imgBox({ ...r, id: r.id || p.id, emoji: r.emoji || '🍽️' }, 'tg-ph')}</div>`;
+  }
+  if (!imgs.length) return '';
+  return `<div class="tg-media" data-tg-dbl="${p.id}"><div class="tg-track">${imgs.map((m) => isVideo(m)
+    ? `<div class="tg-slide"><video src="${esc(tgUrl(m))}" playsinline muted loop preload="metadata" data-tg-video></video><button class="tg-sound" data-tg-sound aria-label="Ton an/aus">🔇</button></div>`
+    : `<div class="tg-slide"><img src="${esc(tgUrl(m))}" alt="" loading="lazy" decoding="async"></div>`).join('')}</div>
+    ${imgs.length > 1 ? `<div class="tg-dots">${imgs.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div><span class="tg-count">1/${imgs.length}</span>` : ''}<span class="tg-heart">♥</span></div>`;
+}
+
+function postCard(p) {
+  const r = p.recipe;
+  const mine = p.user_id === cloud.user?.id;
+  const long = (p.text || '').length > 140;
+  return `<article class="tg-post" data-post="${p.id}">
+    <header class="tg-head"><button class="tg-who" data-act="tg-profile" data-nick="${esc(p.nickname || '')}">${tgAv(p, 36)}<span><b>${esc(p.nickname ? `@${p.nickname}` : 'Unbekannt')}</b><small>${p.kind === 'plan' ? '📅 steht bei uns auf dem Plan · ' : ''}${timeAgo(p.created_at)}${p.hidden ? ' · ausgeblendet' : ''}</small></span></button>
+      <button class="tg-dots-btn" data-act="tg-more" data-id="${p.id}" aria-label="Mehr">•••</button></header>
+    ${mediaHtml(p)}
+    <div class="tg-actions">
+      <button class="tg-act ${p.liked ? 'liked' : ''}" data-act="tg-like" data-id="${p.id}" aria-label="Gefällt mir"><span class="tg-hrt">${p.liked ? '♥' : '♡'}</span>${p.likes ? `<span>${p.likes}</span>` : ''}</button>
+      <button class="tg-act" data-act="tg-comments" data-id="${p.id}" aria-label="Kommentare">${IC('message-circle-more')}${p.comments ? `<span>${p.comments}</span>` : ''}</button>
+      <button class="tg-act" data-act="tg-share" data-id="${p.id}" aria-label="Teilen"><svg viewBox="0 0 24 24" class="i"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <span style="flex:1"></span>
+      <button class="tg-act ${p.saved ? 'saved' : ''}" data-act="tg-save" data-id="${p.id}" aria-label="Merken"><svg viewBox="0 0 24 24" class="i"><path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" fill="${p.saved ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+    </div>
+    ${p.text ? `<div class="tg-text ${long ? 'clamp' : ''}">${linkify(p.text)}</div>${long ? '<button class="tg-mehr" data-tg-mehr>mehr</button>' : ''}` : ''}
+    ${p.poll ? pollHtml(p) : ''}
+    ${r ? `<div class="tg-recipe"><div class="tg-r-ic">${esc(r.emoji || '🍽️')}</div><div class="main"><b>${esc(r.name)}</b><small>${[r.kcal ? `${r.kcal} kcal` : '', r.time ? `${r.time} Min` : '', `${(r.ing || []).length + (r.extra || []).length} Zutaten`].filter(Boolean).join(' · ')}</small></div>
+      <span class="tg-rbtns"><button class="btn small secondary" data-act="tg-plan" data-id="${p.id}">📅 Planen</button><button class="btn small" data-act="tg-cook" data-id="${p.id}">▶ Kochen</button></span></div>
+      <button class="tg-link" data-act="tg-recipe" data-id="${p.id}">Rezept ansehen</button>` : ''}
+    ${p.comments ? `<button class="tg-link" data-act="tg-comments" data-id="${p.id}">${p.comments === 1 ? '1 Kommentar ansehen' : `Alle ${p.comments} Kommentare ansehen`}</button>` : `<button class="tg-link" data-act="tg-comments" data-id="${p.id}">Kommentieren …</button>`}
+    ${mine ? '' : ''}
+  </article>`;
+}
+
+function pollHtml(p) {
+  const opts = p.poll.options || [];
+  const v = p.votes || {};
+  const total = opts.reduce((a, _, i) => a + Number(v[i] || 0), 0);
+  const voted = p.my_vote != null;
+  return `<div class="tg-poll"><div class="tg-poll-h">📊 Umfrage · ${total} ${total === 1 ? 'Stimme' : 'Stimmen'}</div>${opts.map((o, i) => { const n = Number(v[i] || 0), pc = total ? Math.round((n / total) * 100) : 0;
+    return `<button class="tg-opt ${voted ? 'res' : ''} ${p.my_vote === i ? 'mine' : ''}" data-act="tg-vote" data-id="${p.id}" data-o="${i}">${voted ? `<i style="width:${pc}%"></i>` : ''}<span>${esc(o)}${p.my_vote === i ? ' ✓' : ''}</span>${voted ? `<b>${pc} %</b>` : ''}</button>`; }).join('')}
+    ${voted ? '<p class="tg-poll-f">Antippen, um die Stimme zu ändern. Nochmal auf deine Antwort = Stimme zurück.</p>' : ''}</div>`;
+}
+async function tgVote(id, o) {
+  const p = tgPost(id); if (!p) return;
+  const prev = p.my_vote; const v = { ...(p.votes || {}) };
+  if (prev != null) v[prev] = Math.max(0, Number(v[prev] || 0) - 1);
+  const next = prev === o ? null : o;
+  if (next != null) v[next] = Number(v[next] || 0) + 1;
+  p.votes = v; p.my_vote = next; navigator.vibrate?.(8); softRender();
+  try { await C.vote(id, next); } catch (e) { toast(e.message); }
+}
+
+/** Wischen zwischen Bildern, Doppeltipp = Like, Videos laufen, wenn sie sichtbar sind, nachladen beim Scrollen. */
+function wireTopf(root) {
+  root.querySelectorAll('.tg-media').forEach((m) => {
+    const tr = m.querySelector('.tg-track');
+    if (tr) tr.onscroll = () => { const i = Math.round(tr.scrollLeft / tr.clientWidth); m.querySelectorAll('.tg-dots i').forEach((d, k) => d.classList.toggle('on', k === i)); const c = m.querySelector('.tg-count'); if (c) c.textContent = `${i + 1}/${m.querySelectorAll('.tg-slide').length}`; };
+    let last = 0;
+    m.addEventListener('click', (e) => {
+      if (e.target.closest('[data-tg-sound]')) return;
+      const now = Date.now();
+      if (now - last < 320) { const id = m.dataset.tgDbl; const p = tgPost(id); m.querySelector('.tg-heart')?.classList.remove('pop'); void m.offsetWidth; m.querySelector('.tg-heart')?.classList.add('pop'); if (p && !p.liked) tgLike(id); last = 0; } else last = now;
+    });
+  });
+  root.querySelectorAll('[data-tg-sound]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const v = b.parentElement.querySelector('video'); v.muted = !v.muted; b.textContent = v.muted ? '🔇' : '🔊'; if (!v.muted) v.play(); }));
+  root.querySelectorAll('[data-tg-mehr]').forEach((b) => (b.onclick = () => { b.previousElementSibling.classList.remove('clamp'); b.remove(); }));
+  const vids = root.querySelectorAll('video[data-tg-video]');
+  if (vids.length && 'IntersectionObserver' in window) {
+    const io = new IntersectionObserver((es) => es.forEach((en) => { if (en.isIntersecting && en.intersectionRatio > 0.6) en.target.play().catch(() => {}); else en.target.pause(); }), { threshold: [0, 0.6, 1] });
+    vids.forEach((v) => io.observe(v));
+  }
+  const more = root.querySelector('[data-tg-more]');
+  if (more && 'IntersectionObserver' in window) new IntersectionObserver((es, o) => { if (es[0].isIntersecting) { o.disconnect(); tgLoad(); } }, { rootMargin: '600px' }).observe(more);
+}
+
+async function tgLike(id) {
+  const p = tgPost(id); if (!p) return;
+  const on = !p.liked;
+  for (const x of [p, ...Object.values(TG.profPosts).flat().filter((y) => y.id === id && y !== p)]) { x.liked = on; x.likes = Math.max(0, Number(x.likes) + (on ? 1 : -1)); }
+  navigator.vibrate?.(on ? 12 : 0);
+  softRender();
+  try { await C.toggle('post_likes', id, on); } catch (e) { p.liked = !on; p.likes = Math.max(0, Number(p.likes) + (on ? -1 : 1)); softRender(); toast(e.message); }
+}
+
+/** Rezept eines Posts in den eigenen Wochenplan holen (mit Vorratsabgleich und Einkaufsvorschlag). */
+function tgPlan(id, now = false) {
+  const p = tgPost(id); const r = p?.recipe; if (!r) return;
+  let rid = r.id && L.recipeById(r.id) && !r.own ? r.id : null;
+  if (!rid) {
+    rid = `tg-${p.id}`;
+    if (!L.recipeById(rid)) {
+      const rec = { id: rid, name: r.name, emoji: r.emoji || '🍽️', kcal: Number(r.kcal) || 500, time: Number(r.time) || 30, meal: r.meal || 'Hauptgericht', ing: (r.ing || []).filter(([n, q]) => n && q > 0), steps: (r.steps || []).slice(0, 15), extra: r.extra || [], kidTip: r.kidTip || '', custom: true, created: Date.now(), from: p.nickname || '' };
+      if (!rec.ing.length) return toast('Dieses Rezept hat keine Zutaten, die die App kennt.');
+      commit((s) => { s.myRecipes = [...(s.myRecipes || []).filter((x) => x.id !== rid), rec].slice(-60); });
+      L.setCustomRecipes(S.myRecipes);
+    }
+  }
+  if (now) cookNow(rid); else planRecipeSheet(rid);
+}
+
+function tgRecipeSheet(id) {
+  const p = tgPost(id); const r = p?.recipe; if (!r) return;
+  const sv = S.family.servings;
+  sheet(`<div class="hdr"><span style="width:70px"></span><h3>${esc(r.emoji || '🍽️')} Rezept</h3><button data-close style="color:var(--blue);font-weight:600">Fertig</button></div>
+    <h2 style="margin:4px 4px 2px">${esc(r.name)}</h2><p class="footnote" style="margin:0 4px 10px">von @${esc(p.nickname || '?')}${r.kcal ? ` · ${r.kcal} kcal pro Portion` : ''}${r.time ? ` · ${r.time} Min` : ''}</p>
+    <div class="caption">Zutaten für ${String(sv).replace('.', ',')} Portionen</div>
+    <div class="group">${(r.ing || []).map(([n, q]) => { const have = L.pantryQty(S.pantry, n); const need = L.needQty(n, q, sv); return `<div class="row"><div class="ic">${prodIcon(n, true)}</div><div class="main">${esc(n)}</div><span class="val ${have >= need ? 'have' : 'miss'}">${L.fmtQty(need, L.unitOf(n))} ${have >= need ? '✓' : '· fehlt'}</span></div>`; }).join('')}
+      ${(r.extra || []).map((x) => `<div class="row"><div class="ic">•</div><div class="main">${esc(x)}</div></div>`).join('')}</div>
+    ${(r.steps || []).length ? `<div class="caption">Zubereitung</div><ol class="group steps">${r.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}
+    <div class="btns"><button class="btn" data-plan>📅 In den Wochenplan</button></div>`, (sh) => { sh.querySelector('[data-plan]').onclick = () => { closeSheet(true); tgPlan(id); }; });
+}
+
+
+/** Vollbild wie bei TikTok: senkrecht wischen, Videos laufen von selbst, rechts die Knöpfe. */
+function openReels(startId = null) {
+  document.querySelector('.reels')?.remove();
+  const el = document.createElement('div'); el.className = 'reels'; document.body.append(el);
+  let sound = false, io = null;
+  const close = () => { io?.disconnect(); el.classList.add('out'); setTimeout(() => { el.remove(); render(); }, 220); };
+  const item = (p) => {
+    const m = (p.images || [])[0];
+    const r = p.recipe;
+    const media = m ? (isVideo(m) ? `<video src="${esc(tgUrl(m))}" playsinline loop preload="metadata" muted></video>` : `<img src="${esc(tgUrl(m))}" alt="" decoding="async">`)
+      : r ? imgBox({ ...(L.recipeById(r.id) || r), id: r.id || p.id, emoji: r.emoji || '🍽️' }, 'rl-ph') : `<div class="rl-textbg" style="background:linear-gradient(160deg,${grad(p.id).join(',')})">${p.poll ? '' : `<p>${esc((p.text || '').slice(0, 280))}</p>`}</div>`;
+    return `<section class="rl-item" data-rid="${p.id}"><div class="rl-media">${media}${(p.images || []).length > 1 ? `<span class="rl-more">1/${p.images.length}</span>` : ''}</div><span class="tg-heart">♥</span>
+      <div class="rl-side">
+        <button class="rl-b rl-av" data-r="profile">${tgAv(p, 46)}</button>
+        <button class="rl-b ${p.liked ? 'on' : ''}" data-r="like"><span class="rl-ic">${p.liked ? '♥' : '♡'}</span><small>${p.likes || ''}</small></button>
+        <button class="rl-b" data-r="comments"><span class="rl-ic">💬</span><small>${p.comments || ''}</small></button>
+        ${r ? '<button class="rl-b" data-r="plan"><span class="rl-ic">📅</span><small>Planen</small></button>' : ''}
+        <button class="rl-b" data-r="share"><span class="rl-ic">↗</span><small>Teilen</small></button>
+        <button class="rl-b" data-r="more"><span class="rl-ic">•••</span></button>
+      </div>
+      <div class="rl-info"><b>@${esc(p.nickname || '?')}</b> <small>${timeAgo(p.created_at)}</small>
+        ${p.text && (m || r || p.poll) ? `<p class="rl-text">${linkify(p.text)}</p>` : ''}
+        ${p.poll ? pollHtml(p) : ''}
+        ${r ? `<button class="rl-recipe" data-r="recipe">${esc(r.emoji || '🍽️')} ${esc(r.name)}${r.kcal ? ` · ${r.kcal} kcal` : ''} ›</button>` : ''}</div></section>`;
+  };
+  const draw = () => {
+    el.innerHTML = `<div class="rl-top"><button class="rl-x" data-x aria-label="Schließen">✕</button><span class="wir-mark rl-mark">Wir<span class="wir-dot"></span></span><button class="rl-x" data-new aria-label="Neuer Post">＋</button></div>
+      <button class="rl-sound" data-sound>${sound ? '🔊' : '🔇'}</button>
+      <div class="rl-feed">${TG.posts.map(item).join('')}${TG.end ? '<section class="rl-item rl-end"><div><div style="font-size:54px">🎉</div><p>Du hast alles gesehen.</p><button class="btn" data-new>Selbst etwas posten</button></div></section>' : '<section class="rl-item rl-end" data-load><span class="spinner"></span></section>'}</div>`;
+    el.querySelector('[data-x]').onclick = close;
+    el.querySelectorAll('[data-new]').forEach((b) => (b.onclick = () => { close(); setTimeout(() => composer(), 250); }));
+    el.querySelector('[data-sound]').onclick = (e) => { sound = !sound; e.currentTarget.textContent = sound ? '🔊' : '🔇'; el.querySelectorAll('video').forEach((v) => { v.muted = !sound; }); };
+    el.querySelectorAll('.rl-item[data-rid]').forEach((sec) => {
+      const id = sec.dataset.rid, p = tgPost(id);
+      sec.querySelectorAll('[data-r]').forEach((b) => (b.onclick = (e) => {
+        e.stopPropagation();
+        const a = b.dataset.r;
+        if (a === 'like') { tgLike(id).then(() => {}); const q = tgPost(id); b.classList.toggle('on', q.liked); b.querySelector('.rl-ic').textContent = q.liked ? '♥' : '♡'; b.querySelector('small').textContent = q.likes || ''; }
+        if (a === 'comments') commentsSheet(id);
+        if (a === 'plan') tgPlan(id);
+        if (a === 'recipe') tgRecipeSheet(id);
+        if (a === 'share') ACT['tg-share']({ dataset: { id } });
+        if (a === 'more') postMoreSheet(id);
+        if (a === 'profile') { close(); setTimeout(() => openTgProfile(p.nickname), 250); }
+      }));
+      sec.querySelectorAll('[data-act="tg-vote"]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); tgVote(id, Number(b.dataset.o)); sec.querySelector('.tg-poll').outerHTML = pollHtml(tgPost(id)); draw(); el.querySelector(`[data-rid="${id}"]`)?.scrollIntoView(); }));
+      // Doppeltipp = Like, einfacher Tipp auf Video = Pause
+      let last = 0;
+      sec.querySelector('.rl-media').onclick = () => {
+        const now = Date.now(), v = sec.querySelector('video');
+        if (now - last < 320) { const h = sec.querySelector('.tg-heart'); h.classList.remove('pop'); void h.offsetWidth; h.classList.add('pop'); if (!tgPost(id).liked) { tgLike(id); const lb = sec.querySelector('[data-r="like"]'); lb.classList.add('on'); lb.querySelector('.rl-ic').textContent = '♥'; lb.querySelector('small').textContent = tgPost(id).likes || ''; } last = 0; return; }
+        last = now;
+        if (v) setTimeout(() => { if (last === now) { if (v.paused) v.play(); else v.pause(); } }, 330);
+      };
+    });
+    io = new IntersectionObserver((es) => es.forEach((en) => {
+      const v = en.target.querySelector('video');
+      if (en.isIntersecting && en.intersectionRatio > 0.7) { if (v) { v.muted = !sound; v.currentTime = 0; v.play().catch(() => { v.muted = true; v.play().catch(() => {}); }); } if (en.target.dataset.load !== undefined) { tgLoad().then(() => { const y = el.querySelector('.rl-feed').scrollTop; draw(); el.querySelector('.rl-feed').scrollTop = y; }); } }
+      else if (v) v.pause();
+    }), { threshold: [0, 0.7] });
+    el.querySelectorAll('.rl-item').forEach((x) => io.observe(x));
+    hydrateImages(el);
+  };
+  draw();
+  if (startId) el.querySelector(`[data-rid="${startId}"]`)?.scrollIntoView();
+}
+
+// ---------- Kommentare (Verlauf wie bei TikTok/Instagram) ----------
+const QUICK_EMO = ['❤️', '😍', '😋', '🤤', '🔥', '👏', '😂', '👍', '🙏', '💯'];
+// Animierte Sticker (Noto Animated Emoji von Google, Apache-Lizenz), direkt als GIF/WebP von fonts.gstatic.com
+const GIFS = [['1f60b', 'lecker'], ['1f924', 'sabber'], ['1f525', 'Feuer'], ['2764_fe0f', 'Herz'], ['1f60d', 'verliebt'], ['1f602', 'lachen'], ['1f44f', 'Applaus'], ['1f64c', 'Hurra'], ['1f973', 'Party'], ['1f929', 'Wow'], ['1f44d', 'Daumen'], ['1f4af', '100'], ['1f62d', 'weinen'], ['1f914', 'hmm'], ['1f60e', 'cool'], ['1f917', 'Umarmung'], ['1f37d_fe0f', 'Teller'], ['1f355', 'Pizza'], ['1f35d', 'Pasta'], ['1f957', 'Salat'], ['1f9c1', 'Kuchen'], ['1f389', 'Konfetti'], ['2728', 'Funkeln'], ['1f44b', 'Winken']]
+  .map(([c, l]) => ({ url: `https://fonts.gstatic.com/s/e/notoemoji/latest/${c}/512.gif`, label: l }));
+
+async function commentsSheet(postId) {
+  const p = tgPost(postId);
+  let list = null, replyTo = null, gif = '';
+  const sh = sheet(`<div class="hdr"><span style="width:70px"></span><h3>Kommentare</h3><button data-close style="color:var(--blue);font-weight:600">Fertig</button></div>
+    <div class="tg-clist"><div class="center mt"><span class="spinner dark"></span></div></div>
+    <div class="tg-cbar"><div class="tg-emo">${QUICK_EMO.map((e) => `<button data-emo="${e}">${e}</button>`).join('')}</div>
+      <div class="tg-reply" hidden></div><div class="tg-gifprev" hidden></div>
+      <div class="tg-cin">${tgAv(C.social.me, 32)}<textarea rows="1" maxlength="1000" placeholder="Kommentar schreiben …" enterkeyhint="send"></textarea><button class="tg-gifbtn" data-gif aria-label="GIF">GIF</button><button class="tg-send" data-send aria-label="Senden" disabled>↑</button></div></div>`, () => {});
+  sh.classList.add('tg-sheet');
+  const box = sh.querySelector('.tg-clist'), ta = sh.querySelector('textarea'), send = sh.querySelector('[data-send]');
+  const upd = () => { send.disabled = !ta.value.trim() && !gif; ta.style.height = 'auto'; ta.style.height = `${Math.min(110, ta.scrollHeight)}px`; };
+  ta.oninput = upd;
+  ta.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!send.disabled) send.click(); } };
+  sh.querySelectorAll('[data-emo]').forEach((b) => (b.onclick = () => { ta.value += b.dataset.emo; upd(); ta.focus(); }));
+  const setReply = (c) => { replyTo = c; const r = sh.querySelector('.tg-reply'); r.hidden = !c; r.innerHTML = c ? `Antwort an <b>@${esc(c.author?.nickname || '?')}</b> <button data-noreply>✕</button>` : ''; if (c) { r.querySelector('[data-noreply]').onclick = () => setReply(null); ta.focus(); } };
+  const setGif = (u) => { gif = u; const g = sh.querySelector('.tg-gifprev'); g.hidden = !u; g.innerHTML = u ? `<img src="${esc(u)}" alt=""><button data-nogif>✕</button>` : ''; if (u) g.querySelector('[data-nogif]').onclick = () => setGif(''); upd(); };
+  sh.querySelector('[data-gif]').onclick = () => {
+    const g = sh.querySelector('.tg-gifs');
+    if (g) return g.remove();
+    const d = document.createElement('div'); d.className = 'tg-gifs';
+    d.innerHTML = GIFS.map((x) => `<button data-g="${x.url}" aria-label="${x.label}"><img src="${x.url}" alt="" loading="lazy"></button>`).join('');
+    sh.querySelector('.tg-cbar').prepend(d);
+    d.querySelectorAll('[data-g]').forEach((b) => (b.onclick = () => { setGif(b.dataset.g); d.remove(); }));
+  };
+  const draw = () => {
+    if (!list.length) { box.innerHTML = '<div class="empty-state" style="padding:30px 10px"><div class="e">💬</div>Noch keine Kommentare.<br>Schreib den ersten!</div>'; return; }
+    const top = list.filter((c) => !c.parent_id);
+    const kids = (id) => list.filter((c) => c.parent_id === id);
+    const one = (c, reply) => `<div class="tg-c ${reply ? 'reply' : ''}" data-cid="${c.id}">${tgAv(c.author, reply ? 26 : 32)}<div class="tg-cb"><div><b data-act="tg-profile" data-nick="${esc(c.author?.nickname || '')}">${esc(c.author?.nickname || '?')}</b> <small>${timeAgo(c.created_at)}</small></div>
+      ${c.text ? `<div class="tg-ct">${linkify(c.text)}</div>` : ''}${c.gif ? `<img class="tg-cgif" src="${esc(c.gif)}" alt="" loading="lazy">` : ''}
+      <div class="tg-cact"><button data-reply="${c.id}">Antworten</button>${c.user_id === cloud.user?.id || p?.user_id === cloud.user?.id ? `<button data-cdel="${c.id}">Löschen</button>` : `<button data-crep="${c.id}">Melden</button>`}</div></div>
+      <button class="tg-clike ${c.liked ? 'on' : ''}" data-clike="${c.id}" aria-label="Gefällt mir">${c.liked ? '♥' : '♡'}<small>${c.likes || ''}</small></button></div>`;
+    box.innerHTML = top.map((c) => one(c) + kids(c.id).map((k) => one(k, true)).join('')).join('');
+    box.querySelectorAll('[data-reply]').forEach((b) => (b.onclick = () => { const c = list.find((x) => x.id === b.dataset.reply); if (!c) return; setReply(c.parent_id ? list.find((x) => x.id === c.parent_id) : c); if (c.parent_id) ta.value = `@${c.author?.nickname || ''} `; upd(); }));
+    box.querySelectorAll('[data-clike]').forEach((b) => (b.onclick = async () => { const c = list.find((x) => x.id === b.dataset.clike); if (!c || String(c.id).startsWith('tmp-')) return; c.liked = !c.liked; c.likes += c.liked ? 1 : -1; draw(); try { await C.toggle('comment_likes', c.id, c.liked); } catch (e) { toast(e.message); } }));
+    box.querySelectorAll('[data-cdel]').forEach((b) => (b.onclick = async () => { const c = list.find((x) => x.id === b.dataset.cdel); if (!c || String(c.id).startsWith('tmp-')) return; list = list.filter((x) => x !== c && x.parent_id !== c.id); draw(); if (p) { p.comments = list.length; softRender(); } try { await C.deleteComment(c.id); toast('Kommentar gelöscht'); } catch (e) { toast(e.message); } }));
+    box.querySelectorAll('[data-crep]').forEach((b) => (b.onclick = () => reportSheet(null, b.dataset.crep)));
+    box.querySelectorAll('[data-act="tg-profile"]').forEach((b) => (b.onclick = () => { closeSheet(true); openTgProfile(b.dataset.nick); }));
+  };
+  send.onclick = async () => {
+    const text = ta.value.trim(); if (!text && !gif) return;
+    send.disabled = true;
+    const tmp = { id: `tmp-${Date.now()}`, post_id: postId, user_id: cloud.user.id, parent_id: replyTo?.id || null, text, gif, created_at: new Date().toISOString(), author: C.social.me, likes: 0, liked: false };
+    list.push(tmp); ta.value = ''; const g = gif; setGif(''); setReply(null); draw(); upd();
+    box.scrollTop = box.scrollHeight;
+    try { tmp.id = await C.addComment(postId, text, g, tmp.parent_id); draw(); if (p) { p.comments = Number(p.comments) + 1; softRender(); } }
+    catch (e) { list = list.filter((x) => x !== tmp); draw(); ta.value = text; upd(); toast(e.message); }
+  };
+  try { list = await C.comments(postId); draw(); } catch (e) { box.innerHTML = `<p class="footnote center">${esc(e.message)}</p>`; }
+}
+
+function reportSheet(postId, commentId) {
+  const reasons = ['Unpassend oder anstößig', 'Beleidigend', 'Werbung oder Spam', 'Hat nichts mit Essen zu tun', 'Etwas anderes'];
+  sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>Melden</h3><span style="width:70px"></span></div>
+    <p class="footnote" style="margin:0 4px 10px">Der Admin sieht deine Meldung. Nach 3 Meldungen wird der Inhalt automatisch ausgeblendet. Wer gemeldet wird, erfährt nicht, von wem.</p>
+    <div class="group">${reasons.map((r) => `<button class="row chev" data-r="${esc(r)}"><div class="main">${esc(r)}</div></button>`).join('')}</div>`, (sh) => {
+    sh.querySelectorAll('[data-r]').forEach((b) => (b.onclick = async () => { closeSheet(); try { await C.report(postId, commentId, b.dataset.r); toast('Danke, gemeldet'); } catch (e) { toast(e.message); } }));
+  });
+}
+
+function postMoreSheet(id) {
+  const p = tgPost(id); if (!p) return;
+  const mine = p.user_id === cloud.user?.id;
+  sheet(`<div class="group mt">
+    ${p.recipe ? '<button class="row" data-a="plan"><div class="ic">📅</div><div class="main">Rezept einplanen</div></button>' : ''}
+    <button class="row" data-a="share"><div class="ic">↗️</div><div class="main">Teilen</div></button>
+    <button class="row" data-a="profile"><div class="ic">👤</div><div class="main">Profil von @${esc(p.nickname || '?')}</div></button>
+    ${mine ? '<button class="row" data-a="edit"><div class="ic">✏️</div><div class="main">Text ändern</div></button><button class="row" data-a="del" style="color:var(--red)"><div class="ic">🗑️</div><div class="main">Post löschen</div></button>' : '<button class="row" data-a="report" style="color:var(--red)"><div class="ic">🚩</div><div class="main">Melden</div></button>'}
+    </div><div class="btns"><button class="btn secondary" data-close>Abbrechen</button></div>`, (sh) => {
+    sh.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => {
+      const a = b.dataset.a; closeSheet(true);
+      if (a === 'plan') tgPlan(id);
+      if (a === 'share') ACT['tg-share']({ dataset: { id } });
+      if (a === 'profile') openTgProfile(p.nickname);
+      if (a === 'report') reportSheet(id, null);
+      if (a === 'edit') sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>Text ändern</h3><button data-ok style="color:var(--blue);font-weight:600">Sichern</button></div><textarea class="tg-ta" maxlength="2200">${esc(p.text)}</textarea>`, (s2) => {
+        s2.querySelector('[data-ok]').onclick = async () => { const t = s2.querySelector('textarea').value.trim(); closeSheet(); try { await C.editPost(id, t); p.text = t; softRender(); toast('Geändert'); } catch (e) { toast(e.message); } };
+      });
+      if (a === 'del') sheet(`<h3 class="center" style="margin-top:8px">Post wirklich löschen?</h3><p class="footnote center">Bilder, Likes und Kommentare sind danach weg. Das kann man nicht rückgängig machen.</p><div class="btns"><button class="btn danger" data-ok>Endgültig löschen</button><button class="btn secondary" data-close>Behalten</button></div>`, (s2) => {
+        s2.querySelector('[data-ok]').onclick = async () => { closeSheet(); try { await C.deletePost(p); TG.posts = TG.posts.filter((x) => x.id !== id); for (const k in TG.profPosts) TG.profPosts[k] = TG.profPosts[k].filter((x) => x.id !== id); softRender(); toast('Post gelöscht'); if (ui.stack.at(-1)?.type === 'tgpost') pop(); } catch (e) { toast(e.message); } };
+      });
+    }));
+  });
+}
+
+// ---------- Profil ----------
+function openTgProfile(nick) { if (!nick) return; push('tgprofil', nick); }
+PAGES.tgprofil = ({ id }) => {
+  const pr = TG.profile[id];
+  if (pr === undefined) { TG.profile[id] = null; (async () => { try { TG.profile[id] = (await C.profileByNick(id)) || false; if (TG.profile[id]) TG.profPosts[id] = await C.feed({ user: TG.profile[id].user_id, lim: 30 }); } catch (e) { toast(e.message); TG.profile[id] = false; } softRender(); })(); }
+  const back = '<div class="navbar"><button class="back" data-back>Zurück</button><span></span></div>';
+  if (!pr) return `${back}${pr === false ? '<div class="empty-state">Profil nicht gefunden.</div>' : '<div class="center mt"><span class="spinner dark"></span></div>'}`;
+  const mine = pr.user_id === cloud.user?.id;
+  const posts = TG.profPosts[id] || [];
+  return `<div class="navbar"><button class="back" data-back>Zurück</button>${mine ? '<button class="action" data-act="push-settings" aria-label="Benachrichtigungen">🔔</button>' : '<span></span>'}</div>
+  <div class="tg-prof">${tgAv(pr, 86)}<div class="tg-stats"><div><b>${posts.length}</b><small>Posts</small></div><div><b>${pr.followers}</b><small>Follower</small></div><div><b>${pr.following}</b><small>Folgt</small></div></div></div>
+  <div class="tg-bio"><b>${esc(pr.display_name || pr.nickname)}</b><div class="s">@${esc(pr.nickname)}</div>${pr.bio ? `<p>${linkify(pr.bio)}</p>` : ''}</div>
+  <div class="btns" style="margin-top:8px">${mine ? '<div class="btns two" style="margin:0"><button class="btn secondary" data-act="tg-edit-profile">Profil bearbeiten</button><button class="btn secondary" data-act="tg-new">＋ Neuer Post</button></div>' : `<button class="btn ${pr.iFollow ? 'secondary' : ''}" data-act="tg-follow" data-nick="${esc(id)}">${pr.iFollow ? 'Gefolgt ✓' : 'Folgen'}</button>`}</div>
+  <div class="tg-grid">${posts.map((p) => { const m = (p.images || [])[0]; return `<button class="tg-cell" data-act="tg-open" data-id="${p.id}">${m ? (isVideo(m) ? `<video src="${esc(tgUrl(m))}#t=0.1" muted playsinline preload="metadata"></video><span class="tg-vid">▶</span>` : `<img src="${esc(tgUrl(m))}" alt="" loading="lazy">`) : `<span class="tg-cell-e">${esc(p.recipe?.emoji || '📝')}</span><small>${esc((p.recipe?.name || p.text || '').slice(0, 40))}</small>`}${(p.images || []).length > 1 ? '<span class="tg-multi">❐</span>' : ''}</button>`; }).join('')}</div>
+  ${!posts.length ? '<p class="footnote center">Noch keine Posts.</p>' : ''}`;
+};
+PAGES.tgpost = ({ id }) => {
+  let p = tgPost(id);
+  if (!p && !TG.single?.[id]) { TG.single ||= {}; TG.single[id] = null; (async () => { try { const rows = await C.feed({ before: new Date(Date.now() + 864e5).toISOString(), lim: 30 }); const hit = rows.find((x) => x.id === id); TG.single[id] = hit || false; } catch { TG.single[id] = false; } softRender(); })(); }
+  p = tgPost(id);
+  return `<div class="navbar"><button class="back" data-back>Zurück</button><span></span></div>${p ? `<div class="tg-feed">${postCard(p)}</div>` : TG.single?.[id] === false ? '<div class="empty-state">Dieser Post ist nicht mehr da.</div>' : '<div class="center mt"><span class="spinner dark"></span></div>'}`;
+};
+PAGES.tgnotes = () => {
+  if (!TG.notes) { TG.notes = []; (async () => { try { TG.notes = await C.notifications(); TG.unseen = 0; C.markSeen(); } catch (e) { toast(e.message); } softRender(); })(); }
+  const txt = { like: 'gefällt dein Post', comment: 'hat deinen Post kommentiert', reply: 'hat dir geantwortet', follow: 'folgt dir jetzt', post: 'hat etwas Neues gepostet' };
+  return `<div class="navbar"><button class="back" data-back>Zurück</button><button class="action" data-act="push-settings">🔔 Push</button></div>
+  <h1 class="largetitle">Mitteilungen</h1>
+  ${!TG.notes.length ? '<p class="footnote center">Noch nichts Neues.</p>' : `<div class="group">${TG.notes.map((n) => `<button class="row ${n.seen ? '' : 'unseen'}" ${n.post_id ? `data-act="tg-open" data-id="${n.post_id}"` : `data-act="tg-profile" data-nick="${esc(n.author?.nickname || '')}"`}>${tgAv(n.author, 40)}<div class="main"><div class="t"><b>@${esc(n.author?.nickname || '?')}</b> ${txt[n.kind] || ''}</div><div class="s">${timeAgo(n.created_at)}</div></div></button>`).join('')}</div>`}`;
+};
+
+function profileSheet() {
+  const me = C.social.me || {};
+  let avatar = me.avatar_path || '';
+  sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>${me.nickname ? 'Profil bearbeiten' : 'Dein Profil'}</h3><button data-ok style="color:var(--blue);font-weight:600">Sichern</button></div>
+    <div class="center" style="margin:6px 0 12px"><label class="tg-avpick">${tgAv(me.nickname ? me : { display_name: member().name }, 86)}<input type="file" accept="image/*" hidden data-av><span>Bild ändern</span></label></div>
+    <div class="group">
+      <div class="row"><div class="main">Nickname</div><input data-f="nickname" value="${esc(me.nickname || '')}" placeholder="z. B. kochfamilie_w" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="24"></div>
+      <div class="row"><div class="main">Anzeigename</div><input data-f="display_name" value="${esc(me.display_name || '')}" placeholder="freiwillig" maxlength="40"></div>
+      <div class="row"><div class="main">Über euch</div><input data-f="bio" value="${esc(me.bio || '')}" placeholder="z. B. Familie aus Stuttgart 🍝" maxlength="160"></div>
+    </div>
+    <p class="footnote" data-hint>3–24 Zeichen: Kleinbuchstaben, Zahlen, Punkt und Unterstrich. Sichtbar für alle Familien bei „Wir“.</p>`, (sh) => {
+    const nick = sh.querySelector('[data-f="nickname"]'), hint = sh.querySelector('[data-hint]');
+    nick.oninput = () => { nick.value = nick.value.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9_.]/g, ''); };
+    sh.querySelector('[data-av]').onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      try { const b = await squareThumb(f); hint.textContent = 'Bild wird hochgeladen …'; avatar = await C.upload(b, b.type === 'image/webp' ? 'webp' : 'jpg'); sh.querySelector('.tg-avpick .tg-av').outerHTML = tgAv({ avatar_path: avatar }, 86); hint.textContent = 'Bild bereit. Jetzt „Sichern“.'; } catch (er) { toast(er.message); }
+    };
+    sh.querySelector('[data-ok]').onclick = async () => {
+      const v = Object.fromEntries([...sh.querySelectorAll('[data-f]')].map((i) => [i.dataset.f, i.value.trim()]));
+      if (!/^[a-z0-9_.]{3,24}$/.test(v.nickname)) { hint.style.color = 'var(--red)'; hint.textContent = 'Bitte einen Nickname mit 3–24 Zeichen (a–z, 0–9, Punkt, Unterstrich).'; return nick.focus(); }
+      try {
+        if (!(await C.nicknameFree(v.nickname))) { hint.style.color = 'var(--red)'; hint.textContent = 'Diesen Nickname gibt es schon. Bitte einen anderen.'; return; }
+        await C.saveSocialProfile({ ...v, avatar_path: avatar });
+        closeSheet(); TG.profile = {}; toast('Profil gespeichert'); softRender();
+        if (C.social.status === 'active' && !TG.loaded) tgLoad(true);
+      } catch (e) { hint.style.color = 'var(--red)'; hint.textContent = e.message; }
+    };
+  });
+}
+
+// ---------- Neuer Post ----------
+const recipeSnap = (r, swap) => { const x = L.withSwap(r, swap); return { id: r.id, name: x.name, emoji: x.emoji, kcal: x.kcal, time: x.time, meal: x.meal, ing: x.ing, steps: x.steps, kidTip: x.kidTip || '', own: !!(swap && Object.keys(swap).length) || !!r.custom, extra: r.extra || [] }; };
+
+function composer(pre = {}) {
+  const st = { media: (pre.images || []).map((b) => ({ blob: b, url: URL.createObjectURL(b), src: b })), text: pre.text || '', recipe: pre.recipe || null, kind: pre.kind || 'free', busy: false, poll: pre.poll || null };
+  document.querySelector('.tg-compose')?.remove();
+  const el = document.createElement('div'); el.className = 'tg-compose'; document.body.append(el);
+  const close = () => { st.media.forEach((m) => URL.revokeObjectURL(m.url)); el.classList.add('out'); setTimeout(() => el.remove(), 240); };
+  const draw = () => {
+    const r = st.recipe;
+    el.innerHTML = `<div class="tg-ctop"><button data-x>Abbrechen</button><b>Neuer Post</b><button class="tg-share-btn" data-go ${st.busy ? 'disabled' : ''}>${st.busy ? '<span class="spinner"></span>' : 'Teilen'}</button></div>
+    <div class="tg-cscroll">
+      <div class="tg-cmedia">${st.media.map((m, i) => `<div class="tg-thumb">${m.video ? `<video src="${m.url}" muted playsinline></video><span class="tg-vid">▶</span>` : `<img src="${m.url}" alt="">`}<button class="tg-rm" data-rm="${i}" aria-label="Entfernen">✕</button>${m.video ? '' : `<button class="tg-edit" data-ed="${i}">Bearbeiten</button>`}</div>`).join('')}
+        ${st.media.length < 10 ? `<label class="tg-add"><input type="file" accept="image/*" multiple hidden data-pick><span>🖼️</span>Fotos</label><label class="tg-add"><input type="file" accept="image/*" capture="environment" hidden data-pick><span>📷</span>Kamera</label>${st.media.some((m) => m.video) ? '' : '<label class="tg-add"><input type="file" accept="video/*" hidden data-vpick><span>🎬</span>Video</label><label class="tg-add"><input type="file" accept="video/*" capture="environment" hidden data-vpick><span>🎥</span>Filmen</label>'}` : ''}</div>
+      <textarea class="tg-ta" placeholder="Was gibt’s Neues?" maxlength="2200">${esc(st.text)}</textarea>
+      <div class="tg-emo">${QUICK_EMO.concat(['🍝', '🥗', '🍕', '🍲', '👨‍🍳']).map((e) => `<button data-emo="${e}">${e}</button>`).join('')}</div>
+      ${st.poll ? `<div class="caption">Umfrage <button class="link" data-nopoll style="float:right;color:var(--red)">Entfernen</button></div><div class="group">${st.poll.map((o, i) => `<div class="row"><div class="ic">${i + 1}</div><input data-po="${i}" value="${esc(o)}" placeholder="Antwort ${i + 1}" maxlength="80" style="text-align:left;flex:1">${st.poll.length > 2 ? `<button class="tg-rm-o" data-pdel="${i}" aria-label="Antwort entfernen">✕</button>` : ''}</div>`).join('')}${st.poll.length < 6 ? '<button class="row" data-padd><div class="ic">＋</div><div class="main" style="color:var(--blue)">Antwort hinzufügen</div></button>' : ''}</div>` : '<button class="btn secondary" data-poll style="margin-top:10px">📊 Umfrage hinzufügen</button>'}
+      <div class="caption">Rezept dazu (freiwillig)</div>
+      ${r ? `<div class="tg-recipe"><div class="tg-r-ic">${esc(r.emoji || '🍽️')}</div><div class="main"><b>${esc(r.name)}</b><small>${r.kcal ? `${r.kcal} kcal · ` : ''}${(r.ing || []).length} Zutaten</small></div><button class="btn small secondary" data-norecipe>Entfernen</button></div>`
+        : `<div class="group"><button class="row chev" data-r="plan"><div class="ic">📅</div><div class="main">Aus unserem Wochenplan</div></button><button class="row chev" data-r="book"><div class="ic">📖</div><div class="main">Aus der Rezeptsammlung</div></button><button class="row chev" data-r="own"><div class="ic">✍️</div><div class="main">Eigenes Rezept schreiben</div></button></div>`}
+      <p class="footnote">Mit Rezept können andere Familien es mit einem Tipp samt Zutaten in ihren Wochenplan holen. Sichtbar für alle Familien bei „Wir“. Bilder werden scharf, aber platzsparend gespeichert, Videos höchstens ${MAX_VIDEO_S} Sekunden.</p>
+      <div class="tg-progress" hidden><i></i><span></span></div>
+    </div>`;
+    const ta = el.querySelector('.tg-ta'); ta.oninput = () => { st.text = ta.value; };
+    el.querySelectorAll('[data-emo]').forEach((b) => (b.onclick = () => { st.text = ta.value + b.dataset.emo; ta.value = st.text; ta.focus(); }));
+    el.querySelector('[data-x]').onclick = () => { if (st.media.length || st.text.trim() || st.recipe) { sheet(`<h3 class="center" style="margin-top:8px">Entwurf verwerfen?</h3><div class="btns"><button class="btn danger" data-ok>Verwerfen</button><button class="btn secondary" data-close>Weiter bearbeiten</button></div>`, (s2) => { s2.querySelector('[data-ok]').onclick = () => { closeSheet(true); close(); }; }); } else close(); };
+    el.querySelectorAll('[data-pick]').forEach((inp) => (inp.onchange = async () => {
+      const files = [...inp.files].slice(0, 10 - st.media.length);
+      for (const f of files) {
+        const blob = files.length === 1 ? await editImage(f).catch((e) => { toast(e.message); return null; }) : await editImage(f).catch(() => null);
+        if (blob) st.media.push({ blob, url: URL.createObjectURL(blob), src: f });
+      }
+      draw();
+    }));
+    el.querySelectorAll('[data-vpick]').forEach((inp) => (inp.onchange = async () => {
+      const f = inp.files[0]; if (!f) return;
+      const pr = el.querySelector('.tg-progress'); pr.hidden = false; pr.querySelector('span').textContent = 'Video wird vorbereitet …';
+      try {
+        const v = await prepareVideo(f, (x) => { pr.querySelector('i').style.width = `${Math.round(x * 100)}%`; pr.querySelector('span').textContent = `Video wird verkleinert … ${Math.round(x * 100)} %`; });
+        st.media.push({ blob: v.blob, url: URL.createObjectURL(v.blob), video: true, ext: v.ext });
+        if (v.cut) toast(`Video auf ${MAX_VIDEO_S} Sekunden gekürzt`);
+      } catch (e) { toast(e.message); }
+      draw();
+    }));
+    el.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = () => { const m = st.media.splice(Number(b.dataset.rm), 1)[0]; URL.revokeObjectURL(m.url); draw(); }));
+    el.querySelectorAll('[data-ed]').forEach((b) => (b.onclick = async () => { const m = st.media[Number(b.dataset.ed)]; const nb = await editImage(m.src || m.blob); if (nb) { URL.revokeObjectURL(m.url); m.blob = nb; m.url = URL.createObjectURL(nb); draw(); } }));
+    el.querySelector('[data-norecipe]')?.addEventListener('click', () => { st.recipe = null; st.kind = 'free'; draw(); });
+    const keepText = () => { st.text = ta.value; el.querySelectorAll('[data-po]').forEach((i) => { st.poll[Number(i.dataset.po)] = i.value; }); };
+    el.querySelector('[data-poll]')?.addEventListener('click', () => { keepText(); st.poll = ['', '']; draw(); el.querySelector('[data-po="0"]')?.focus(); });
+    el.querySelector('[data-nopoll]')?.addEventListener('click', () => { keepText(); st.poll = null; draw(); });
+    el.querySelector('[data-padd]')?.addEventListener('click', () => { keepText(); st.poll.push(''); draw(); el.querySelector(`[data-po="${st.poll.length - 1}"]`)?.focus(); });
+    el.querySelectorAll('[data-pdel]').forEach((b) => (b.onclick = () => { keepText(); st.poll.splice(Number(b.dataset.pdel), 1); draw(); }));
+    el.querySelectorAll('[data-po]').forEach((i) => (i.oninput = () => { st.poll[Number(i.dataset.po)] = i.value; }));
+    el.querySelectorAll('[data-r]').forEach((b) => (b.onclick = () => pickRecipeForPost(b.dataset.r, (rec, kind) => { st.recipe = rec; st.kind = kind; draw(); })));
+    el.querySelector('[data-go]').onclick = async () => {
+      if (st.busy) return;
+      st.text = ta.value.trim();
+      const poll = st.poll ? st.poll.map((x) => x.trim()).filter(Boolean) : null;
+      if (st.poll && poll.length < 2) return toast('Eine Umfrage braucht mindestens 2 Antworten');
+      if (poll && !st.text) return toast('Bitte oben die Frage zur Umfrage eintragen');
+      if (!st.text && !st.media.length && !st.recipe) return toast('Bitte ein Bild, einen Text oder ein Rezept hinzufügen');
+      st.busy = true; draw();
+      const pr = el.querySelector('.tg-progress'); pr.hidden = false;
+      try {
+        const paths = [];
+        for (let i = 0; i < st.media.length; i++) {
+          const m = st.media[i];
+          pr.querySelector('span').textContent = `Lade hoch … ${i + 1} von ${st.media.length}`; pr.querySelector('i').style.width = `${Math.round((i / st.media.length) * 100)}%`;
+          paths.push(await C.upload(m.blob, m.video ? m.ext : m.blob.type === 'image/webp' ? 'webp' : 'jpg'));
+        }
+        pr.querySelector('span').textContent = 'Wird geteilt …'; pr.querySelector('i').style.width = '100%';
+        await C.createPost({ kind: poll && !st.recipe ? 'poll' : st.kind, text: st.text, images: paths, recipe: st.recipe, poll: poll ? { options: poll } : null });
+        close(); toast('Gepostet 🎉'); TG.mode = 'alle'; TG.profile = {}; go('topf'); tgLoad(true);
+      } catch (e) { st.busy = false; draw(); toast(e.message); }
+    };
+  };
+  draw();
+}
+
+function pickRecipeForPost(kind, done) {
+  if (kind === 'plan') {
+    const list = S.plan.filter((e) => !e.leftover && L.recipeById(e.recipeId)).sort((a, b) => Math.abs(Date.parse(a.date) - Date.now()) - Math.abs(Date.parse(b.date) - Date.now())).slice(0, 20);
+    if (!list.length) return toast('Euer Wochenplan ist noch leer');
+    return sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>Aus dem Wochenplan</h3><span style="width:70px"></span></div><div class="group">${list.map((e) => { const r = L.withSwap(L.recipeById(e.recipeId), e.swap); return `<button class="row chev" data-e="${e.id}"><div class="ic">${r.emoji}</div><div class="main"><div class="t">${esc(r.name)}</div><div class="s">${dayName(e.date)} · ${e.slot}${e.cooked ? ' · gekocht ✓' : ''}</div></div></button>`; }).join('')}</div>`, (sh) => {
+      sh.querySelectorAll('[data-e]').forEach((b) => (b.onclick = () => { const e = S.plan.find((x) => x.id === b.dataset.e); closeSheet(true); done(recipeSnap(L.recipeById(e.recipeId), e.swap), 'plan'); }));
+    });
+  }
+  if (kind === 'book') {
+    const all = [...RECIPES, ...(S.myRecipes || [])].filter((r) => !r.cheat);
+    return sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>Rezept wählen</h3><span style="width:70px"></span></div><input class="search" placeholder="Suchen …" data-q style="margin:0 0 10px;width:100%"><div class="group" data-l></div>`, (sh) => {
+      const l = sh.querySelector('[data-l]'), q = sh.querySelector('[data-q]');
+      const fill = () => { const t = q.value.toLowerCase(); l.innerHTML = all.filter((r) => !t || r.name.toLowerCase().includes(t)).slice(0, 40).map((r) => `<button class="row chev" data-id="${r.id}"><div class="ic">${r.emoji}</div><div class="main"><div class="t">${esc(r.name)}</div><div class="s">${r.kcal} kcal · ${r.time} Min</div></div></button>`).join(''); l.querySelectorAll('[data-id]').forEach((b) => (b.onclick = () => { closeSheet(true); done(recipeSnap(L.recipeById(b.dataset.id)), 'recipe'); })); };
+      q.oninput = fill; fill();
+    });
+  }
+  if (kind === 'own') {
+    return sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>Eigenes Rezept</h3><button data-ok style="color:var(--blue);font-weight:600">Übernehmen</button></div>
+      <div class="group"><div class="row"><div class="main">Name</div><input data-f="name" placeholder="z. B. Omas Linsen" maxlength="80"></div>
+      <div class="row"><div class="main">Portionen</div><input data-f="sv" inputmode="decimal" value="${S.family.servings}" style="max-width:70px"></div>
+      <div class="row"><div class="main">Zeit</div><input data-f="time" inputmode="numeric" placeholder="30" style="max-width:70px"><span class="val">Min</span></div>
+      <div class="row"><div class="main">Emoji</div><input data-f="emoji" value="🍽️" maxlength="4" style="max-width:70px"></div></div>
+      <div class="caption">Zutaten (eine pro Zeile, für alle Portionen)</div>
+      <textarea class="tg-ta" data-f="ing" rows="6" placeholder="500 g Spätzle&#10;250 g Tellerlinsen&#10;1 Zwiebel&#10;2 EL Essig"></textarea>
+      <div class="caption">Zubereitung (ein Schritt pro Zeile)</div>
+      <textarea class="tg-ta" data-f="steps" rows="5" placeholder="Linsen weich kochen …"></textarea>
+      <p class="footnote" data-hint>Zutaten, die die App kennt, kommen beim Einplanen automatisch mit Menge in den Vorratsabgleich. Kalorien rechnet die App selbst aus.</p>`, (sh) => {
+      sh.querySelector('[data-ok]').onclick = () => {
+        const v = Object.fromEntries([...sh.querySelectorAll('[data-f]')].map((i) => [i.dataset.f, i.value.trim()]));
+        const sv = Math.max(1, Number(String(v.sv).replace(',', '.')) || S.family.servings);
+        if (!v.name) return toast('Bitte einen Namen eingeben');
+        const lines = v.ing.split('\n').map((x) => x.trim()).filter(Boolean);
+        const known = [], extra = [];
+        for (const line of lines) { const it = L.parseInventoryText(line)[0]; if (it?.known) known.push([L.kindOf(it.name), Math.round((it.qty / sv) * 100) / 100]); else extra.push(line); }
+        if (!known.length && !extra.length) return toast('Bitte mindestens eine Zutat eintragen');
+        const kcal = Math.round(known.reduce((a, [n, q]) => a + L.ingKcal(n, q), 0) / 10) * 10 || 500;
+        closeSheet(true);
+        done({ id: null, name: v.name, emoji: v.emoji || '🍽️', kcal, time: Number(v.time) || 30, meal: 'Hauptgericht', ing: known, extra, steps: v.steps.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 15), own: true }, 'recipe');
+      };
+    });
+  }
+}
+
+// ---------- Push ----------
+const PUSH_PREFS = 'essen-push-prefs';
+const pushPrefs = () => { try { return { post: true, comment: true, like: false, follow: true, ...JSON.parse(localStorage.getItem(PUSH_PREFS) || '{}') }; } catch { return { post: true, comment: true, like: false, follow: true }; } };
+const b64 = (s) => { const p = '='.repeat((4 - (s.length % 4)) % 4); const r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...r].map((c) => c.charCodeAt(0))); };
+const isStandalone = () => window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
+async function pushSub() { const reg = await navigator.serviceWorker?.getRegistration?.(); return reg ? reg.pushManager?.getSubscription() : null; }
+async function pushEnable() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) throw new Error(isIOS() && !isStandalone() ? 'Auf dem iPhone geht Push nur, wenn die App auf dem Home-Bildschirm liegt (Teilen → „Zum Home-Bildschirm“) und von dort geöffnet wird.' : 'Dieser Browser kann keine Push-Nachrichten.');
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') throw new Error('Mitteilungen sind nicht erlaubt. In den iPhone-Einstellungen unter Mitteilungen → Essensplaner einschalten.');
+  const reg = await navigator.serviceWorker.ready;
+  const key = await C.pushKey();
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key) });
+  await C.savePushSub(sub, pushPrefs());
+  return sub;
+}
+async function pushSettings() {
+  const sub = await pushSub().catch(() => null);
+  const pf = pushPrefs();
+  const row = (k, l) => `<div class="row"><div class="main">${l}</div><button class="switch ${pf[k] ? 'on' : ''}" data-pf="${k}" aria-label="${l}"></button></div>`;
+  sheet(`<div class="hdr"><span style="width:70px"></span><h3>Push-Nachrichten</h3><button data-close style="color:var(--blue);font-weight:600">Fertig</button></div>
+    ${isIOS() && !isStandalone() ? '<div class="card" style="background:rgba(255,149,0,.12)"><b>Erst zum Home-Bildschirm hinzufügen</b><p class="footnote" style="margin:4px 0 0">Auf dem iPhone kommen Push-Nachrichten nur, wenn ihr die App über Teilen → „Zum Home-Bildschirm“ installiert habt und sie von dort öffnet.</p></div>' : ''}
+    <div class="group mt"><div class="row"><div class="main"><b>Auf diesem Gerät</b><div class="s">${sub ? 'eingeschaltet ✓' : 'aus'}</div></div><button class="switch ${sub ? 'on' : ''}" data-main aria-label="Push an/aus"></button></div></div>
+    <div class="caption">Benachrichtige mich bei</div>
+    <div class="group">${row('post', 'Neuen Posts')}${row('comment', 'Kommentaren und Antworten')}${row('follow', 'Neuen Followern')}</div>
+    <div class="btns"><button class="btn secondary" data-test ${sub ? '' : 'disabled'}>📲 Test-Nachricht senden</button></div>
+    <p class="footnote" data-msg>Kostenlos, ohne Werbung. Ausschalten jederzeit hier.</p>`, (sh) => {
+    const msg = sh.querySelector('[data-msg]');
+    sh.querySelector('[data-main]').onclick = async (e) => {
+      const b = e.currentTarget; b.disabled = true;
+      try {
+        const cur = await pushSub();
+        if (cur) { await C.deletePushSub(cur.endpoint).catch(() => {}); await cur.unsubscribe(); toast('Push aus'); }
+        else { await pushEnable(); toast('Push an ✓'); }
+        closeSheet(true); pushSettings();
+      } catch (er) { b.disabled = false; msg.style.color = 'var(--red)'; msg.textContent = er.message; }
+    };
+    sh.querySelectorAll('[data-pf]').forEach((b) => (b.onclick = async () => {
+      const p = pushPrefs(); p[b.dataset.pf] = !p[b.dataset.pf]; localStorage.setItem(PUSH_PREFS, JSON.stringify(p)); b.classList.toggle('on', p[b.dataset.pf]);
+      const s = await pushSub().catch(() => null); if (s) C.savePushSub(s, p).catch(() => {});
+    }));
+    sh.querySelector('[data-test]').onclick = async (e) => {
+      const b = e.currentTarget; b.disabled = true; b.innerHTML = '<span class="spinner dark"></span> Sende …';
+      try { const r = await C.pushTest(); msg.style.color = ''; msg.textContent = r.sent ? 'Gesendet! Die Nachricht sollte gleich auf dem Handy erscheinen.' : 'Kein Gerät gefunden. Bitte Push hier einmal aus- und wieder einschalten.'; }
+      catch (er) { msg.style.color = 'var(--red)'; msg.textContent = er.message; }
+      b.disabled = false; b.textContent = '📲 Test-Nachricht senden';
+    };
+  });
+}
+
 // ---------------- Stories & Wischen ----------------
 const STORY_SEEN = 'essen-stories-seen';
 const seenStories = () => { try { return JSON.parse(localStorage.getItem(STORY_SEEN) || '{}'); } catch { return {}; } };
@@ -2292,13 +2951,14 @@ function openStory(groupId, idx = 0) {
       ${imgBox(r, 'st-media')}
       <div class="st-tap l" data-prev></div><div class="st-tap r" data-next></div>
       <div class="st-info"><h2>${esc(r.name)}</h2><div class="st-meta">🔥 ${r.kcal} kcal · ⏱ ${r.time} Min${perPortion(r) ? ` · ≈ ${eur(perPortion(r))}` : ''}</div><p class="st-why">${esc(it.why)}</p>
-        <div class="st-act"><button class="btn secondary" data-open>Rezept ansehen</button><button class="btn" data-plan>📅 Einplanen</button></div></div>`;
+        <div class="st-act"><button class="btn secondary" data-open>Rezept</button><button class="btn secondary" data-plan>📅 Einplanen</button><button class="btn" data-cook>▶ Kochen</button></div></div>`;
     hydrateImages(el);
     el.querySelector('[data-x]').onclick = close;
     el.querySelector('[data-prev]').onclick = () => go(-1);
     el.querySelector('[data-next]').onclick = () => go(1);
     el.querySelector('[data-open]').onclick = () => { clearTimeout(timer); el.remove(); push('rezept', r.id); };
-    el.querySelector('[data-plan]').onclick = () => { quickPlan(r.id, true); go(1); };
+    el.querySelector('[data-plan]').onclick = () => { clearTimeout(timer); el.remove(); planRecipeSheet(r.id); };
+    el.querySelector('[data-cook]').onclick = () => { clearTimeout(timer); el.remove(); cookNow(r.id); };
     run(6000);
   };
   // Gedrückt halten = Pause, nach unten ziehen = schließen
@@ -2343,9 +3003,11 @@ function openSwipe() {
     if (i >= deck.length) {
       el.innerHTML = `<div class="sw-head"><span></span><b>Für dich</b><button class="st-x" data-x aria-label="Schließen">✕</button></div>
         <div class="sw-done"><div style="font-size:56px">${planned.length ? '🎉' : '👍'}</div><h2>${planned.length ? `${planned.length} ${planned.length === 1 ? 'Gericht' : 'Gerichte'} eingeplant` : 'Fertig für heute'}</h2>
-        <p>${planned.map((p) => `${esc(L.recipeById(p.id).name)}: ${esc(p.when)}`).join('<br>') || 'Die App merkt sich, was ihr weggewischt habt, und schlägt öfter vor, was zu euch passt.'}</p>
+        ${planned.length ? `<div class="sw-plist">${planned.map((p, n) => `<div class="sw-pl"><div><b>${esc(L.recipeById(p.id).name)}</b><small>${esc(p.when)}</small></div><button data-move="${n}">Tag ändern</button><button class="go" data-cooknow="${n}" aria-label="Jetzt kochen">▶</button></div>`).join('')}</div>` : '<p>Die App merkt sich, was ihr weggewischt habt, und schlägt öfter vor, was zu euch passt.</p>'}
         ${planned.length ? '<button class="btn" data-shop>🛒 Fehlendes auf die Einkaufsliste</button>' : ''}<button class="btn secondary" data-x2>Fertig</button></div>`;
       el.querySelector('[data-x]').onclick = close; el.querySelector('[data-x2]').onclick = close;
+      el.querySelectorAll('[data-move]').forEach((b) => (b.onclick = () => { const p = planned[Number(b.dataset.move)]; commit((st) => { st.plan = st.plan.filter((e) => e.id !== p.entryId); }); el.remove(); planRecipeSheet(p.id); }));
+      el.querySelectorAll('[data-cooknow]').forEach((b) => (b.onclick = () => { const p = planned[Number(b.dataset.cooknow)]; commit((st) => { const e = st.plan.find((x) => x.id === p.entryId); if (e) { const sl = new Date().getHours() < 15 ? 'Mittag' : 'Abend'; st.plan = st.plan.filter((x) => x.id === e.id || !(x.date === today() && x.slot === sl)); e.date = today(); e.slot = sl; } }); el.remove(); cookNow(p.id, { entryId: p.entryId }); }));
       const sb = el.querySelector('[data-shop]');
       if (sb) sb.onclick = () => { const names = [...new Set(planned.flatMap((p) => L.recipeById(p.id).ing.map(([n]) => n)))]; const delta = L.shoppingDelta(S.plan.filter((e) => e.date >= today()), S.pantry, S.shopping, names); commit((st) => { st.shopping = L.mergeShopping(st.shopping, delta.map((d) => ({ name: d.name, qty: d.qty }))); }); toast(delta.length ? `${delta.length} Artikel auf der Einkaufsliste` : 'Alles schon da ✓'); close(); };
       return;
@@ -2476,8 +3138,10 @@ function planEntrySheet(entryId) {
       ${e.by || e.at ? `<p class="footnote" style="text-align:center;margin-top:-6px">Eingetragen${e.by ? ` von ${esc(e.by)}` : ''}${e.at ? `, ${whenText(e.at)}` : ''}${e.auto ? ' (automatisch geplant)' : ''}</p>` : ''}
       ${e.leftover ? '<p class="footnote">Reste vom Vorabend: Die Zutaten wurden schon beim Kochen abgezogen.</p>' : ''}
       ${e.double ? '<p class="footnote">Doppelte Menge kochen: Die Hälfte gibt es morgen Mittag aufgewärmt.</p>' : ''}
-      ${e.cooked ? '' : e.leftover ? '<button class="btn blue" data-a="eaten">✓ Gegessen</button>' : '<button class="btn blue" data-a="cook">🍳 Gekocht – Vorrat abziehen</button>'}
+      ${e.cooked || e.leftover ? '' : '<button class="btn ck-start" data-a="cookmode"><span>▶</span> Kochmodus starten</button>'}
+      ${e.cooked ? '' : e.leftover ? '<button class="btn blue" data-a="eaten">✓ Gegessen</button>' : '<button class="btn secondary" data-a="cook">🍳 Gekocht – Vorrat abziehen</button>'}
       <button class="btn secondary" data-a="open">Rezept ansehen</button>
+      ${cloudEnabled && cloud.user && !e.leftover ? '<button class="btn secondary" data-a="post">🍲 Bei „Wir“ posten</button>' : ''}
       ${e.cal ? `<p class="footnote" style="text-align:center">📆 Im Kalender seit ${whenText(e.cal)}</p><button class="btn secondary" data-a="uncal">Kalender-Markierung zurücksetzen</button>` : ''}
       <button class="btn secondary" data-a="swap">Anderes Gericht</button>
       <button class="btn danger" data-a="del">Aus Plan entfernen</button>
@@ -2486,8 +3150,10 @@ function planEntrySheet(entryId) {
       closeSheet();
       const a = b.dataset.a;
       if (a === 'cook') setTimeout(() => cookSheet(r.id, e.servings, entryId), 300);
+      if (a === 'cookmode') setTimeout(() => cookNow(r.id, { entryId }), 300);
       if (a === 'eaten') commit((s) => { s.plan.find((x) => x.id === entryId).cooked = true; });
       if (a === 'open') push('rezept', r.id);
+      if (a === 'post') setTimeout(() => composer({ recipe: recipeSnap(r, e.swap), kind: 'plan', text: `${e.date === today() ? 'Heute' : dayName(e.date)} gibt es bei uns ${L.withSwap(r, e.swap).name} 😋` }), 300);
       if (a === 'uncal') { commit((s) => { delete s.plan.find((x) => x.id === entryId).cal; }); toast('Wird beim nächsten Mal wieder übertragen'); }
       if (a === 'swap') setTimeout(() => pickRecipe(e.date, e.slot), 300);
       if (a === 'del') undoable(`${r.name} aus dem Plan genommen`, (s) => { s.plan = s.plan.filter((x) => x.id !== entryId && !(e.double && x.leftover && x.recipeId === e.recipeId && x.date === nextDay(e.date))); });
@@ -2527,6 +3193,7 @@ function nextMealCard() {
   const [c1, c2] = grad(r.id);
   return `<div class="nextmeal">
     <button class="rimg" data-open-recipe="${r.id}" style="--c1:${c1};--c2:${c2};width:100%"><span>${r.emoji}</span><img data-rimg="${r.id}" alt=""><span class="scrim"></span>
+      <span class="nm-play" data-act="cook-mode" data-id="${r.id}"${e ? ` data-entry="${e.id}"` : ''} role="button" aria-label="Kochmodus starten">▶ Kochen</span>
       <span class="nm-top"><span class="nm-when">${esc(when)}${e?.leftover ? ' · Reste von gestern' : ''}</span>${(() => { const [main, sub] = r.name.split(/\s*\((.*)\)\s*$/); return `<span class="nm-title" style="display:block">${esc(main)}</span>${sub ? `<span class="nm-sub">${esc(sub)}</span>` : ''}`; })()}</span></button>
     <div class="nm-body">
       <div class="nm-facts"><span><b>${r.time} Min</b></span><span><b>${r.kcal}</b> kcal</span>${cost ? `<span class="cost"><b>${eur(cost)}</b> pro Portion</span>` : ''}${m.missing.length ? `<span class="miss">${m.missing.length} ${m.missing.length === 1 ? 'Zutat fehlt' : 'Zutaten fehlen'}</span>` : '<span class="ok">Alles da</span>'}</div>
@@ -2614,8 +3281,12 @@ function cookSheet(recipeId, servings, entryId, swap = null) {
 function cook(recipeId, servings, entryId, ing = null) {
   const r = L.recipeById(recipeId);
   const res = ing ? L.consumeRecipe(S.pantry, { ...r, ing }, 1) : L.consumeRecipe(S.pantry, r, servings);
-  undoable('Guten Appetit! Vorrat aktualisiert', (s) => {
+  const used = ing || r.ing.map(([n, q]) => [n, L.needQty(n, q, servings)]);
+  const saved = L.rescuedFrom(S.pantry, used, { opts: priceOpts(), recipeId, date: today() });
+  const savedEur = saved.reduce((t, x) => t + x.eur, 0);
+  undoable(savedEur >= 0.1 ? `Guten Appetit! ${eur(savedEur)} vor dem Verderben gerettet` : 'Guten Appetit! Vorrat aktualisiert', (s) => {
     s.pantry = res.pantry;
+    if (saved.length) s.saveLog = [...(s.saveLog || []), ...saved].slice(-500);
     s.history.push({ date: today(), recipeId });
     if (entryId) s.plan.find((x) => x.id === entryId).cooked = true;
     else if (!s.plan.some((x) => x.date === today() && x.recipeId === recipeId)) {
@@ -2643,6 +3314,324 @@ function rebuySheet(items) {
   });
 }
 
+// ---------------- Sparbericht ----------------
+const SAVE_COL = { offer: '#6ee7a0', rescue: '#ffb340', less: '#5ac8fa', waste: '#ff3b30' };
+const curYm = () => today().slice(0, 7);
+const saveReport = (ym = curYm()) => L.savingsReport({ priceLog: S.priceLog || [], saveLog: S.saveLog || [] }, ym);
+const storeName = (k) => STORES[k]?.name || k;
+
+/** Kleine Karte auf Start: Gespart im Monat, mit Mini-Balken der letzten Monate. */
+function saveCard() {
+  const rp = saveReport();
+  const max = Math.max(...rp.hist.map((h) => h.total), 0.01);
+  const anyData = (S.priceLog || []).some((x) => x.src === 'bon') || (S.saveLog || []).length;
+  if (!anyData) return `<button class="savecard empty" data-push="sparen"><span class="sv-ic">💶</span><span class="sv-main"><b>Sparbericht</b><small>Seht jeden Monat, was ihr durch Angebote und weniger Wegwerfen spart</small></span><span class="sv-chev">›</span></button>`;
+  return `<button class="savecard" data-push="sparen"><span class="sv-main"><small>Gespart im ${esc(L.monthName(rp.ym))}</small><b class="sv-num">${eur(rp.total)}</b>${rp.wasteEur ? `<small class="sv-w">${eur(rp.wasteEur)} weggeworfen</small>` : rp.rescueEur ? `<small>davon ${eur(rp.rescueEur)} gerettet</small>` : ''}</span>
+    <span class="sv-bars" aria-hidden="true">${rp.hist.map((h, i) => `<i style="height:${Math.max(6, Math.round(h.total / max * 100))}%;${i === rp.hist.length - 1 ? 'background:#fff' : ''}"></i>`).join('')}</span><span class="sv-chev">›</span></button>`;
+}
+
+function donut(parts, size = 168, stroke = 18) {
+  const r = (size - stroke) / 2, c = 2 * Math.PI * r;
+  const sum = parts.reduce((t, p) => t + p.v, 0);
+  let off = 0;
+  const gap = parts.filter((p) => p.v > 0).length > 1 ? 4 : 0;
+  const segs = sum > 0 ? parts.filter((p) => p.v > 0).map((p) => { const len = Math.max(0, p.v / sum * c - gap); const s = `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${p.c}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${len} ${c - len}" stroke-dashoffset="${-off}" class="dn-seg"/>`; off += p.v / sum * c; return s; }).join('') : '';
+  return `<svg class="donut" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" style="transform:rotate(-90deg)"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="${stroke}"/>${segs}</svg>`;
+}
+
+PAGES.sparen = () => {
+  const ym = ui.saveYm || curYm();
+  const rp = saveReport(ym);
+  const isNow = ym === curYm();
+  const max = Math.max(...rp.hist.map((h) => h.total), 0.01);
+  const top = (() => { const cnt = {}; for (const h of S.history || []) if (h.recipeId) cnt[h.recipeId] = (cnt[h.recipeId] || 0) + 1; const id = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0]; return id ? L.recipeById(id) : L.recipeById('nudeln-tomate') || null; })();
+  const pp = top ? L.recipeCost(top, 1, priceOpts()).perPortion : 0;
+  const equiv = top && pp > 0.3 && rp.total >= pp ? `Das sind etwa <b>${Math.floor(rp.total / pp)} Portionen ${esc(top.name.replace(/\s*\(.*\)\s*$/, ''))}</b>.` : '';
+  const parts = [{ k: 'offer', t: 'Angebote & Rabatte', s: 'laut Kassenzettel', v: rp.offerEur, c: SAVE_COL.offer }, { k: 'rescue', t: 'Gerettet', s: 'Bald-Verderbliches verbraucht', v: rp.rescueEur, c: SAVE_COL.rescue }, { k: 'less', t: 'Weniger weggeworfen', s: rp.hasPrev ? `als im ${L.monthName(L.monthShift(ym, -1))}` : 'ab dem 2. Monat', v: rp.lessWaste, c: SAVE_COL.less }];
+  const row = (ic, t, s, val, cls = '') => `<div class="row"><div class="ic">${ic}</div><div class="main"><div class="t">${t}</div>${s ? `<div class="s">${s}</div>` : ''}</div><span class="val sv-val ${cls}">${val}</span></div>`;
+  const wasteTrend = rp.hasPrev ? (rp.wasteEur < rp.prevWasteEur ? `<span class="sv-good">↓ ${eur(rp.prevWasteEur - rp.wasteEur)} weniger als im ${esc(L.monthName(L.monthShift(ym, -1)))}</span>` : rp.wasteEur > rp.prevWasteEur ? `<span class="sv-bad">↑ ${eur(rp.wasteEur - rp.prevWasteEur)} mehr als im ${esc(L.monthName(L.monthShift(ym, -1)))}</span>` : 'Genauso viel wie im Vormonat') : '';
+  return `<div class="navbar"><button class="back" data-back>Zurück</button><span class="title">Sparbericht</span><button class="action" data-act="save-share" aria-label="Teilen"><svg viewBox="0 0 24 24" class="i"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+  <section class="svhero">
+    <div class="sv-month"><button data-act="save-month" data-d="-1" aria-label="Vormonat">‹</button><span>${esc(L.monthName(ym, true))}</span><button data-act="save-month" data-d="1" ${isNow ? 'disabled' : ''} aria-label="Nächster Monat">›</button></div>
+    <div class="sv-ring">${donut(parts.map((p) => ({ v: p.v, c: p.c })))}<div class="sv-center"><small>${isNow ? 'bisher gespart' : 'gespart'}</small><b class="sv-count" data-to="${rp.total}">${eur(rp.total)}</b></div></div>
+    ${equiv ? `<p class="sv-equiv">${equiv}</p>` : rp.empty ? '<p class="sv-equiv">Noch nichts gebucht in diesem Monat.</p>' : ''}
+    <div class="sv-legend">${parts.map((p) => `<div><i style="background:${p.c}"></i><span>${p.t}<small>${esc(p.s)}</small></span><b>${eur(p.v)}</b></div>`).join('')}</div>
+  </section>
+  <div class="caption">Letzte 6 Monate</div>
+  <div class="card sv-chart">${rp.hist.map((h) => `<button data-act="save-goto" data-ym="${h.ym}" class="${h.ym === ym ? 'on' : ''}"><span class="sv-amt">${h.total >= 1 ? Math.round(h.total) + ' €' : h.total > 0 ? eur(h.total) : ''}</span><span class="sv-col"><i style="height:${Math.max(3, Math.round(h.total / max * 100))}%"></i></span><small>${esc(L.monthName(h.ym).slice(0, 3))}</small></button>`).join('')}</div>
+  <p class="footnote center">Dieses Jahr bisher: <b>${eur(rp.yearTotal)}</b> gespart</p>
+
+  ${rp.offers.length ? `<div class="caption">Beste Schnäppchen</div><div class="group">${rp.offers.slice(0, 8).map((x) => row(prodIcon(x.name, true), esc(x.name), `${esc(storeName(x.store))} · ${x.n > 1 ? `${x.n}× ` : ''}${eur(x.paid)}${x.ref ? ` statt ${eur(x.ref)}` : ''}${x.how === 'rabatt' ? ' · Rabatt' : ''}`, `−${eur(x.eur)}`, 'good')).join('')}${rp.offers.length > 8 ? `<div class="row"><div class="main s">und ${rp.offers.length - 8} weitere</div></div>` : ''}</div>` : ''}
+
+  ${rp.rescued.length ? `<div class="caption">Vor dem Verderben gerettet</div><div class="group">${rp.rescued.slice(0, 8).map((x) => { const r = x.recipeId && L.recipeById(x.recipeId); return row(prodIcon(x.name, true), esc(x.name), `${L.fmtQty(x.qty, x.unit)}${r ? ` für ${esc(r.name)}` : ''}${x.left != null ? ` · ${x.left <= 0 ? 'war schon fällig' : x.left === 1 ? 'noch 1 Tag' : `noch ${x.left} Tage`}` : ''}`, `+${eur(x.eur)}`, 'warm'); }).join('')}</div>` : ''}
+
+  <div class="caption">Weggeworfen</div>
+  ${rp.wasted.length ? `<div class="group">${rp.wasted.slice(0, 8).map((x) => row(prodIcon(x.name, true), esc(x.name), `${L.fmtQty(x.qty, x.unit)} · ${fmtDay(x.date)}`, eur(x.eur), 'bad')).join('')}<div class="row"><div class="main"><div class="t">Zusammen ${eur(rp.wasteEur)}</div><div class="s">${wasteTrend}</div></div></div></div>`
+    : `<div class="card sv-none"><b>${rp.hasPrev && rp.prevWasteEur ? 'Nichts weggeworfen 👏' : 'Nichts gebucht'}</b><p>Wenn mal etwas schlecht wird: im Vorrat antippen und „Weggeworfen“ wählen. So seht ihr, ob es weniger wird.</p></div>`}
+  ${rp.oftenWasted.length ? `<div class="card sv-tip"><b>💡 ${esc(rp.oftenWasted[0].name)} landet öfter im Müll</b><p>${rp.oftenWasted[0].n}× weggeworfen. Kleinere Packung kaufen oder in den ersten zwei Tagen nach dem Einkauf einplanen. Die App schlägt Gerichte mit Bald-Verderblichem automatisch weiter oben vor.</p></div>` : ''}
+
+  ${rp.empty && isNow ? `<div class="caption">So füllt sich der Bericht</div><div class="group">
+    <button class="row chev" data-tab="einkauf"><div class="ic">🧾</div><div class="main"><div class="t">Kassenzettel fotografieren</div><div class="s">Rabatte und Preise unter Normalpreis zählen als Ersparnis</div></div></button>
+    <button class="row chev" data-tab="vorrat"><div class="ic">⏳</div><div class="main"><div class="t">Bald-Verderbliches kochen</div><div class="s">Was kurz vor dem Ablauf verbraucht wird, gilt als gerettet</div></div></button>
+    <button class="row chev" data-tab="vorrat"><div class="ic">🗑️</div><div class="main"><div class="t">Weggeworfenes buchen</div><div class="s">Im Vorrat antippen, „Weggeworfen“ wählen</div></div></button></div>` : ''}
+  <details class="sv-how"><summary>So rechnet die App</summary><p><b>Angebote:</b> Rabattzeilen vom Kassenzettel zählen genau. Ohne Rabattzeile zählt, was mindestens 8 % unter dem üblichen Ladenpreis lag (Schätzpreise der App). <b>Gerettet:</b> Wert der Zutaten, die höchstens 2 Tage vor dem Verderben gekocht oder verbraucht wurden. <b>Weniger weggeworfen:</b> Unterschied zum Vormonat, wenn es weniger war. Werte in Euro sind Schätzungen über den günstigsten eurer Läden.</p></details>`;
+};
+
+/** Teilbild (1080×1350) fürs Handy: Monat, Summe, drei Teile. */
+async function saveShareImage(rp) {
+  const W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#0f5132'); bg.addColorStop(1, '#1f8a52'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(255,255,255,.06)'; for (let i = 0; i < 6; i++) { g.beginPath(); g.arc(W - 120 + i * 10, 160 + i * 40, 260 - i * 30, 0, 7); g.fill(); }
+  const font = (w, s) => `${w} ${s}px ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif`;
+  g.fillStyle = 'rgba(255,255,255,.75)'; g.font = font(600, 44); g.fillText(`Unser Sparbericht · ${L.monthName(rp.ym, true)}`, 80, 150);
+  g.fillStyle = '#fff'; g.font = font(800, 190); g.fillText(eur(rp.total), 72, 380);
+  g.font = font(600, 52); g.fillStyle = 'rgba(255,255,255,.9)'; g.fillText('gespart mit dem Essensplaner', 80, 470);
+  const parts = [['Angebote & Rabatte', rp.offerEur, '#7ee2a8'], ['Gerettet', rp.rescueEur, '#ffc46b'], ['Weniger weggeworfen', rp.lessWaste, '#8cc8ff']];
+  const sum = parts.reduce((t, p) => t + p[1], 0) || 1;
+  let x = 80; const bw = W - 160;
+  for (const [, v, c] of parts) { const w = v / sum * bw; g.fillStyle = c; g.beginPath(); g.roundRect(x, 560, Math.max(0, w - 6), 46, 23); g.fill(); x += w; }
+  parts.forEach(([t, v, c], i) => { const y = 720 + i * 130; g.fillStyle = c; g.beginPath(); g.arc(104, y - 18, 22, 0, 7); g.fill(); g.fillStyle = '#fff'; g.font = font(600, 50); g.fillText(t, 150, y); g.font = font(800, 56); const s = eur(v); g.fillText(s, W - 80 - g.measureText(s).width, y); });
+  g.fillStyle = 'rgba(255,255,255,.7)'; g.font = font(500, 40); g.fillText(`Dieses Jahr: ${eur(rp.yearTotal)}`, 80, H - 110);
+  return new Promise((res) => cv.toBlob((b) => res(b), 'image/png'));
+}
+
+// ---------------- Kochmodus ----------------
+const SPK_ON = '<svg viewBox="0 0 24 24" class="i"><path d="M11 5 6 9H3v6h3l5 4V5z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>', SPK_OFF = '<svg viewBox="0 0 24 24" class="i"><path d="M11 5 6 9H3v6h3l5 4V5z" fill="currentColor"/><path d="m16 9 5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>', MIC_I = '<svg viewBox="0 0 24 24" class="i"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const CK = { timers: [], tick: 0, audio: null, alarmOn: false };
+const fmtClock = (s) => { s = Math.max(0, Math.ceil(s)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`; };
+const fmtDur = (sec) => sec >= 3600 ? `${String(Math.round(sec / 360) / 10).replace('.', ',')} Std` : sec >= 60 ? `${Math.round(sec / 60)} Min` : `${sec} Sek`;
+
+function beep() {
+  try {
+    CK.audio ||= new (window.AudioContext || window.webkitAudioContext)();
+    const a = CK.audio, t = a.currentTime;
+    [0, 0.22, 0.44].forEach((d, i) => { const o = a.createOscillator(), v = a.createGain(); o.type = 'sine'; o.frequency.value = i === 2 ? 1175 : 880; v.gain.setValueAtTime(0.0001, t + d); v.gain.exponentialRampToValueAtTime(0.5, t + d + 0.02); v.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.18); o.connect(v).connect(a.destination); o.start(t + d); o.stop(t + d + 0.2); });
+  } catch { /* ohne Ton */ }
+}
+
+/** „Jetzt kochen“: fehlt etwas, erst fragen (Alternativen oder trotzdem), sonst gleich in den Kochmodus. */
+function cookNow(recipeId, { entryId = null } = {}) {
+  const e = entryId ? S.plan.find((x) => x.id === entryId) : null;
+  const r0 = L.recipeById(recipeId); if (!r0) return;
+  const swap = e?.swap || ui.recipeSwap?.[recipeId] || null;
+  const sv = e?.servings || ui.servings?.[recipeId] || S.family.servings;
+  const m = L.recipeMatch(L.withSwap(r0, swap), S.pantry, sv);
+  if (!m.missing.length) return openCook(recipeId, { servings: sv, entryId, swap });
+  sheet(`<h3 class="center" style="margin-top:8px">${esc(r0.emoji)} ${esc(r0.name)}</h3>
+    <p class="footnote center" style="margin-top:0">${m.missing.length === 1 ? 'Eine Zutat fehlt' : `${m.missing.length} Zutaten fehlen`}:</p>
+    <div class="group">${m.missing.map((x) => `<button class="row chev" data-alt="${esc(x.name)}"><div class="ic">${prodIcon(x.name, true)}</div><div class="main"><div class="t">${esc(x.name)}</div><div class="s">${L.altsFor(r0, x.name, S.pantry).alts.some((a) => a.have) ? 'Ersatz im Vorrat, antippen' : 'Alternativen ansehen'}</div></div><span class="val miss">${x.have ? 'zu wenig' : 'fehlt'}</span></button>`).join('')}</div>
+    <div class="btns"><button class="btn" data-go>▶ Trotzdem kochen</button><button class="btn secondary" data-close>Abbrechen</button></div>`, (sh) => {
+    sh.querySelector('[data-go]').onclick = () => { closeSheet(true); openCook(recipeId, { servings: sv, entryId, swap }); };
+    sh.querySelectorAll('[data-alt]').forEach((b) => (b.onclick = () => { closeSheet(true); push('rezept', recipeId); setTimeout(() => ACT['ing-alt']?.({ dataset: { id: recipeId, name: b.dataset.alt } }), 350); }));
+  });
+}
+
+function openCook(recipeId, { servings = null, entryId = null, swap = null } = {}) {
+  const entry = entryId ? S.plan.find((x) => x.id === entryId) : null;
+  const sw = swap || entry?.swap || ui.recipeSwap?.[recipeId] || null;
+  const r = L.withSwap(L.recipeById(recipeId), sw);
+  if (!r) return;
+  const st = { i: 0, sv: servings || entry?.servings || ui.servings?.[recipeId] || S.family.servings, got: new Set(), listen: false, speak: false, rec: null, lock: null, vid: null, heard: '', lastCmd: 0, expanded: null };
+  const pages = r.steps.length + 2; // Bereitlegen, Schritte, Fertig
+  const kidStep = r.steps.findIndex((s) => /kind/i.test(s));
+  document.querySelector('.ck')?.remove();
+  const el = document.createElement('div'); el.className = 'ck'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', `Kochmodus ${r.name}`);
+  document.body.append(el);
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const [c1, c2] = grad(r.id);
+
+  const ingList = () => L.ingOf(r, null).map(([n, q]) => ({ name: n, qty: L.needQty(n, q, st.sv), unit: L.unitOf(n) }));
+  const stepHtml = (s, k) => {
+    const timers = L.stepTimers(s), ings = L.stepIngredients(s, r.ing, st.sv);
+    return `<section class="ck-page ck-step" data-p="${k + 1}"><div class="ck-in">
+      <div class="ck-no">Schritt ${k + 1} <span>von ${r.steps.length}</span></div>
+      <p class="ck-text">${esc(s)}</p>
+      ${ings.length ? `<div class="ck-ings">${ings.map((x) => `<span>${prodIcon(x.name)}<b>${L.fmtQty(x.qty, x.unit)}</b> ${esc(x.name)}</span>`).join('')}</div>` : ''}
+      ${timers.map((t) => `<button class="ck-tbtn" data-start="${t.sec}" data-label="${esc(t.label)}"><span class="ck-tic">⏱</span><span><b>${fmtDur(t.sec)}</b> ${esc(t.label)}</span><span class="ck-go">Start</span></button>`).join('')}
+      ${k === kidStep ? `<div class="ck-kid">⭐ ${esc(r.kidTip || '')}</div>` : ''}
+    </div></section>`;
+  };
+  const introHtml = () => `<section class="ck-page ck-intro" data-p="0"><div class="ck-in">
+      <div class="ck-hero" style="--c1:${c1};--c2:${c2}"><span>${r.emoji}</span><img data-rimg="${r.id}" alt=""></div>
+      <h2 class="ck-name">${esc(r.name)}</h2>
+      <div class="ck-facts"><span>⏱ ${r.time} Min</span><span>🔥 ${r.kcal} kcal</span><span>${r.steps.length} Schritte</span></div>
+      <div class="ck-serv"><span>Portionen</span><div class="stepper"><button data-sv="-0.5" aria-label="weniger">−</button><span>${String(st.sv).replace('.', ',')}</span><button data-sv="0.5" aria-label="mehr">+</button></div></div>
+      <div class="ck-sub">Bereitlegen <small>antippen zum Abhaken</small></div>
+      <div class="ck-mise">${ingList().map((x) => `<button class="${st.got.has(x.name) ? 'on' : ''}" data-got="${esc(x.name)}"><span class="ck-chk"></span>${prodIcon(x.name)}<span class="ck-mn">${esc(x.name)}</span><b>${L.fmtQty(x.qty, x.unit)}</b></button>`).join('')}</div>
+      ${r.device ? `<div class="ck-note">🔧 ${esc(r.device)}</div>` : ''}
+      ${SR ? '<div class="ck-note">🎙️ Tipp: Mikrofon oben antippen und mit „weiter“, „zurück“, „nochmal“ oder „Timer“ steuern. Hände bleiben sauber.</div>' : ''}
+    </div></section>`;
+  const endHtml = () => `<section class="ck-page ck-end" data-p="${pages - 1}"><div class="ck-in">
+      <div class="ck-burst" aria-hidden="true">${[...Array(14)].map((_, i) => `<i style="--a:${i * 360 / 14}deg;--d:${(i % 3) * 60}ms;--c:${['#ffd60a', '#ff9f0a', '#30d158', '#64d2ff', '#ff375f'][i % 5]}"></i>`).join('')}</div>
+      <div class="ck-done">🍽️</div><h2>Fertig!</h2><p>Guten Appetit${S.family.kidName && S.family.kidName !== 'Kind' ? `, auch an ${esc(S.family.kidName)}` : ''}!</p>
+      <button class="btn" data-ck="booked">Gekocht – Vorrat abziehen</button>
+      ${cloudEnabled && cloud.user && C.social?.status === 'active' ? '<button class="btn secondary ck-sec" data-ck="post">📷 Foto bei „Wir“ posten</button>' : ''}
+      <button class="btn secondary ck-sec" data-ck="close">Schließen</button>
+    </div></section>`;
+
+  const timerDock = () => CK.timers.map((t) => {
+    const left = t.paused ? t.left : (t.end - Date.now()) / 1000;
+    const p = Math.max(0, Math.min(1, 1 - left / t.total));
+    return `<div class="ck-timer ${t.done ? 'done' : ''} ${t.paused ? 'paused' : ''}" data-tid="${t.id}"><button class="ck-tmain" data-tt="${t.id}" style="--p:${p * 360}deg"><span class="ck-ring"></span><span class="ck-tl"><b>${t.done ? 'Fertig!' : fmtClock(left)}</b><small>${esc(t.label)}</small></span></button>
+      ${st.expanded === t.id || t.done ? `<span class="ck-tact">${t.done ? `<button data-tstop="${t.id}">Aus</button>` : `<button data-tplus="${t.id}">+1</button><button data-tpause="${t.id}">${t.paused ? '▶' : '❚❚'}</button><button data-tstop="${t.id}" aria-label="Timer löschen">✕</button>`}</span>` : ''}</div>`;
+  }).join('');
+
+  const draw = () => {
+    el.innerHTML = `<div class="ck-bg" style="--c1:${c1};--c2:${c2}"></div>
+    <div class="ck-top"><div class="ck-prog">${[...Array(pages)].map((_, i) => `<i class="${i < st.i ? 'done' : i === st.i ? 'cur' : ''}"></i>`).join('')}</div>
+      <div class="ck-bar"><button class="ck-x" data-ck="x" aria-label="Kochmodus schließen">✕</button><span class="ck-title">${esc(r.name)}</span>
+      <span class="ck-tools"><button class="ck-tool ${st.speak ? 'on' : ''}" data-ck="speak" aria-label="Vorlesen" aria-pressed="${st.speak}">${st.speak ? SPK_ON : SPK_OFF}</button>${SR ? `<button class="ck-tool ${st.listen ? 'on rec' : ''}" data-ck="mic" aria-label="Sprachsteuerung" aria-pressed="${st.listen}">${MIC_I}</button>` : ''}</span></div></div>
+    <div class="ck-track">${introHtml()}${r.steps.map(stepHtml).join('')}${endHtml()}</div>
+    <div class="ck-heard ${st.listen ? 'show' : ''}">${st.listen ? `<span class="ck-wave"><i></i><i></i><i></i></span>${st.heard ? `„${esc(st.heard)}“` : 'Ich höre zu: „weiter“, „zurück“, „nochmal“, „Timer“'}` : ''}</div>
+    <div class="ck-dock">${timerDock()}</div>
+    <div class="ck-nav ${st.i === 0 ? 'first' : st.i === pages - 1 ? 'last' : ''}"><button class="ck-prev" data-ck="prev" ${st.i === 0 ? 'disabled' : ''}>‹ Zurück</button><button class="ck-next" data-ck="next">${st.i === 0 ? 'Los geht’s' : st.i === pages - 2 ? 'Fertig' : st.i === pages - 1 ? 'Schließen' : 'Weiter ›'}</button></div>`;
+    hydrateImages(el);
+    const tr = el.querySelector('.ck-track');
+    tr.scrollLeft = st.i * tr.clientWidth;
+    let t0;
+    tr.onscroll = () => { clearTimeout(t0); t0 = setTimeout(() => { const i = Math.round(tr.scrollLeft / tr.clientWidth); if (i !== st.i) setStep(i, false); }, 90); };
+    wire();
+  };
+  const softDraw = () => { // nur Kopf, Leiste, Dock und Höre-Zeile, ohne die Seiten neu zu bauen (Scroll bleibt)
+    el.querySelectorAll('.ck-prog i').forEach((x, i) => (x.className = i < st.i ? 'done' : i === st.i ? 'cur' : ''));
+    const nx = el.querySelector('.ck-next'); if (nx) nx.textContent = st.i === 0 ? 'Los geht’s' : st.i === pages - 2 ? 'Fertig' : st.i === pages - 1 ? 'Schließen' : 'Weiter ›';
+    const pv = el.querySelector('.ck-prev'); if (pv) pv.disabled = st.i === 0;
+    el.querySelector('.ck-nav')?.classList.toggle('first', st.i === 0);
+    el.querySelector('.ck-nav')?.classList.toggle('last', st.i === pages - 1);
+    dock();
+  };
+  const dock = () => { const d = el.querySelector('.ck-dock'); if (d) { d.innerHTML = timerDock(); wireDock(); } };
+  const heard = () => { const h = el.querySelector('.ck-heard'); if (h) { h.className = `ck-heard ${st.listen ? 'show' : ''}`; h.innerHTML = st.listen ? `<span class="ck-wave"><i></i><i></i><i></i></span>${st.heard ? `„${esc(st.heard)}“` : 'Ich höre zu: „weiter“, „zurück“, „nochmal“, „Timer“'}` : ''; } };
+
+  const say = (text) => {
+    if (!('speechSynthesis' in window)) return;
+    try {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text); u.lang = 'de-DE'; u.rate = 1;
+      const v = speechSynthesis.getVoices().find((x) => x.lang?.startsWith('de')); if (v) u.voice = v;
+      if (st.rec) { st.pausedForSpeech = true; try { st.rec.abort(); } catch { /* */ } }
+      u.onend = u.onerror = () => { st.pausedForSpeech = false; if (st.listen) startRec(); };
+      speechSynthesis.speak(u);
+    } catch { /* ohne Vorlesen */ }
+  };
+  const readStep = () => {
+    if (st.i === 0) say(`${r.name}. Legt bereit: ${ingList().map((x) => `${L.fmtQty(x.qty, x.unit).replace('Stk', 'Stück')} ${x.name}`).join(', ')}.`);
+    else if (st.i === pages - 1) say('Fertig! Guten Appetit.');
+    else say(`Schritt ${st.i}. ${r.steps[st.i - 1]}`);
+  };
+  const setStep = (i, scroll = true) => {
+    i = Math.max(0, Math.min(pages - 1, i));
+    const changed = i !== st.i; st.i = i;
+    if (scroll) { const tr = el.querySelector('.ck-track'); tr.scrollTo({ left: i * tr.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+    softDraw();
+    if (changed && (st.speak || st.listen)) readStep();
+    if (changed && i === pages - 1) { el.querySelector('.ck-end')?.classList.remove('go'); requestAnimationFrame(() => el.querySelector('.ck-end')?.classList.add('go')); navigator.vibrate?.([30, 40, 30]); }
+  };
+
+  // Timer
+  const addTimer = (sec, label) => {
+    CK.audio ||= (() => { try { return new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; } })();
+    CK.audio?.resume?.();
+    const t = { id: L.uid(), label, total: sec, end: Date.now() + sec * 1000, done: false, paused: false, left: sec };
+    CK.timers.push(t); dock(); toast(`⏱ ${fmtDur(sec)} ${label} läuft`);
+    runTick();
+  };
+  const runTick = () => {
+    if (CK.tick) return;
+    CK.tick = setInterval(() => {
+      let ring = false;
+      for (const t of CK.timers) if (!t.done && !t.paused && t.end <= Date.now()) { t.done = true; ring = true; say(`${t.label} ist fertig.`); navigator.vibrate?.([300, 120, 300, 120, 300]); }
+      if (CK.timers.some((t) => t.done)) { if (ring || Date.now() % 2000 < 260) beep(); }
+      if (!document.body.contains(el) || !CK.timers.length) { clearInterval(CK.tick); CK.tick = 0; return; }
+      // nur Zeiten aktualisieren
+      for (const t of CK.timers) { const b = el.querySelector(`[data-tt="${t.id}"]`); if (!b) { dock(); break; } const left = t.paused ? t.left : (t.end - Date.now()) / 1000; b.style.setProperty('--p', `${Math.max(0, Math.min(1, 1 - left / t.total)) * 360}deg`); b.querySelector('b').textContent = t.done ? 'Fertig!' : fmtClock(left); if (t.done && !b.parentElement.classList.contains('done')) dock(); }
+    }, 250);
+  };
+  const stopAlarm = () => { const n = CK.timers.length; CK.timers = CK.timers.filter((t) => !t.done); if (n !== CK.timers.length) dock(); };
+  const wireDock = () => {
+    el.querySelectorAll('[data-tt]').forEach((b) => (b.onclick = () => { const t = CK.timers.find((x) => x.id === b.dataset.tt); if (t?.done) return stopAlarm(); st.expanded = st.expanded === b.dataset.tt ? null : b.dataset.tt; dock(); }));
+    el.querySelectorAll('[data-tplus]').forEach((b) => (b.onclick = () => { const t = CK.timers.find((x) => x.id === b.dataset.tplus); if (!t) return; if (t.paused) t.left += 60; else t.end += 60000; t.total += 60; dock(); }));
+    el.querySelectorAll('[data-tpause]').forEach((b) => (b.onclick = () => { const t = CK.timers.find((x) => x.id === b.dataset.tpause); if (!t) return; if (t.paused) { t.end = Date.now() + t.left * 1000; t.paused = false; } else { t.left = (t.end - Date.now()) / 1000; t.paused = true; } dock(); }));
+    el.querySelectorAll('[data-tstop]').forEach((b) => (b.onclick = () => { CK.timers = CK.timers.filter((x) => x.id !== b.dataset.tstop); st.expanded = null; dock(); }));
+  };
+
+  // Sprache
+  const COMMANDS = [
+    [/\b(stopp?|stop|ruhe|alarm aus|aus)\b/, () => { if (CK.timers.some((t) => t.done)) { stopAlarm(); return true; } return false; }],
+    [/\b(weiter|nächste[rnms]?|vorwärts|next|okay weiter)\b/, () => { if (st.i < pages - 1) setStep(st.i + 1); return true; }],
+    [/\b(zurück|vorherige[rnms]?|davor)\b/, () => { setStep(st.i - 1); return true; }],
+    [/\b(timer|wecker|stell|starte)\b/, () => { const s = st.i > 0 && st.i < pages - 1 ? L.stepTimers(r.steps[st.i - 1])[0] : null; if (s) addTimer(s.sec, s.label); else say('In diesem Schritt gibt es keine Zeit.'); return true; }],
+    [/\b(zutaten|was brauch)/, () => { const ings = st.i > 0 && st.i < pages - 1 ? L.stepIngredients(r.steps[st.i - 1], r.ing, st.sv) : ingList(); say(ings.length ? ings.map((x) => `${L.fmtQty(x.qty, x.unit).replace('Stk', 'Stück')} ${x.name}`).join(', ') : 'Keine Zutaten in diesem Schritt.'); return true; }],
+    [/\b(nochmal|noch mal|wiederhol|vorlesen|lies)/, () => { readStep(); return true; }],
+  ];
+  const onSpeech = (text, final) => {
+    const t = text.toLowerCase().trim(); if (!t) return;
+    st.heard = text.trim().split(' ').slice(-6).join(' '); heard();
+    if (Date.now() - st.lastCmd < 1400) return;
+    for (const [re, fn] of COMMANDS) if (re.test(t) && fn()) { st.lastCmd = Date.now(); navigator.vibrate?.(15); el.querySelector('.ck-heard')?.classList.add('hit'); setTimeout(() => el.querySelector('.ck-heard')?.classList.remove('hit'), 500); try { st.rec?.abort(); } catch { /* */ } return; }
+    if (final) setTimeout(() => { if (st.heard === text.trim().split(' ').slice(-6).join(' ')) { st.heard = ''; heard(); } }, 2500);
+  };
+  const startRec = () => {
+    if (!SR || !st.listen || st.pausedForSpeech || !document.body.contains(el)) return;
+    try {
+      const rec = new SR(); st.rec = rec;
+      rec.lang = 'de-DE'; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
+      rec.onresult = (e) => { const res = e.results[e.results.length - 1]; onSpeech(res[0].transcript, res.isFinal); };
+      rec.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { st.listen = false; st.rec = null; toast('Mikrofon nicht erlaubt. In den iPhone-Einstellungen bei Safari erlauben.'); draw(); } };
+      rec.onend = () => { if (st.rec === rec) st.rec = null; if (st.listen && !st.pausedForSpeech) setTimeout(startRec, 250); };
+      rec.start();
+    } catch { setTimeout(startRec, 600); }
+  };
+
+  // Bildschirm anlassen: Wake Lock, sonst ein stummes Mini-Video in Schleife (älteres iOS)
+  const keepAwake = async () => {
+    try { if ('wakeLock' in navigator) { st.lock = await navigator.wakeLock.request('screen'); return; } } catch { /* Fallback */ }
+    if (!st.vid) { const v = document.createElement('video'); v.src = 'assets/wach.mp4'; v.muted = true; v.loop = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;bottom:0;left:0'; el.append(v); st.vid = v; }
+    st.vid.play().catch(() => {});
+  };
+  const onVis = () => { if (document.visibilityState === 'visible' && document.body.contains(el)) keepAwake(); };
+  document.addEventListener('visibilitychange', onVis);
+
+  const close = (force = false) => {
+    if (!force && CK.timers.some((t) => !t.done)) {
+      return sheet(`<h3 class="center" style="margin-top:8px">Timer laufen noch</h3><p class="footnote center">Beim Schließen werden ${CK.timers.length === 1 ? 'der Timer' : `${CK.timers.length} Timer`} beendet.</p><div class="btns"><button class="btn danger" data-ok>Schließen und Timer beenden</button><button class="btn secondary" data-close>Weiterkochen</button></div>`, (s2) => { s2.querySelector('[data-ok]').onclick = () => { closeSheet(true); close(true); }; });
+    }
+    st.listen = false; try { st.rec?.abort(); } catch { /* */ }
+    try { speechSynthesis.cancel(); } catch { /* */ }
+    try { st.lock?.release(); } catch { /* */ }
+    st.vid?.pause();
+    CK.timers = []; clearInterval(CK.tick); CK.tick = 0;
+    document.removeEventListener('visibilitychange', onVis);
+    document.removeEventListener('keydown', onKey);
+    el.classList.add('out'); setTimeout(() => el.remove(), 260);
+  };
+  const onKey = (e) => { if (e.key === 'ArrowRight') setStep(st.i + 1); else if (e.key === 'ArrowLeft') setStep(st.i - 1); else if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+
+  const wire = () => {
+    el.querySelectorAll('[data-ck]').forEach((b) => (b.onclick = () => {
+      const k = b.dataset.ck;
+      if (k === 'x' || k === 'close') close();
+      else if (k === 'prev') setStep(st.i - 1);
+      else if (k === 'next') { if (st.i === pages - 1) close(); else setStep(st.i + 1); }
+      else if (k === 'speak') { st.speak = !st.speak; b.classList.toggle('on', st.speak); b.innerHTML = st.speak ? SPK_ON : SPK_OFF; b.setAttribute('aria-pressed', st.speak); if (st.speak) readStep(); else try { speechSynthesis.cancel(); } catch { /* */ } }
+      else if (k === 'mic') { st.listen = !st.listen; b.classList.toggle('on', st.listen); b.classList.toggle('rec', st.listen); b.setAttribute('aria-pressed', st.listen); st.heard = ''; heard(); if (st.listen) { CK.audio ||= (() => { try { return new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; } })(); CK.audio?.resume?.(); startRec(); } else try { st.rec?.abort(); } catch { /* */ } }
+      else if (k === 'booked') { if (CK.timers.some((t) => !t.done)) return toast('Erst die Timer beenden oder abwarten'); close(true); setTimeout(() => cookSheet(recipeId, st.sv, entryId, sw), 280); }
+      else if (k === 'post') { close(true); setTimeout(() => composer({ recipe: recipeSnap(L.recipeById(recipeId), sw), kind: 'recipe' }), 280); }
+    }));
+    el.querySelectorAll('[data-sv]').forEach((b) => (b.onclick = () => { st.sv = Math.max(0.5, Math.min(12, st.sv + Number(b.dataset.sv))); draw(); }));
+    el.querySelectorAll('[data-got]').forEach((b) => (b.onclick = () => { const n = b.dataset.got; st.got.has(n) ? st.got.delete(n) : st.got.add(n); b.classList.toggle('on', st.got.has(n)); navigator.vibrate?.(8); }));
+    el.querySelectorAll('[data-start]').forEach((b) => (b.onclick = () => { if (b.classList.contains('on')) return; b.classList.add('on'); b.querySelector('.ck-go').textContent = 'Läuft'; addTimer(Number(b.dataset.start), b.dataset.label); }));
+    wireDock();
+  };
+
+  draw();
+  requestAnimationFrame(() => el.classList.add('in'));
+  keepAwake();
+  if (CK.timers.length) runTick();
+}
+
 // ---------------- Familien-Konto (Cloud) ----------------
 const UID_KEY = 'essen-cloud-uid';
 const INVITE_KEY = 'essen-einladung';   // Einladungscode aus dem Link, bis der Beitritt erledigt ist
@@ -2660,14 +3649,14 @@ function readInviteFromUrl() {
 const COACH_FIELDS = ['sex', 'age', 'height', 'weight', 'goal', 'start', 'activity', 'log', 'avatar', 'meals'];
 const coachOf = (m) => Object.fromEntries(COACH_FIELDS.map((k) => [k, m[k] ?? null]));
 const sharedOf = (st) => ({
-  pantry: st.pantry, shopping: st.shopping, plan: st.plan, history: st.history.slice(-200), favorites: st.favorites, avoid: st.avoid || [], swipes: (st.swipes || []).slice(-400), myRecipes: st.myRecipes || [], priceLog: (st.priceLog || []).slice(-600), offers: st.offers, watch: st.watch, watchRun: st.watchRun || 0,
+  pantry: st.pantry, shopping: st.shopping, plan: st.plan, history: st.history.slice(-200), favorites: st.favorites, avoid: st.avoid || [], swipes: (st.swipes || []).slice(-400), saveLog: (st.saveLog || []).slice(-500), myRecipes: st.myRecipes || [], priceLog: (st.priceLog || []).slice(-600), offers: st.offers, watch: st.watch, watchRun: st.watchRun || 0,
   family: { kidName: st.family.kidName, servings: st.family.servings, dislikes: st.family.dislikes, cuisines: st.family.cuisines ?? null, cuisineNote: st.family.cuisineNote || '' },
   settings: { shopDays: st.settings.shopDays, favorite: st.settings.favorite, stores: st.settings.stores, priceOverrides: st.settings.priceOverrides, plz: st.settings.plz, searchModel: st.settings.searchModel, clever: st.settings.clever, cheatDay: st.settings.cheatDay ?? '' },
 });
 
 function applyShared(doc, ai) {
   if (doc && Object.keys(doc).length) {
-    for (const k of ['pantry', 'shopping', 'plan', 'history', 'favorites', 'avoid', 'swipes', 'watch', 'myRecipes', 'priceLog']) if (Array.isArray(doc[k])) S[k] = doc[k];
+    for (const k of ['pantry', 'shopping', 'plan', 'history', 'favorites', 'avoid', 'swipes', 'saveLog', 'watch', 'myRecipes', 'priceLog']) if (Array.isArray(doc[k])) S[k] = doc[k];
     if (doc.watchRun) S.watchRun = Math.max(S.watchRun || 0, doc.watchRun);
     if (doc.offers && typeof doc.offers === 'object') S.offers = { checked: 0, plz: '', hint: '', items: [], ...doc.offers };
     cleanState();
@@ -2730,9 +3719,14 @@ async function pushNow() {
 }
 
 /** Neu zeichnen, ohne beim Tippen oder in einem offenen Sheet zu stören. */
+let softPending = false;
 function softRender() {
   const a = document.activeElement;
-  if (document.querySelector('.sheet') || (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) return;
+  // Gerade ist ein Fenster offen oder jemand tippt: später nachholen, damit nichts verloren geht
+  if (document.querySelector('.sheet') || (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && !a.closest('.tg-compose, .ed, .story, .tinder'))) {
+    if (!softPending) { softPending = true; setTimeout(() => { softPending = false; softRender(); }, 600); }
+    return;
+  }
   render();
 }
 
@@ -2766,6 +3760,7 @@ async function enterCloud() {
       try { await C.joinHousehold(pendingInvite()); localStorage.removeItem(INVITE_KEY); toast('Willkommen in der Familie 🎉'); }
       catch (e) { localStorage.removeItem(INVITE_KEY); ui.auth = 'family'; ui.authError = `Der Einladungslink hat nicht funktioniert: ${e.message}`; return render(); }
     }
+    if (cloud.paused) { ui.auth = 'paused'; return render(); }
     if (!cloud.household) { ui.auth = 'family'; return render(); }
     localStorage.removeItem(INVITE_KEY);
     adoptCloud();
@@ -2819,6 +3814,8 @@ function authScreen() {
     <button class="btn secondary" type="button" data-auth="login">Ich habe schon ein Konto</button></div></form>`);
   if (ui.auth === 'passkey') return wrap(`${head('🔑', 'Passkey einrichten', ui.anon ? 'Bestätige mit Face ID oder Fingerabdruck. Damit meldest du dich künftig an, ganz ohne Passwort.' : 'Ab jetzt mit Face ID oder Touch ID anmelden, ohne Passwort.')}${err}
     <div class="btns"><button class="btn" data-auth-act="register-passkey">Passkey erstellen</button>${ui.anon ? '<button class="btn secondary" data-auth-act="cancel-invite">Abbrechen</button>' : '<button class="btn secondary" data-auth-act="skip-passkey">Später</button>'}</div>`);
+  if (ui.auth === 'paused') return wrap(`${head('⏸️', 'Gerade pausiert', 'Der Zugang eurer Familie ist im Moment pausiert. Eure Daten sind sicher und bleiben erhalten.')}
+    <p class="footnote center">Bei Fragen bitte beim Betreiber der App melden.</p><div class="btns"><button class="btn secondary" data-auth-act="retry-paused">Nochmal prüfen</button></div>`);
   if (ui.auth === 'family') return wrap(`${head('🏡', 'Eure Familie', 'Alle in der Familie sehen denselben Vorrat, Einkauf und Wochenplan.')}
     <div class="btns"><button class="btn" data-auth-act="create-family">Neue Familie anlegen</button></div>
     <div class="caption">Oder beitreten</div>
@@ -2867,6 +3864,7 @@ function bindAuth(root) {
     'cancel-invite': async () => { try { await C.signOut(); } catch { /* egal */ } ui.anon = false; ui.auth = 'invite'; render(); },
     'skip-passkey': () => enterCloud(),
     'create-family': async () => { await C.createHousehold(); adoptCloud(); },
+    'retry-paused': () => enterCloud(),
     logout: async () => { await C.signOut(); ui.auth = pendingInvite() ? 'invite' : 'login'; render(); },
   };
   root.querySelectorAll('[data-auth-act]').forEach((b) => (b.onclick = () => busy(b, acts[b.dataset.authAct])));
@@ -2985,21 +3983,33 @@ window.addEventListener('error', (e) => { if (e.message && !/ResizeObserver|Scri
     const hadController = !!navigator.serviceWorker.controller;
     let reloaded = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!hadController || reloaded || ui.analyzing || document.querySelector('.sheet')) return;
+      if (!hadController || reloaded || ui.analyzing || document.querySelector('.sheet, .tg-compose, .ed')) return;
       reloaded = true; location.reload();
     });
     navigator.serviceWorker.register('./sw.js').then((reg) => {
-      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { reg.update().catch(() => {}); checkVersion(); } });
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { reg.update().catch(() => {}); checkVersion(); if (TG.ready) tgUnseen(); } });
     }).catch(() => {});
+    // Push angetippt, während die App offen ist
+    navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.type === 'open') openDeep(e.data.url); });
   }
+  setTimeout(() => openDeep(location.href), 900);
 })();
+
+/** Link aus einer Push-Nachricht oder „Teilen“: #topfgucker oder #topfgucker/<post-id> */
+function openDeep(url) {
+  const m = /#(?:wir|topfgucker)(?:\/([\w-]{8,40}))?/.exec(url || '');
+  if (!m || !S.onboarded) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  go('topf');
+  if (m[1]) push('tgpost', m[1]);
+}
 
 /** Online-Version mit der laufenden vergleichen; bei Abweichung neu laden (höchstens zweimal pro Minute, keine Schleife). */
 async function checkVersion() {
   try {
     const t = await (await fetch('./sw.js', { cache: 'no-store' })).text();
     const v = t.match(/VERSION = '([^']+)'/)?.[1];
-    if (!v || v === APP_VERSION || ui.analyzing || document.querySelector('.sheet')) return false;
+    if (!v || v === APP_VERSION || ui.analyzing || document.querySelector('.sheet, .tg-compose, .ed')) return false;
     const last = +sessionStorage.getItem('essen-reload') || 0;
     if (Date.now() - last < 30000) return false;
     sessionStorage.setItem('essen-reload', Date.now());
