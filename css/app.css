@@ -1192,3 +1192,4 @@ body.is-dragging .screen { touch-action: none; }
 @keyframes hintOut { to { opacity: 0; translate: 0 10px; } }
 .hint-peek > .row { animation: swipePeek 2.6s ease-in-out .4s 2; }
 @keyframes swipePeek { 20%, 35% { transform: translateX(96px); } 55% { transform: translateX(0); } 70%, 85% { transform: translateX(-96px); } 100% { transform: translateX(0); } }
+.tg-who-admin { display: block; font-size: 12px; color: var(--orange, #ff9500); font-weight: 600; }
