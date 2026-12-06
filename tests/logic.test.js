@@ -323,3 +323,8 @@ test('Kochmodus: Zeiten und Zutaten im Schritt', () => {
   const ing = L.stepIngredients('Zwiebel fein würfeln und in Öl andünsten, passierte Tomaten dazu.', [['Zwiebeln', 0.5], ['Passierte Tomaten', 200], ['Nudeln', 100]], 2);
   assert.deepEqual(ing.map((x) => x.name), ['Zwiebeln', 'Passierte Tomaten']);
 });
+
+test('Nicknames: anstößige und reservierte Namen werden abgelehnt, normale nicht', () => {
+  for (const n of ['f1ck3r', 'h1tl3r', 'f.u.c.k', 'hurensohn', 'admin', 'essensplaner_team']) assert.ok(L.badName(n), n);
+  for (const n of ['kochfamilie_w', 'klasse.kueche', 'torpedo_koch', 'grapefruit', 'shiitake.fan', 'sussex_kocht', 'dickerkoch', 'opferlamm']) assert.equal(L.badName(n), '', n);
+});
