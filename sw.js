@@ -1,5 +1,5 @@
 // Offline-Unterstützung. Bei Änderungen an der App VERSION hochzählen.
-const VERSION = 'v46';
+const VERSION = 'v47';
 const CORE = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/data.js', 'js/logic.js', 'js/store.js', 'js/ai.js', 'js/cloud.js', 'js/config.js', 'js/charts.js', 'js/icons.js', 'js/media.js', 'vendor/supabase-2.120.0.js', 'manifest.webmanifest', 'icons/icon-192.png', 'fonts/wir-bricolage.woff2', 'assets/wach.mp4'];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(CORE)).then(() => self.skipWaiting())));

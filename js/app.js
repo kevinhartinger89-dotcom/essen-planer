@@ -3,7 +3,7 @@ import * as CH from './charts.js';
 import { I as IC } from './icons.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v46';
+export const APP_VERSION = 'v47';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -943,6 +943,8 @@ PAGES.admin = () => {
     <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>${esc(f.name || (f.members || []).map((m) => m.name).filter(Boolean).join(', ') || 'Ohne Namen')}</b>${f.is_admin_family ? '<span class="badge">deine Familie</span>' : f.own_key ? '<span class="badge">eigener Schlüssel</span>' : ''}</div>
     <div class="footnote" style="margin:4px 0">${(f.members || []).map((m) => `${esc(m.name || '?')} (${agoText(m.last_seen)})`).join(' · ') || 'keine Mitglieder'}</div>
     <div class="footnote" style="margin:0 0 8px">Angelegt ${new Date(f.created_at).toLocaleDateString('de-DE')} · ${f.calls_30d} Anfragen, ${f.searches_30d} Websuchen in 30 Tagen${Number(f.in_tokens_30d) ? ` · ${Math.round((Number(f.in_tokens_30d) + Number(f.out_tokens_30d)) / 1000)}k Tokens` : ''}${Number(f.open_feedback) ? ` · 💬 ${f.open_feedback} offen` : ''}</div>
+    ${f.is_admin_family || ui.admin.fam ? '' : '<div class="row" style="padding:6px 0"><div class="main">Familie aktiv<div class="s">Pausieren geht erst nach der Einrichtung von „Wir“ (Anleitung, Schritte 1 bis 3).</div></div><button class="switch on" disabled aria-label="Familie aktiv"></button></div>'}
+    ${f.is_admin_family ? '' : `<div class="row" style="padding:6px 0"><div class="main" style="color:var(--red)">Familie löschen<div class="s">endgültig, mit allen Konten und Daten</div></div><button class="btn small danger" data-fam-del="${f.id}" data-fam-name="${esc(f.name || (f.members || []).map((m) => m.name).filter(Boolean).join(', ') || 'Ohne Namen')}">Löschen</button></div>`}
     ${f.is_admin_family || !ui.admin.fam ? '' : `<div class="row" style="padding:6px 0"><div class="main">Familie aktiv<div class="s">${ui.admin.fam[f.id] ? '⏸️ pausiert: kein Zugriff, Daten bleiben' : 'App und „Wir“ nutzbar'}</div></div><button class="switch ${ui.admin.fam[f.id] ? '' : 'on'}" data-fam="${f.id}" data-off="${ui.admin.fam[f.id] ? 0 : 1}" aria-label="Familie aktiv"></button></div>`}
     ${f.is_admin_family ? '' : `<div class="row" style="padding:6px 0"><div class="main">Claude-Zugang freigeben</div><button class="switch ${f.granted ? 'on' : ''}" data-grant="${f.id}" aria-label="freigeben"></button></div>
     <div class="row" style="padding:6px 0"><div class="main">Monatslimit (Anfragen)<div class="s">diesen Monat genutzt: ${f.used} von ${f.monthly_limit}</div></div><input data-limit="${f.id}" inputmode="numeric" value="${f.monthly_limit}" style="max-width:80px"></div>`}
@@ -1470,6 +1472,16 @@ function bind(root) {
     const doIt = async () => { b.disabled = true; try { await C.adminFamilySet(b.dataset.fam, off); toast(off ? 'Familie pausiert' : 'Familie wieder aktiv'); ui.admin = null; render(); } catch (e) { b.disabled = false; toast(e.message); } };
     if (!off) return doIt();
     sheet(`<h3 class="center" style="margin-top:8px">Familie pausieren?</h3><p class="footnote center">Alle in dieser Familie kommen nicht mehr in die App und nicht mehr zu „Wir“. Der geteilte Claude-Zugang wird ausgeschaltet. Es wird nichts gelöscht, du kannst sie jederzeit wieder aktivieren.</p><div class="btns"><button class="btn danger" data-ok>Pausieren</button><button class="btn secondary" data-close>Abbrechen</button></div>`, (sh) => { sh.querySelector('[data-ok]').onclick = () => { closeSheet(true); doIt(); }; });
+  }));
+  root.querySelectorAll('[data-fam-del]').forEach((b) => (b.onclick = () => {
+    const name = b.dataset.famName;
+    sheet(`<h3 class="center" style="margin-top:8px">„${esc(name)}“ löschen?</h3><p class="footnote center">Löscht die Familie endgültig: alle Konten der Mitglieder, Vorrat, Einkauf, Wochenplan, Coach-Daten, Wir-Posts mit Fotos und Kommentaren. Das kann nicht rückgängig gemacht werden. Nur pausieren geht mit dem Schalter „Familie aktiv“.</p>
+      <div class="caption">Zum Bestätigen LÖSCHEN eingeben</div><div class="group"><div class="row"><input data-confirm autocapitalize="characters" autocomplete="off" placeholder="LÖSCHEN" style="text-align:left;flex:1"></div></div>
+      <div class="btns"><button class="btn danger" data-go disabled>Endgültig löschen</button><button class="btn secondary" data-close>Abbrechen</button></div>`, (sh) => {
+      const inp = sh.querySelector('[data-confirm]'), go = sh.querySelector('[data-go]');
+      inp.oninput = () => { go.disabled = inp.value.trim().toUpperCase() !== 'LÖSCHEN'; };
+      go.onclick = async () => { go.disabled = true; go.innerHTML = '<span class="spinner"></span>'; try { await C.adminFamilyDelete(b.dataset.famDel); closeSheet(); toast(`„${name}“ ist gelöscht`); ui.admin = null; render(); } catch (e) { go.disabled = false; go.textContent = 'Endgültig löschen'; toast(e.message); } };
+    });
   }));
   root.querySelectorAll('[data-tgu]').forEach((b) => (b.onclick = async () => { b.disabled = true; try { await C.adminSocialSet(b.dataset.tgu, b.dataset.st); toast(b.dataset.st === 'active' ? 'Freigeschaltet ✓' : 'Gesperrt'); ui.admin = null; render(); } catch (e) { b.disabled = false; toast(e.message); } }));
   root.querySelectorAll('[data-mod]').forEach((b) => (b.onclick = async () => { b.disabled = true; try { await C.adminModerate(Number(b.dataset.mod), b.dataset.a); toast(b.dataset.a === 'delete' ? 'Gelöscht' : 'Bleibt sichtbar'); ui.admin = null; TG.loaded = false; render(); } catch (e) { b.disabled = false; toast(e.message); } }));
