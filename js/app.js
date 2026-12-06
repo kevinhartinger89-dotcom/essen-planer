@@ -4252,7 +4252,12 @@ function authScreen() {
   const wrap = (inner) => `<section class="screen enter" style="inset:0;display:flex;flex-direction:column;justify-content:center;padding-bottom:calc(32px + var(--safe-b))"><div class="stagger">${inner}</div></section>`;
   const field = (attrs, ph) => `<div class="row"><input ${attrs} placeholder="${ph}" style="text-align:left"></div>`;
   if (ui.auth === 'loading') return wrap(head('🥗', 'Essensplaner', 'Einen Moment …') + '<div class="center mt"><span class="spinner" style="display:inline-block;border-color:var(--fill);border-top-color:var(--tint)"></span></div>');
-  if (ui.auth === 'signup') return wrap(`${head('👋', 'Konto anlegen', 'Einmalig, dauert eine Minute.')}
+  if (ui.auth === 'signup' && C.passkeySupported()) return wrap(`${head('👋', 'Willkommen', 'Nur dein Vorname und Face ID. Kein Passwort, keine E-Mail.')}
+    <form data-form="signup-passkey"><div class="group mt">${field('name="name" autocomplete="given-name" required', 'Dein Vorname')}</div>${err}
+    <div class="btns"><button class="btn" type="submit">🔑 Weiter mit Face ID</button>
+    <button class="btn secondary" type="button" data-auth="signup-mail">Lieber mit E-Mail und Passwort</button>
+    <button class="btn secondary" type="button" data-auth="login">Ich habe schon ein Konto</button></div></form>`);
+  if (ui.auth === 'signup' || ui.auth === 'signup-mail') return wrap(`${head('👋', 'Konto anlegen', 'Einmalig, dauert eine Minute.')}
     <form data-form="signup"><div class="group mt">
       ${field('name="name" autocomplete="given-name" required', 'Dein Vorname')}
       ${field('name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="off" required', 'E-Mail')}
@@ -4276,12 +4281,13 @@ function authScreen() {
     <p class="footnote">Den Code findet die erste Person in der App: oben rechts auf den Kreis mit dem Buchstaben tippen.</p>${err}
     <div class="btns"><button class="btn secondary" data-auth-act="logout">Abmelden</button></div>`);
   return wrap(`${head('🥗', 'Essensplaner', 'Gesund abnehmen, günstig einkaufen, und das Kind isst mit.')}
-    ${C.passkeySupported() ? '<div class="btns"><button class="btn" data-auth-act="passkey-login">🔑 Mit Passkey anmelden</button></div><div class="caption center" style="margin:18px 0 8px">oder mit Passwort</div>' : ''}
+    <div class="btns">${C.passkeySupported() ? '<button class="btn" data-auth-act="passkey-login">🔑 Mit Passkey anmelden</button>' : ''}<button class="btn secondary" data-auth="signup">✨ Neu hier? In 10 Sekunden starten</button></div>
+    <div class="caption center" style="margin:18px 0 8px">oder mit E-Mail und Passwort</div>
     <form data-form="login"><div class="group">
       ${field('name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="off" required', 'E-Mail')}
       ${field('name="password" type="password" autocomplete="current-password" required', 'Passwort')}
     </div>${err}
-    <div class="btns"><button class="btn secondary" type="submit">Anmelden</button><button class="btn secondary" type="button" data-auth="signup">Neu hier? Konto anlegen</button></div></form>`);
+    <div class="btns"><button class="btn secondary" type="submit">Anmelden</button></div></form>`);
 }
 
 function bindAuth(root) {
@@ -4304,6 +4310,14 @@ function bindAuth(root) {
       if (ui.auth === 'loading') await enterCloud();
     });
     if (f.dataset.form === 'join') busy(btn, async () => { await C.joinHousehold(d.code); adoptCloud(); });
+    if (f.dataset.form === 'signup-passkey') busy(btn, async () => {
+      ui.pendingName = d.name.trim();
+      try { await C.signInAnonymously(); } catch (e) {
+        if (/anonymous/i.test(e.message)) { ui.auth = 'signup-mail'; throw new Error('Die Anmeldung nur mit Face ID ist gerade noch nicht freigeschaltet. Bitte einmal mit E-Mail anlegen, danach geht es mit Face ID.'); }
+        throw e;
+      }
+      ui.anon = true; ui.auth = 'passkey'; render();
+    });
     if (f.dataset.form === 'invite') busy(btn, async () => {
       ui.pendingName = d.name.trim();
       if (!C.passkeySupported()) throw new Error('Dieses Gerät kann keine Passkeys. Bitte E-Mail und Passwort nutzen.');
@@ -4314,7 +4328,7 @@ function bindAuth(root) {
   const acts = {
     'passkey-login': async () => { await C.signInWithPasskey(); localStorage.setItem(PASSKEY_OK, '1'); await enterCloud(); },
     'register-passkey': async () => { await C.registerPasskey(); localStorage.setItem(PASSKEY_OK, '1'); ui.anon = false; toast('Passkey eingerichtet ✓'); await enterCloud(); },
-    'cancel-invite': async () => { try { await C.signOut(); } catch { /* egal */ } ui.anon = false; ui.auth = 'invite'; render(); },
+    'cancel-invite': async () => { try { await C.signOut(); } catch { /* egal */ } ui.anon = false; ui.auth = pendingInvite() ? 'invite' : 'signup'; render(); },
     'skip-passkey': () => enterCloud(),
     'create-family': async () => { await C.createHousehold(); adoptCloud(); },
     'retry-paused': () => enterCloud(),
