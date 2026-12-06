@@ -3,7 +3,7 @@ import * as CH from './charts.js';
 import { I as IC } from './icons.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v52';
+export const APP_VERSION = 'v53';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -1354,6 +1354,7 @@ function maybeAskTaste() {
   if (welcomed && tasted) {
     // Steht gerade ein anderes Fenster offen, beim nächsten Mal nochmal versuchen
     if (!S.family.priceMode && !ui.priceAsked && isPro()) { ui.priceAsked = true; setTimeout(() => { if (document.querySelector('.sheet:not(.out)') || ui.auth) ui.priceAsked = false; else priceModeSheet(true); }, 900); return; }
+    if (needPantryAsk() && !ui.pantryAsk) { ui.pantryAsk = true; setTimeout(() => { if (!document.querySelector('.sheet:not(.out), .kids, .ck, .tour') && !ui.auth) pantryAskSheet(); }, 900); return; }
     if ((S.family.priceMode || ui.priceAsked || !isPro()) && !ui.tourAsked) { ui.tourAsked = true; setTimeout(() => { if (document.querySelector('.sheet:not(.out), .kids, .ck, .tour') || ui.auth) ui.tourAsked = false; else maybeOfferTour(); }, 1200); }
     return;
   }
@@ -1556,7 +1557,9 @@ function bind(root) {
   wireDrag(root);
   root.querySelectorAll('[data-watch]').forEach((b) => (b.onclick = () => watchSheet(b.dataset.watch)));
   root.querySelectorAll('[data-photo]').forEach((b) => (b.onclick = () => { const id = b.dataset.photo; ui.selected.has(id) ? ui.selected.delete(id) : ui.selected.add(id); render(); }));
-  root.querySelectorAll('[data-upload]').forEach((i) => (i.onchange = () => { addPhotos([...i.files]); i.value = ''; }));
+  // iPhone: Feld nach jeder Auswahl durch ein frisches ersetzen, sonst öffnet die Galerie beim zweiten Mal nicht mehr
+  const bindUpload = (i) => (i.onchange = () => { const files = [...(i.files || [])]; const f = i.cloneNode(); i.replaceWith(f); bindUpload(f); addPhotos(files).catch((e) => errorSheet('Foto ging nicht', e?.message || 'Bitte noch einmal versuchen.')); });
+  root.querySelectorAll('[data-upload]').forEach(bindUpload);
   root.querySelectorAll('[data-recipe-photo]').forEach((i) => (i.onchange = () => setRecipePhoto(i.dataset.recipePhoto, i.files[0])));
   root.querySelectorAll('[data-import]').forEach((i) => (i.onchange = async () => {
     try { const me = cloudEnabled ? member() : null; S = importState(await i.files[0].text(), S); if (me) { S.family.members = [me]; S.activeMember = 'me'; } persist(); render(); toast('Daten importiert'); } catch (e) { toast(e.message); }
@@ -1835,13 +1838,16 @@ function pantryText() {
 // ---------------- Fotos speichern ----------------
 async function addPhotos(files) {
   if (!files.length) return;
+  let lost = 0;
   for (const f of files) {
     const blob = await shrink(f);
     const p = { id: L.uid(), blob, created: Date.now(), kind: 'vorrat', analyzed: false };
-    await photos.put(p);
+    // Klappt das Speichern auf dem Gerät nicht, bleibt das Foto trotzdem für diese Sitzung da und kann ausgewertet werden
+    try { await photos.put(p); } catch { lost++; }
     photoList.unshift(p); photoURL.set(p.id, URL.createObjectURL(blob));
     ui.selected.add(p.id);
   }
+  if (lost) toast('Foto ist da, aber nur bis zum Schließen der App gespeichert.');
   render();
   if (aiReady()) {
     const btn = document.querySelector('.screen:last-of-type [data-act="analyze"]') || document.querySelector('[data-act="analyze"]');
@@ -2145,9 +2151,11 @@ function resultSheet(items, { supplement = false } = {}) {
   const st = items.map((it) => { const have = L.pantryQty(S.pantry, it.name); return { ...it, have, on: !(supplement && have > 0) }; });
   const fresh = st.filter((x) => x.on).length;
   const draw = (sh) => {
-    sh.querySelector('[data-list]').innerHTML = st.map((it, i) => `<div class="row"><button class="check ${it.on ? 'on' : ''}" data-tog="${i}"></button><div class="main"><div class="t">${prodIcon(it.name)}${esc(it.name)}</div>${supplement && it.have > 0 ? `<div class="s">schon im Vorrat: ${L.fmtQty(it.have, it.unit)}</div>` : oddQty(it) ? '<div class="s" style="color:var(--orange)">Menge bitte prüfen</div>' : it.known ? '' : '<div class="s">neu, ohne Preis</div>'}</div><input inputmode="decimal" data-q="${i}" value="${Math.round(it.qty * 10) / 10}" style="max-width:70px"><span class="val">${it.unit}</span></div>`).join('');
+    // Preis je nach Familien-Einstellung: Referenz/eigener Preis, nur eigene Preise oder gar keiner
+    const price = (it) => { if (pricesOff() || !it.known) return ''; const v = L.valueOf(it.name, it.qty, priceOpts()); return v > 0 ? ` · ≈ ${eur(v)}` : priceMode() === 'manual' ? ' · noch kein eigener Preis' : ''; };
+    sh.querySelector('[data-list]').innerHTML = st.map((it, i) => `<div class="row"><button class="check ${it.on ? 'on' : ''}" data-tog="${i}"></button><div class="main"><div class="t">${prodIcon(it.name)}${esc(it.name)}</div>${supplement && it.have > 0 ? `<div class="s">schon im Vorrat: ${L.fmtQty(it.have, it.unit)}${price(it)}</div>` : oddQty(it) ? '<div class="s" style="color:var(--orange)">Menge bitte prüfen</div>' : it.known ? (price(it) ? `<div class="s">${price(it).slice(3)}</div>` : '') : `<div class="s">neu${pricesOff() ? '' : ', ohne Preis'}</div>`}</div><input inputmode="decimal" data-q="${i}" value="${Math.round(it.qty * 10) / 10}" style="max-width:70px"><span class="val">${it.unit}</span></div>`).join('');
     sh.querySelectorAll('[data-tog]').forEach((b) => (b.onclick = () => { st[b.dataset.tog].on = !st[b.dataset.tog].on; draw(sh); }));
-    sh.querySelectorAll('[data-q]').forEach((i) => (i.onchange = () => { st[i.dataset.q].qty = Number(i.value.replace(',', '.')) || 0; }));
+    sh.querySelectorAll('[data-q]').forEach((i) => (i.onchange = () => { st[i.dataset.q].qty = Number(i.value.replace(',', '.')) || 0; draw(sh); }));
   };
   sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>${supplement ? `${fresh} neu${st.length - fresh ? `, ${st.length - fresh} schon da` : ''}` : `${items.length} Lebensmittel erkannt`}</h3><span style="width:70px"></span></div>
     ${supplement ? '' : '<div class="seg"><span class="thumb" style="left:2px;width:calc(50% - 2px)"></span><button data-mode="add">Hinzufügen</button><button data-mode="replace">Vorrat ersetzen</button></div>'}
@@ -3302,6 +3310,7 @@ const TOUR = [
   { v: 50, tab: 'start', sel: '[data-act="chat"]', t: 'Das ist Tomou', s: 'Euer Küchen-Assistent hat jetzt einen Namen: Tomou. Er beantwortet Fragen, schreibt Rezepte, liest Kassenzettel und sucht Angebote.' },
   { v: 51, tab: 'start', t: 'Einfacher Start', s: 'Die App zeigt am Anfang nur das Wichtigste: heutiges Essen, was ihr kochen könnt, und die Einkaufsliste. Vorrat und Wir kommen nach ein paar Tagen dazu. Unter Einstellungen, Profi-Modus, schaltest du sofort alles frei.' },
   { v: 52, tab: 'start', sel: '.discover, .merk-card', t: 'Mehr entdecken', s: 'Auf der Startseite schaltest du Vorrat, Wir oder gleich alles mit einem Tipp ein. Neu ist auch die Merkliste: Tomou sucht jede Woche den besten Preis für eure Lieblingsprodukte.' },
+  { v: 53, tab: 'start', sel: '.tabbar [data-tab="start"]', t: 'Vorrat gleich am Anfang', s: 'Neue Familien können ihren Vorrat direkt beim Start per Foto, Sprache oder von Hand erfassen. So passen die Rezepte von Anfang an. Beim Start lassen sich jetzt auch mehrere Kinder eintragen.' },
   { v: 52, tab: 'topf', sel: '.tabbar [data-tab="topf"]', t: 'Andere erwähnen', s: 'Schreib bei Wir ein @ und den Anfang eines Spitznamens. Ich schlage passende Namen vor, und der Erwähnte bekommt eine Mitteilung.' },
   { v: 0, tab: 'start', t: 'Fertig! 🎉', s: 'Das war es. Die Einführung findest du jederzeit unter Einstellungen. Wenn es Neues gibt, zeige ich es dir beim nächsten Öffnen. Guten Appetit!' },
 ];
@@ -3601,27 +3610,52 @@ function quickStartSheet() {
   const sh = sheet(`<div class="quick-start"><div class="wv">🥗</div><h2>Schön, dass du da bist!</h2><p class="footnote center" style="margin-top:-4px">Drei kurze Fragen, dann geht es los.</p>
     <div class="caption">Für wie viele kocht ihr?</div>
     <div class="qs-n"><button data-n="-1" aria-label="weniger">−</button><b data-nv>${st.n}</b><button data-n="1" aria-label="mehr">+</button></div>
-    <div class="caption">Ist ein Kind dabei?</div>
+    <div class="caption">Sind Kinder dabei?</div>
     <div class="chips" data-kidq><button class="chip ${st.kid === true ? 'on' : ''}" data-k="1">Ja</button><button class="chip ${st.kid === false ? 'on' : ''}" data-k="0">Nein</button></div>
-    <input data-kidname placeholder="Vorname des Kindes" style="display:${st.kid && !hasKids() ? 'block' : 'none'};margin-top:8px" class="qs-in" maxlength="20">
+    <div data-kids style="display:${st.kid && !hasKids() ? 'block' : 'none'}"><div data-kidlist><input data-kidname placeholder="Vorname 1. Kind" style="margin-top:8px" class="qs-in" maxlength="20" autocomplete="off"></div>
+      <button class="btn small secondary" data-addkid style="margin-top:8px">＋ Weiteres Kind</button></div>
     <div class="caption">Was esst ihr nicht?</div>
     <div class="chips" data-nogo>${NOGOS.map((x) => `<button class="chip ${st.nogo.has(x) ? 'on' : ''}" data-v="${x}">${x}</button>`).join('')}</div>
     <div class="btns" style="margin-top:16px"><button class="btn" data-go>Los geht’s</button></div></div>`);
   const nv = sh.querySelector('[data-nv]');
   sh.querySelectorAll('[data-n]').forEach((b) => (b.onclick = () => { st.n = Math.min(12, Math.max(1, st.n + Number(b.dataset.n))); nv.textContent = st.n; }));
-  sh.querySelectorAll('[data-k]').forEach((b) => (b.onclick = () => { st.kid = b.dataset.k === '1'; sh.querySelectorAll('[data-k]').forEach((x) => x.classList.toggle('on', x === b)); sh.querySelector('[data-kidname]').style.display = st.kid && !hasKids() ? 'block' : 'none'; }));
+  sh.querySelectorAll('[data-k]').forEach((b) => (b.onclick = () => { st.kid = b.dataset.k === '1'; sh.querySelectorAll('[data-k]').forEach((x) => x.classList.toggle('on', x === b)); sh.querySelector('[data-kids]').style.display = st.kid && !hasKids() ? 'block' : 'none'; }));
+  sh.querySelector('[data-addkid]').onclick = () => { const list = sh.querySelector('[data-kidlist]'); const n = list.children.length + 1; if (n > 8) return; list.insertAdjacentHTML('beforeend', `<input data-kidname placeholder="Vorname ${n}. Kind" style="margin-top:8px" class="qs-in" maxlength="20" autocomplete="off">`); list.lastElementChild.focus(); };
   sh.querySelectorAll('[data-nogo] [data-v]').forEach((b) => (b.onclick = () => { const v = b.dataset.v; st.nogo.has(v) ? st.nogo.delete(v) : st.nogo.add(v); b.classList.toggle('on', st.nogo.has(v)); }));
   const finish = () => {
     for (const k of [WELCOME_SEEN, TASTE_SEEN]) { const seen = (localStorage.getItem(k) || '').split(',').filter(Boolean); if (!seen.includes(who)) localStorage.setItem(k, [...seen, who].join(',')); }
-    const kidName = (sh.querySelector('[data-kidname]').value || '').trim();
+    const names = [...sh.querySelectorAll('[data-kidname]')].map((i) => i.value.trim()).filter(Boolean);
+    const kidName = names[0] || '';
     commit((s) => {
       s.family.servings = st.n;
       s.family.dislikes = [...st.nogo].join(', ');
-      if (st.kid && kidName && !(s.family.kids || []).length) { s.family.kids = [{ id: L.uid(), name: kidName, emoji: '🧒', color: Object.keys(KID_COLORS)[0] }]; if (s.family.kidName === 'Kind' || !s.family.kidName) s.family.kidName = kidName; }
+      if (st.kid && kidName && !(s.family.kids || []).length) { s.family.kids = names.map((name, i) => ({ id: L.uid(), name, emoji: '🧒', color: Object.keys(KID_COLORS)[i % Object.keys(KID_COLORS).length] })); if (s.family.kidName === 'Kind' || !s.family.kidName) s.family.kidName = names.length > 1 ? `${names.slice(0, -1).join(', ')} & ${names.at(-1)}` : kidName; }
     });
   };
-  sh.querySelector('[data-go]').onclick = () => { finish(); closeSheet(); toast('Fertig! Den Rest frage ich dich nach und nach.'); };
+  sh.querySelector('[data-go]').onclick = () => { finish(); closeSheet(); setTimeout(() => pantryAskSheet(), 420); };
   document.querySelector('.backdrop').onclick = () => { finish(); closeSheet(); };
+}
+
+/** Gleich am Anfang fragen, ob der Vorrat erfasst werden soll (im Einfach-Modus ist der Reiter sonst noch versteckt). Einmal je Gerät. */
+function needPantryAsk() { return !isPro() && !modeState().pantryAsked && !S.pantry.length; }
+function pantryAskSheet() {
+  if (document.querySelector('.sheet:not(.out)')) return;
+  saveMode({ pantryAsked: true });
+  const sh = sheet(`<div class="quick-start pantry-ask"><div class="wv">🧺</div><h2>Vorrat jetzt erfassen?</h2>
+    <p class="footnote center" style="margin-top:-4px">Dann schlage ich Rezepte vor, die zu dem passen, was ihr schon zu Hause habt.</p>
+    <div class="group" style="margin-top:12px">
+      <button class="row chev" data-p="foto"><div class="ic" style="background:#007aff;color:#fff">📸</div><div class="main"><div class="t">Fotos machen</div><div class="s">Kühlschrank und Schrank fotografieren, ich erkenne die Lebensmittel</div></div></button>
+      <button class="row chev" data-p="voice"><div class="ic" style="background:#ff3b30;color:#fff">🎙️</div><div class="main"><div class="t">Ansagen</div><div class="s">Sag einfach: zwei Gurken, ein Liter Milch …</div></div></button>
+      <button class="row chev" data-p="hand"><div class="ic" style="background:#34c759;color:#fff">✍️</div><div class="main"><div class="t">Von Hand eintragen</div><div class="s">Lebensmittel einzeln eintippen</div></div></button>
+    </div>
+    <div class="btns" style="margin-top:12px"><button class="btn secondary" data-p="later">Später</button></div></div>`);
+  sh.querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => {
+    const p = b.dataset.p; closeSheet();
+    if (p === 'later') return toast('Okay! Den Vorrat findest du später unter „Mehr entdecken“.');
+    unlockTab('vorrat');
+    if (p === 'foto') go('fotos');
+    else { go('vorrat'); setTimeout(() => (p === 'voice' ? voiceSheet() : addItemSheet('pantry')), 420); }
+  }));
 }
 
 /** „Mehr entdecken“: was der Einfach-Modus noch versteckt, mit einem Tipp einschalten. */
@@ -4497,7 +4531,7 @@ function authScreen() {
   if (ui.auth === 'signup' || ui.auth === 'signup-mail') return wrap(`${head('👋', 'Konto anlegen', 'Einmalig, dauert eine Minute.')}
     <form data-form="signup"><div class="group mt">
       ${field('name="name" autocomplete="given-name" required', 'Dein Vorname')}
-      ${field('name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="off" required', 'E-Mail')}
+      ${field(`name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="off" required value="${esc(ui.loginMail || '')}"`, 'E-Mail')}
       ${field('name="password" type="password" autocomplete="new-password" minlength="8" required', 'Passwort (mind. 8 Zeichen)')}
     </div>
     <p class="footnote">Das Passwort ist nur die Reserve. Im nächsten Schritt richtest du Face ID als Passkey ein.</p>${err}
@@ -4521,10 +4555,10 @@ function authScreen() {
     <div class="btns">${C.passkeySupported() ? '<button class="btn" data-auth-act="passkey-login">🔑 Mit Passkey anmelden</button>' : ''}<button class="btn secondary" data-auth="signup">✨ Neu hier? In 10 Sekunden starten</button>${ui.googleOn ? '<button class="btn secondary google-btn" data-auth-act="google"><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Mit Google weiter</button>' : ''}</div>
     <div class="caption center" style="margin:18px 0 8px">oder mit E-Mail und Passwort</div>
     <form data-form="login"><div class="group">
-      ${field('name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="off" required', 'E-Mail')}
+      ${field(`name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="off" required value="${esc(ui.loginMail || '')}"`, 'E-Mail')}
       ${field('name="password" type="password" autocomplete="current-password" required', 'Passwort')}
     </div>${err}
-    <div class="btns"><button class="btn secondary" type="submit">Anmelden</button></div></form>`);
+    <div class="btns"><button class="btn secondary" type="submit">Anmelden</button>${ui.loginFailed ? '<button class="btn" type="button" data-auth="signup-mail">Neues Konto mit dieser E-Mail anlegen</button>' : ''}</div></form>`);
 }
 
 function bindAuth(root) {
@@ -4534,12 +4568,12 @@ function bindAuth(root) {
     ui.authError = null;
     try { await fn(); } catch (e) { ui.authError = e.message; if (btn) { btn.disabled = false; btn.innerHTML = old; } render(); }
   };
-  root.querySelectorAll('[data-auth]').forEach((b) => (b.onclick = () => { ui.auth = b.dataset.auth; ui.authError = null; render(); }));
+  root.querySelectorAll('[data-auth]').forEach((b) => (b.onclick = () => { ui.auth = b.dataset.auth; ui.authError = null; ui.loginFailed = false; render(); }));
   root.querySelectorAll('[data-form]').forEach((f) => (f.onsubmit = (e) => {
     e.preventDefault();
     const d = Object.fromEntries(new FormData(f));
     const btn = f.querySelector('[type=submit]');
-    if (f.dataset.form === 'login') busy(btn, async () => { await C.signIn(d.email.trim(), d.password); await enterCloud(); });
+    if (f.dataset.form === 'login') busy(btn, async () => { ui.loginMail = d.email.trim(); ui.loginFailed = false; try { await C.signIn(d.email.trim(), d.password); } catch (e) { ui.loginFailed = /kein Konto/.test(e.message); throw e; } await enterCloud(); });
     if (f.dataset.form === 'signup') busy(btn, async () => {
       await C.signUp(d.email.trim(), d.password);
       ui.pendingName = d.name.trim();
@@ -4696,7 +4730,7 @@ async function startCloud() {
 }
 
 // Nichts soll still scheitern: unerwartete Fehler kurz anzeigen
-window.addEventListener('unhandledrejection', (e) => { ui.analyzing = false; toast(`Fehler: ${e.reason?.message || e.reason || 'unbekannt'}`); });
+window.addEventListener('unhandledrejection', (e) => { ui.analyzing = false; console.error(e.reason); const m = e.reason?.message || (typeof e.reason === 'string' ? e.reason : ''); toast(m ? `Fehler: ${m}` : 'Da ist etwas schiefgegangen. Bitte noch einmal versuchen.'); });
 window.addEventListener('error', (e) => { if (e.message && !/ResizeObserver|Script error/i.test(e.message)) toast(`Fehler: ${e.message}`); });
 
 // ---------------- Start ----------------

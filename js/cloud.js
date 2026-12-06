@@ -33,7 +33,7 @@ async function client() {
 const fail = (error) => { if (error) throw new Error(translate(error.message || String(error))); };
 function translate(msg) {
   const map = [
-    [/invalid login credentials/i, 'E-Mail oder Passwort stimmt nicht.'],
+    [/invalid login credentials/i, 'E-Mail oder Passwort stimmt nicht, oder es gibt noch kein Konto. Neu hier? Dann lege zuerst ein Konto an.'],
     [/already registered|already been registered/i, 'Diese E-Mail hat schon ein Konto. Bitte anmelden.'],
     [/password should be at least/i, 'Das Passwort ist zu kurz (mindestens 6 Zeichen).'],
     [/signups? not allowed|signup is disabled/i, 'Neue Konten sind in Supabase gerade abgeschaltet.'],

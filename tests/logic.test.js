@@ -328,3 +328,9 @@ test('Nicknames: anstößige und reservierte Namen werden abgelehnt, normale nic
   for (const n of ['f1ck3r', 'h1tl3r', 'f.u.c.k', 'hurensohn', 'admin', 'essensplaner_team']) assert.ok(L.badName(n), n);
   for (const n of ['kochfamilie_w', 'klasse.kueche', 'torpedo_koch', 'grapefruit', 'shiitake.fan', 'sussex_kocht', 'dickerkoch', 'opferlamm']) assert.equal(L.badName(n), '', n);
 });
+
+test('Ansagen: Stückzahl bei Gemüse in Gramm wird je Stück gerechnet', () => {
+  const it = L.parseSpokenInventory('drei Tomaten, eine Zwiebel, zwei Gurken und 500 Gramm Nudeln');
+  const q = Object.fromEntries(it.map((x) => [x.name, x.qty]));
+  assert.equal(q.Tomaten, 300); assert.equal(q.Zwiebeln, 100); assert.equal(q.Gurke, 2); assert.equal(q.Nudeln, 500);
+});
