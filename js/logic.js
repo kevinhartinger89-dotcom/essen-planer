@@ -561,7 +561,7 @@ export function altsFor(r, name, pantry) {
 
 export function missingForPlan(plan, pantry) {
   const need = {}, uses = {};
-  for (const e of plan.filter((x) => !x.cooked && !x.leftover)) {
+  for (const e of plan.filter((x) => !x.cooked && !x.leftover && x.wish?.status !== 'pending')) { // Kinderwunsch erst nach Bestätigung
     const r = recipeById(e.recipeId);
     if (!r) continue;
     for (const [name, q] of ingOf(r, e)) { need[name] = (need[name] || 0) + needQty(name, q, e.servings); (uses[name] ||= new Set()).add(r.id); }
@@ -918,10 +918,15 @@ export function receiptItems(json) {
 
 // ---------- Sparbericht ----------
 /** Günstigster Preis je Grundeinheit (g, ml oder Stk) über die aktiven Läden. */
-export function unitPrice(name, { overrides = {}, enabled = STORE_KEYS } = {}) {
+export function unitPrice(name, { overrides = {}, enabled = STORE_KEYS, mode = 'auto', own = {} } = {}) {
+  if (mode === 'off') return null;
+  // Eigener Preis der Familie (Euro für eine Menge) geht immer vor
+  const o = own[kindOf(name)] || own[name];
+  if (o && o.eur > 0 && o.qty > 0) return o.eur / o.qty;
   const p = productOf(kindOf(name));
   if (!p || !p.pack) return null;
-  const per = Math.min(...enabled.map((s) => overrides[p.name]?.[s] ?? p.p[STORE_KEYS.indexOf(s)]).filter((x) => x != null));
+  // "Selbst ergänzen": nur bestätigte Preise vom Kassenzettel bzw. selbst eingetragene, keine Referenz
+  const per = Math.min(...enabled.map((s) => overrides[p.name]?.[s] ?? (mode === 'manual' ? null : p.p[STORE_KEYS.indexOf(s)])).filter((x) => x != null));
   return isFinite(per) ? per / p.pack : null;
 }
 /** Wert einer Menge in Euro (Schätzung über den günstigsten Laden). */
