@@ -3,7 +3,7 @@ import * as CH from './charts.js';
 import { I as IC } from './icons.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v45';
+export const APP_VERSION = 'v46';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -3546,6 +3546,8 @@ PAGES.favoriten = () => {
 };
 
 const kidName = (id) => (S.family.kids || []).find((k) => k.id === id)?.name || 'Kind';
+const KID_COLORS = { blau: ['#e3f2ff', '#cfe6ff', '#4a90d9'], rosa: ['#ffe8f2', '#ffd3e6', '#e0518f'], lila: ['#f1e8ff', '#e2d3ff', '#8e5bd9'], gruen: ['#e6f8e8', '#d0f0d4', '#3f9d52'], gelb: ['#fff7d1', '#ffe9a3', '#c99700'] };
+const kidColor = (k) => KID_COLORS[k?.color] || KID_COLORS.gelb;
 const KID_EMOJI = ['🧒', '👧', '👦', '👶', '🦄', '🐻', '🐰', '🦊', '🐼', '🐯', '🦁', '🐸', '🐵', '🐧', '🦖', '🚀', '⚽', '🎀', '🌈', '⭐'];
 PAGES.kinder = () => `<div class="navbar"><button class="back" data-back>Zurück</button><span></span></div>
   <h1 class="largetitle">Kinder</h1>
@@ -3557,18 +3559,20 @@ PAGES.kinder = () => `<div class="navbar"><button class="back" data-back>Zurück
 
 function kidSheet(id = null) {
   const k = id ? (S.family.kids || []).find((x) => x.id === id) : null;
-  let emoji = k?.emoji || '🧒';
+  let emoji = k?.emoji || '🧒', color = k?.color || 'blau';
   sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>${k ? 'Kind bearbeiten' : 'Kind hinzufügen'}</h3><button data-ok style="color:var(--blue);font-weight:600">Sichern</button></div>
-    <div class="kid-big" data-em>${emoji}</div>
+    <div class="kid-big" data-em style="background:linear-gradient(135deg,${KID_COLORS[color][0]},${KID_COLORS[color][1]})">${emoji}</div>
     <div class="group"><div class="row"><div class="main">Name</div><input data-kname value="${esc(k?.name || '')}" placeholder="Vorname" maxlength="30"></div></div>
+    <div class="caption">Farbe im Kinder-Modus</div><div class="kid-colors">${Object.entries(KID_COLORS).map(([n, c]) => `<button data-col="${n}" class="${n === color ? 'on' : ''}" style="background:linear-gradient(135deg,${c[0]},${c[1]});--kc:${c[2]}" aria-label="${n}"></button>`).join('')}</div>
     <div class="caption">Bild</div><div class="kid-emojis">${KID_EMOJI.map((e) => `<button data-e="${e}" class="${e === emoji ? 'on' : ''}">${e}</button>`).join('')}</div>
     ${k ? '<div class="btns"><button class="btn danger" data-del>Entfernen</button></div>' : ''}`, (sh) => {
+    sh.querySelectorAll('[data-col]').forEach((b) => (b.onclick = () => { color = b.dataset.col; sh.querySelectorAll('[data-col]').forEach((x) => x.classList.toggle('on', x === b)); sh.querySelector('[data-em]').style.background = `linear-gradient(135deg,${KID_COLORS[color][0]},${KID_COLORS[color][1]})`; }));
     sh.querySelectorAll('[data-e]').forEach((b) => (b.onclick = () => { emoji = b.dataset.e; sh.querySelector('[data-em]').textContent = emoji; sh.querySelectorAll('[data-e]').forEach((x) => x.classList.toggle('on', x === b)); }));
     sh.querySelector('[data-ok]').onclick = () => {
       const name = sh.querySelector('[data-kname]').value.trim().slice(0, 30);
       if (!name) return toast('Bitte einen Namen eingeben');
       closeSheet();
-      commit((s) => { s.family.kids ||= []; if (k) Object.assign(s.family.kids.find((x) => x.id === k.id), { name, emoji }); else s.family.kids.push({ id: L.uid(), name, emoji }); if (s.family.kidName === 'Kind' || !s.family.kidName) s.family.kidName = name; });
+      commit((s) => { s.family.kids ||= []; if (k) Object.assign(s.family.kids.find((x) => x.id === k.id), { name, emoji, color }); else s.family.kids.push({ id: L.uid(), name, emoji, color }); if (s.family.kidName === 'Kind' || !s.family.kidName) s.family.kidName = name; });
       toast(k ? 'Gespeichert' : `${name} kann sich jetzt etwas wünschen`);
     };
     sh.querySelector('[data-del]')?.addEventListener('click', () => { closeSheet(); undoable(`${k.name} entfernt`, (s) => { s.family.kids = (s.family.kids || []).filter((x) => x.id !== k.id); }); });
@@ -3597,19 +3601,22 @@ function confirmWish(entryId, ok) {
 function openKids() {
   const kids = S.family.kids || [];
   if (!kids.length) return push('kinder');
-  const st = { kid: kids.length === 1 ? kids[0] : null, r: null, step: kids.length === 1 ? 'food' : 'who' };
+  const st = { kid: kids.length === 1 ? kids[0] : null, r: null, step: kids.length === 1 ? 'food' : 'who', tab: 'mine' };
   document.querySelector('.kids')?.remove();
   const el = document.createElement('div'); el.className = 'kids'; document.body.append(el);
   const minDays = Math.max(2, Number(S.settings.shopDays) || 2);
   const recipes = () => L.rankRecipes(S.pantry, S.family.servings, { meal: 'Hauptgericht', recent: recentIds(), favs: favsAll() }).filter((x) => !(S.avoid || []).includes(x.recipe.id))
-    .sort((a, b) => (b.recipe.kid ? 1 : 0) - (a.recipe.kid ? 1 : 0) || b.score - a.score).slice(0, 30);
+    .sort((a, b) => (b.recipe.kid ? 1 : 0) - (a.recipe.kid ? 1 : 0) || b.score - a.score).slice(0, 40);
+  // "Für mich": was das Kind schon gewünscht hat, Familien-Favoriten und Kindergerichte. "Ideen": alles andere.
+  const mineIds = () => new Set([...S.plan.filter((e) => e.wish?.kid === st.kid?.id).map((e) => e.recipeId), ...favsAll()]);
+  const list = () => { const all = recipes(), ids = mineIds(); const mine = all.filter((x) => x.recipe.kid || ids.has(x.recipe.id)); return st.tab === 'mine' && mine.length ? mine : all.filter((x) => st.tab === 'mine' || !(x.recipe.kid || ids.has(x.recipe.id))); };
   const shortN = (n) => n.replace(/\s*\(.*\)\s*$/, '').replace(/\s+(mit|und|in|an)\s.*$/i, '');
   const close = () => { el.classList.add('out'); setTimeout(() => { el.remove(); render(); }, 260); };
   const draw = () => {
     const head = `<div class="kd-top"><button class="kd-exit" data-hold aria-label="Gedrückt halten zum Beenden"><span class="kd-ring"></span>✕</button><span class="kd-title">${st.kid ? `${esc(st.kid.emoji || '🧒')} ${esc(st.kid.name)}` : 'Wer bist du?'}</span>${st.step !== 'who' && kids.length > 1 || st.step === 'day' ? '<button class="kd-back" data-kback aria-label="Zurück">‹</button>' : '<span style="width:52px"></span>'}</div>`;
     let body = '';
     if (st.step === 'who') body = `<h2 class="kd-h">Wer wünscht sich was?</h2><div class="kd-who">${kids.map((k) => `<button data-kid="${k.id}"><span>${esc(k.emoji || '🧒')}</span><b>${esc(k.name)}</b></button>`).join('')}</div>`;
-    if (st.step === 'food') body = `<h2 class="kd-h">Worauf hast du Hunger?</h2><div class="kd-grid">${recipes().map((x, i) => { const r = x.recipe; const [c1, c2] = grad(r.id); return `<button data-r="${r.id}" style="--c1:${c1};--c2:${c2};animation-delay:${Math.min(i, 12) * 35}ms"><span class="kd-img"><span>${r.emoji}</span><img data-rimg="${r.id}" alt=""></span><b>${esc(shortN(r.name))}</b>${x.score >= 1 ? '<i class="kd-have">✓ alles da</i>' : ''}${r.kid ? '<i class="kd-star">⭐</i>' : ''}</button>`; }).join('')}</div>`;
+    if (st.step === 'food') body = `<h2 class="kd-h">Worauf hast du Hunger?</h2><div class="kd-tabs"><button data-ktab="mine" class="${st.tab === 'mine' ? 'on' : ''}">⭐ Für mich</button><button data-ktab="ideen" class="${st.tab === 'ideen' ? 'on' : ''}">✨ Ideen</button></div><div class="kd-grid">${list().map((x, i) => { const r = x.recipe; const [c1, c2] = grad(r.id); return `<button data-r="${r.id}" style="--c1:${c1};--c2:${c2};animation-delay:${Math.min(i, 12) * 35}ms"><span class="kd-img"><span>${r.emoji}</span><img data-rimg="${r.id}" alt=""></span><b>${esc(shortN(r.name))}</b>${x.score >= 1 ? '<i class="kd-have">✓ alles da</i>' : ''}${r.kid ? '<i class="kd-star">⭐</i>' : ''}</button>`; }).join('')}</div>`;
     if (st.step === 'day') {
       const r = st.r, full = L.recipeMatch(r, S.pantry, S.family.servings).score >= 1;
       const days = []; let d = today(); for (let n = 0; n < 10; n++) { days.push(d); d = nextDay(d); }
@@ -3619,8 +3626,10 @@ function openKids() {
         <p class="kd-note">${full ? 'Alles ist da, du darfst sogar heute! 🎉' : `Erst ab ${minDays === 2 ? 'übermorgen' : `in ${minDays} Tagen`}, weil wir noch einkaufen müssen.`}</p>`;
     }
     if (st.step === 'done') body = `<div class="kd-done"><div class="kd-confetti">${[...Array(18)].map((_, i) => `<i style="--a:${i * 20}deg;--c:${['#ffd60a', '#ff9f0a', '#30d158', '#64d2ff', '#ff375f', '#bf5af2'][i % 6]};--d:${(i % 4) * 50}ms"></i>`).join('')}</div><div class="kd-bigemo">${st.r.emoji}</div><h2>Super, ${esc(st.kid.name)}!</h2><p>Dein Wunsch ist gespeichert. Mama oder Papa sagen noch Okay.</p><button class="kd-btn" data-again>Noch was wünschen</button><button class="kd-btn ghost" data-end>Fertig</button></div>`;
+    const c = kidColor(st.kid); el.style.setProperty('--k1', c[0]); el.style.setProperty('--k2', c[1]); el.style.setProperty('--k3', c[2]);
     el.innerHTML = head + `<div class="kd-body">${body}</div>${st.step !== 'done' ? '<p class="kd-hint">Zum Beenden ✕ gedrückt halten</p>' : ''}`;
     hydrateImages(el);
+    el.querySelectorAll('[data-ktab]').forEach((b) => (b.onclick = () => { st.tab = b.dataset.ktab; navigator.vibrate?.(8); draw(); }));
     el.querySelectorAll('[data-kid]').forEach((b) => (b.onclick = () => { st.kid = kids.find((k) => k.id === b.dataset.kid); st.step = 'food'; navigator.vibrate?.(10); draw(); }));
     el.querySelectorAll('[data-r]').forEach((b) => (b.onclick = () => { st.r = L.recipeById(b.dataset.r); st.step = 'day'; navigator.vibrate?.(10); draw(); el.querySelector('.kd-body').scrollTop = 0; }));
     el.querySelector('[data-kback]')?.addEventListener('click', () => { st.step = st.step === 'day' ? 'food' : 'who'; draw(); });
