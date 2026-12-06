@@ -4526,7 +4526,7 @@ function authScreen() {
   if (ui.auth === 'signup' || ui.auth === 'signup-mail') return wrap(`${head('👋', 'Konto anlegen', 'Einmalig, dauert eine Minute.')}
     <form data-form="signup"><div class="group mt">
       ${field('name="name" autocomplete="given-name" required', 'Dein Vorname')}
-      ${field('name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="off" required', 'E-Mail')}
+      ${field(`name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="off" required value="${esc(ui.loginMail || '')}"`, 'E-Mail')}
       ${field('name="password" type="password" autocomplete="new-password" minlength="8" required', 'Passwort (mind. 8 Zeichen)')}
     </div>
     <p class="footnote">Das Passwort ist nur die Reserve. Im nächsten Schritt richtest du Face ID als Passkey ein.</p>${err}
@@ -4550,10 +4550,10 @@ function authScreen() {
     <div class="btns">${C.passkeySupported() ? '<button class="btn" data-auth-act="passkey-login">🔑 Mit Passkey anmelden</button>' : ''}<button class="btn secondary" data-auth="signup">✨ Neu hier? In 10 Sekunden starten</button>${ui.googleOn ? '<button class="btn secondary google-btn" data-auth-act="google"><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Mit Google weiter</button>' : ''}</div>
     <div class="caption center" style="margin:18px 0 8px">oder mit E-Mail und Passwort</div>
     <form data-form="login"><div class="group">
-      ${field('name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="off" required', 'E-Mail')}
+      ${field(`name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="off" required value="${esc(ui.loginMail || '')}"`, 'E-Mail')}
       ${field('name="password" type="password" autocomplete="current-password" required', 'Passwort')}
     </div>${err}
-    <div class="btns"><button class="btn secondary" type="submit">Anmelden</button></div></form>`);
+    <div class="btns"><button class="btn secondary" type="submit">Anmelden</button>${ui.loginFailed ? '<button class="btn" type="button" data-auth="signup-mail">Neues Konto mit dieser E-Mail anlegen</button>' : ''}</div></form>`);
 }
 
 function bindAuth(root) {
@@ -4563,12 +4563,12 @@ function bindAuth(root) {
     ui.authError = null;
     try { await fn(); } catch (e) { ui.authError = e.message; if (btn) { btn.disabled = false; btn.innerHTML = old; } render(); }
   };
-  root.querySelectorAll('[data-auth]').forEach((b) => (b.onclick = () => { ui.auth = b.dataset.auth; ui.authError = null; render(); }));
+  root.querySelectorAll('[data-auth]').forEach((b) => (b.onclick = () => { ui.auth = b.dataset.auth; ui.authError = null; ui.loginFailed = false; render(); }));
   root.querySelectorAll('[data-form]').forEach((f) => (f.onsubmit = (e) => {
     e.preventDefault();
     const d = Object.fromEntries(new FormData(f));
     const btn = f.querySelector('[type=submit]');
-    if (f.dataset.form === 'login') busy(btn, async () => { await C.signIn(d.email.trim(), d.password); await enterCloud(); });
+    if (f.dataset.form === 'login') busy(btn, async () => { ui.loginMail = d.email.trim(); ui.loginFailed = false; try { await C.signIn(d.email.trim(), d.password); } catch (e) { ui.loginFailed = /kein Konto/.test(e.message); throw e; } await enterCloud(); });
     if (f.dataset.form === 'signup') busy(btn, async () => {
       await C.signUp(d.email.trim(), d.password);
       ui.pendingName = d.name.trim();
