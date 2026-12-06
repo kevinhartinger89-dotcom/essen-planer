@@ -33,6 +33,7 @@ async function client() {
 const fail = (error) => { if (error) throw new Error(translate(error.message || String(error))); };
 function translate(msg) {
   const map = [
+    [/row-level security|violates.*policy/i, 'Das ist für dein Konto gerade nicht erlaubt. Bitte gib dem Betreiber der App kurz Bescheid.'],
     [/invalid login credentials/i, 'E-Mail oder Passwort stimmt nicht, oder es gibt noch kein Konto. Neu hier? Dann lege zuerst ein Konto an.'],
     [/already registered|already been registered/i, 'Diese E-Mail hat schon ein Konto. Bitte anmelden.'],
     [/password should be at least/i, 'Das Passwort ist zu kurz (mindestens 6 Zeichen).'],
@@ -265,7 +266,7 @@ export async function saveSocialProfile(p) {
   social.me = data;
   return data;
 }
-export const nicknameFree = async (n) => { const c = await client(); const { data } = await c.from('social_profiles').select('user_id').eq('nickname', n).maybeSingle(); return !data || data.user_id === uid(); };
+export const nicknameFree = async (n) => { const c = await client(); const { data, error } = await c.rpc('nickname_taken', { n }); if (!error) return !data; const r = await c.from('social_profiles').select('user_id').eq('nickname', n).maybeSingle(); return !r.data || r.data.user_id === uid(); };
 export const feed = (o = {}) => rpc('social_feed', { before: o.before || new Date().toISOString(), lim: o.lim || 12, only_user: o.user || null, only_following: !!o.following });
 export async function createPost(p) {
   const c = await client();
@@ -347,9 +348,9 @@ export async function unseenCount() {
 export async function markSeen() { const c = await client(); await c.from('notifications').update({ seen: true }).eq('user_id', uid()).eq('seen', false); }
 export async function savedPosts() { const c = await client(); const { data } = await c.from('post_saves').select('post_id').eq('user_id', uid()); return (data || []).map((x) => x.post_id); }
 /** Bild oder Video hochladen (eigener Ordner). Liefert den Pfad im Speicher. */
-export async function upload(blob, ext) {
+export async function upload(blob, ext, prefix = '') {
   const c = await client();
-  const path = `${uid()}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const path = `${uid()}/${prefix}${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const { error } = await c.storage.from('social').upload(path, blob, { contentType: blob.type, cacheControl: '31536000', upsert: false });
   if (error && /exceeded|too large|payload/i.test(error.message)) throw new Error('Die Datei ist zu groß.');
   fail(error);
