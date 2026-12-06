@@ -1210,3 +1210,18 @@ body.is-dragging .screen { touch-action: none; }
 .qs-in { width: 100%; height: 44px; border-radius: 12px; background: var(--fill); padding: 0 14px; font-size: 17px; border: 0; }
 .tabbar .tab-new::after { content: ''; position: absolute; top: 8px; margin-left: 22px; width: 8px; height: 8px; border-radius: 50%; background: #ff3b30; }
 .quick-start .chips { flex-wrap: wrap; margin: 0; padding: 0 0 4px; overflow: visible; }
+
+/* v52: Mehr entdecken, Merkliste-Karte, @-Vorschläge */
+.discover .row .btn.small { flex: none; }
+.merk-card { background: linear-gradient(135deg, #fff7e0, #ffeec2); color: #3a2a00; }
+@media (prefers-color-scheme: dark) { .merk-card { background: linear-gradient(135deg, #3a2f12, #2a220d); color: #ffe9b0; } }
+.merk-card .mk-h { display: flex; align-items: center; gap: 12px; }
+.merk-card .mk-e { font-size: 34px; }
+.merk-card .mk-h div { flex: 1; display: flex; flex-direction: column; }
+.merk-card small { opacity: .75; }
+.merk-card .mk-x { width: 30px; height: 30px; border-radius: 50%; background: rgba(0,0,0,.08); color: inherit; }
+.merk-card .mk-l { margin: 10px 0 12px; padding-left: 18px; font-size: 15px; line-height: 1.4; }
+.merk-card .mk-l li { margin-bottom: 4px; }
+.at-pop { position: fixed; z-index: 400; min-width: 200px; max-width: 80vw; background: var(--bg2, #fff); border-radius: 14px; box-shadow: 0 12px 36px rgba(0,0,0,.25); padding: 6px; display: flex; flex-direction: column; }
+.at-pop button { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; text-align: left; font-size: 16px; color: var(--label); }
+.at-pop button:active { background: var(--fill); }

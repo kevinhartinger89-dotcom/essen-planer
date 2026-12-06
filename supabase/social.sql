@@ -467,3 +467,30 @@ grant execute on function public.admin_social_who to authenticated;
 
 -- v49: „Wir“ ist anonym: Anzeigename und „Über euch“ gibt es nicht mehr, alte Einträge leeren.
 update public.social_profiles set display_name = '', bio = '' where display_name <> '' or bio <> '';
+
+-- v52: @-Erwähnungen. Wer in einem Post oder Kommentar mit @spitzname genannt wird, bekommt eine Mitteilung.
+alter table public.notifications drop constraint if exists notifications_kind_check;
+alter table public.notifications add constraint notifications_kind_check check (kind in ('like', 'comment', 'reply', 'follow', 'post', 'mention'));
+create or replace function public.social_mentions() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare skip uuid[] := array[new.user_id]; pid uuid; cid uuid;
+begin
+  if new.text is null or position('@' in new.text) = 0 then return new; end if;
+  if tg_table_name = 'comments' then
+    pid := (to_jsonb(new) ->> 'post_id')::uuid; cid := new.id;
+    -- Post-Besitzer und Antwort-Empfänger bekommen schon eine Mitteilung
+    skip := skip || array(select user_id from posts where id = pid) || array(select user_id from comments where id = (to_jsonb(new) ->> 'parent_id')::uuid);
+  else
+    pid := new.id;
+  end if;
+  insert into notifications (user_id, actor, kind, post_id, comment_id)
+    select distinct sp.user_id, new.user_id, 'mention', pid, cid
+    from regexp_matches(lower(new.text), '(?:^|\s)@([a-z0-9_.]{3,24})', 'g') m
+    join social_profiles sp on sp.nickname = m[1]
+    where not (sp.user_id = any (skip));
+  return new;
+end $$;
+drop trigger if exists mention_comment on public.comments;
+create trigger mention_comment after insert on public.comments for each row execute function public.social_mentions();
+drop trigger if exists mention_post on public.posts;
+create trigger mention_post after insert on public.posts for each row execute function public.social_mentions();
