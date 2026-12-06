@@ -68,6 +68,7 @@ Private Angaben der Familie (Gewicht, Namen des Kindes, Schlüssel, Admin-ID) st
 
 - v47: Admin Center je Familie: „Familie aktiv“ (Pausieren, braucht social.sql; ohne Einrichtung ausgegraut mit Hinweis) und „Familie löschen“ (`admin_family_delete` in supabase/account.sql: löscht Haushalt und alle Mitglieder-Konten, gibt Fotopfade zurück, die die App aus dem Speicher löscht; eigene Familie ausgeschlossen; Bestätigung mit LÖSCHEN).
 - v48: Spitznamen-Filter (`badName` in logic.js; gleiche Liste serverseitig `social_name_bad` + Trigger in account.sql), anstößige und Team-Namen (admin, support …) gesperrt. Kinder-Bereiche auf Start (Für Kind, Ranführ-Tipp, Kinder-Abzeichen, Kinder-Einführungsschritte `kid: true`) nur, wenn ein Kind angelegt ist. Tipps beim ersten Benutzen (`HINTS`, localStorage `essen-hints`, „Keine Tipps mehr“), bei Wisch-Listen mit Vorschau-Animation. Neue Hinweise dort ergänzen.
+- v49: „Wir“ anonym (Anton): nur ein Name (Spitzname), kein Anzeigename/„Über euch“ mehr (alte Werte auf dem Server geleert), echte Namen aus Familie/Mitgliedern/Kindern im Spitznamen gesperrt. Admin sieht über `admin_social_who` bei Posts, Kommentaren, Profilen die Familie dahinter (👁). Fix: `grant update (user_id, …)` auf social_profiles (upsert brauchte das; war live „permission denied“). Tipps (`HINTS`) jetzt für fast alle Funktionen, immer einer pro Seitenaufruf, bis „Keine Tipps mehr“.
 
 ## 6. Testen
 - `node --test tests/logic.test.js` (25 Tests in `tests/logic.test.js`).

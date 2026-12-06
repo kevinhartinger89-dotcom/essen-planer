@@ -3,7 +3,7 @@ import * as CH from './charts.js';
 import { I as IC } from './icons.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v48';
+export const APP_VERSION = 'v49';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -2377,7 +2377,7 @@ function timeAgo(iso) {
   return new Date(iso).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
 }
 const tgAv = (p, size = 34) => {
-  const n = (p?.display_name || p?.nickname || '?').trim();
+  const n = (p?.nickname || p?.display_name || '?').trim();
   return p?.avatar_path ? `<img class="tg-av" src="${esc(tgUrl(p.avatar_path))}" alt="" style="width:${size}px;height:${size}px" loading="lazy">`
     : `<span class="tg-av ph" style="width:${size}px;height:${size}px;font-size:${size * 0.42}px;background:linear-gradient(135deg,${grad(n).join(',')})">${esc(n[0]?.toUpperCase() || '?')}</span>`;
 };
@@ -2389,7 +2389,9 @@ async function tgInit() {
   try { await C.socialInit(); } catch (e) { TG.err = e.message; }
   softRender();
   if (C.social.status === 'active' && C.social.me) { tgLoad(true); tgUnseen(); }
+  C.adminSocialWho?.().then((w) => { TG.who = w || {}; softRender(); }).catch(() => { TG.who = null; }); // nur Admin bekommt eine Antwort
 }
+const tgWho = (uid) => (TG.who?.[uid] ? `<span class="tg-who-admin">👁 ${esc(TG.who[uid])}</span>` : '');
 async function tgUnseen() { try { TG.unseen = await C.unseenCount(); softRender(); } catch { /* egal */ } }
 async function tgLoad(reset = false) {
   if (TG.loading || (!reset && TG.end)) return;
@@ -2452,7 +2454,7 @@ function postCard(p) {
   const mine = p.user_id === cloud.user?.id;
   const long = (p.text || '').length > 140;
   return `<article class="tg-post" data-post="${p.id}">
-    <header class="tg-head"><button class="tg-who" data-act="tg-profile" data-nick="${esc(p.nickname || '')}">${tgAv(p, 36)}<span><b>${esc(p.nickname ? `@${p.nickname}` : 'Unbekannt')}</b><small>${p.kind === 'plan' ? '📅 steht bei uns auf dem Plan · ' : ''}${timeAgo(p.created_at)}${p.hidden ? ' · ausgeblendet' : ''}</small></span></button>
+    <header class="tg-head"><button class="tg-who" data-act="tg-profile" data-nick="${esc(p.nickname || '')}">${tgAv(p, 36)}<span><b>${esc(p.nickname ? `@${p.nickname}` : 'Unbekannt')}</b><small>${p.kind === 'plan' ? '📅 steht bei uns auf dem Plan · ' : ''}${timeAgo(p.created_at)}${p.hidden ? ' · ausgeblendet' : ''}${tgWho(p.user_id)}</small></span></button>
       <button class="tg-dots-btn" data-act="tg-more" data-id="${p.id}" aria-label="Mehr">•••</button></header>
     ${mediaHtml(p)}
     <div class="tg-actions">
@@ -2653,7 +2655,7 @@ async function commentsSheet(postId) {
     if (!list.length) { box.innerHTML = '<div class="empty-state" style="padding:30px 10px"><div class="e">💬</div>Noch keine Kommentare.<br>Schreib den ersten!</div>'; return; }
     const top = list.filter((c) => !c.parent_id);
     const kids = (id) => list.filter((c) => c.parent_id === id);
-    const one = (c, reply) => `<div class="tg-c ${reply ? 'reply' : ''}" data-cid="${c.id}">${tgAv(c.author, reply ? 26 : 32)}<div class="tg-cb"><div><b data-act="tg-profile" data-nick="${esc(c.author?.nickname || '')}">${esc(c.author?.nickname || '?')}</b> <small>${timeAgo(c.created_at)}</small></div>
+    const one = (c, reply) => `<div class="tg-c ${reply ? 'reply' : ''}" data-cid="${c.id}">${tgAv(c.author, reply ? 26 : 32)}<div class="tg-cb"><div><b data-act="tg-profile" data-nick="${esc(c.author?.nickname || '')}">${esc(c.author?.nickname || '?')}</b>${tgWho(c.user_id)} <small>${timeAgo(c.created_at)}</small></div>
       ${c.text ? `<div class="tg-ct">${linkify(c.text)}</div>` : ''}${c.gif ? `<img class="tg-cgif" src="${esc(c.gif)}" alt="" loading="lazy">` : ''}
       <div class="tg-cact"><button data-reply="${c.id}">Antworten</button>${c.user_id === cloud.user?.id || p?.user_id === cloud.user?.id ? `<button data-cdel="${c.id}">Löschen</button>` : `<button data-crep="${c.id}">Melden</button>`}</div></div>
       <button class="tg-clike ${c.liked ? 'on' : ''}" data-clike="${c.id}" aria-label="Gefällt mir">${c.liked ? '♥' : '♡'}<small>${c.likes || ''}</small></button></div>`;
@@ -2721,7 +2723,7 @@ PAGES.tgprofil = ({ id }) => {
   const posts = TG.profPosts[id] || [];
   return `<div class="navbar"><button class="back" data-back>Zurück</button>${mine ? '<button class="action" data-act="push-settings" aria-label="Benachrichtigungen">🔔</button>' : '<span></span>'}</div>
   <div class="tg-prof">${tgAv(pr, 86)}<div class="tg-stats"><div><b>${posts.length}</b><small>Posts</small></div><div><b>${pr.followers}</b><small>Follower</small></div><div><b>${pr.following}</b><small>Folgt</small></div></div></div>
-  <div class="tg-bio"><b>${esc(pr.display_name || pr.nickname)}</b><div class="s">@${esc(pr.nickname)}</div>${pr.bio ? `<p>${linkify(pr.bio)}</p>` : ''}</div>
+  <div class="tg-bio"><b>@${esc(pr.nickname)}</b>${tgWho(pr.user_id)}${pr.bio ? `<p>${linkify(pr.bio)}</p>` : ''}</div>
   <div class="btns" style="margin-top:8px">${mine ? '<div class="btns two" style="margin:0"><button class="btn secondary" data-act="tg-edit-profile">Profil bearbeiten</button><button class="btn secondary" data-act="tg-new">＋ Neuer Post</button></div>' : `<button class="btn ${pr.iFollow ? 'secondary' : ''}" data-act="tg-follow" data-nick="${esc(id)}">${pr.iFollow ? 'Gefolgt ✓' : 'Folgen'}</button>`}</div>
   <div class="tg-grid">${posts.map((p) => { const m = (p.images || [])[0]; return `<button class="tg-cell" data-act="tg-open" data-id="${p.id}">${m ? (isVideo(m) ? `<video src="${esc(tgUrl(m))}#t=0.1" muted playsinline preload="metadata"></video><span class="tg-vid">▶</span>` : `<img src="${esc(tgUrl(m))}" alt="" loading="lazy">`) : `<span class="tg-cell-e">${esc(p.recipe?.emoji || '📝')}</span><small>${esc((p.recipe?.name || p.text || '').slice(0, 40))}</small>`}${(p.images || []).length > 1 ? '<span class="tg-multi">❐</span>' : ''}</button>`; }).join('')}</div>
   ${!posts.length ? '<p class="footnote center">Noch keine Posts.</p>' : ''}`;
@@ -2744,13 +2746,11 @@ function profileSheet() {
   const me = C.social.me || {};
   let avatar = me.avatar_path || '';
   sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>${me.nickname ? 'Profil bearbeiten' : 'Dein Profil'}</h3><button data-ok style="color:var(--blue);font-weight:600">Sichern</button></div>
-    <div class="center" style="margin:6px 0 12px"><label class="tg-avpick">${tgAv(me.nickname ? me : { display_name: member().name }, 86)}<input type="file" accept="image/*" hidden data-av><span>Bild ändern</span></label></div>
+    <div class="center" style="margin:6px 0 12px"><label class="tg-avpick">${tgAv(me.nickname ? me : { nickname: '?' }, 86)}<input type="file" accept="image/*" hidden data-av><span>Bild ändern</span></label></div>
     <div class="group">
-      <div class="row"><div class="main">Nickname</div><input data-f="nickname" value="${esc(me.nickname || '')}" placeholder="z. B. kochfamilie_w" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="24"></div>
-      <div class="row"><div class="main">Anzeigename</div><input data-f="display_name" value="${esc(me.display_name || '')}" placeholder="freiwillig" maxlength="40"></div>
-      <div class="row"><div class="main">Über euch</div><input data-f="bio" value="${esc(me.bio || '')}" placeholder="z. B. Familie aus Stuttgart 🍝" maxlength="160"></div>
+      <div class="row"><div class="main">Dein Name</div><input data-f="nickname" value="${esc(me.nickname || '')}" placeholder="z. B. kochfamilie_w" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="24"></div>
     </div>
-    <p class="footnote" data-hint>3–24 Zeichen: Kleinbuchstaben, Zahlen, Punkt und Unterstrich. Sichtbar für alle Familien bei „Wir“.</p>`, (sh) => {
+    <p class="footnote" data-hint>3–24 Zeichen: Kleinbuchstaben, Zahlen, Punkt und Unterstrich. „Wir“ ist anonym: Andere sehen nur diesen Namen und dein Bild, nie eure Familie. Bitte keinen echten Namen und keinen Wohnort verwenden.</p>`, (sh) => {
     const nick = sh.querySelector('[data-f="nickname"]'), hint = sh.querySelector('[data-hint]');
     nick.oninput = () => { nick.value = nick.value.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9_.]/g, ''); };
     sh.querySelector('[data-av]').onchange = async (e) => {
@@ -2760,7 +2760,9 @@ function profileSheet() {
     sh.querySelector('[data-ok]').onclick = async () => {
       const v = Object.fromEntries([...sh.querySelectorAll('[data-f]')].map((i) => [i.dataset.f, i.value.trim()]));
       if (!/^[a-z0-9_.]{3,24}$/.test(v.nickname)) { hint.style.color = 'var(--red)'; hint.textContent = 'Bitte einen Nickname mit 3–24 Zeichen (a–z, 0–9, Punkt, Unterstrich).'; return nick.focus(); }
-      const bad = L.badName(v.nickname) || (v.display_name && L.badName(v.display_name).replace('reserviert', 'reserviert (Anzeigename)'));
+      const real = [cloud.household?.name, ...S.family.members.map((m) => m.name), ...(S.family.kids || []).map((k) => k.name)].join(' ').toLowerCase().replace(/^familie\s+/, '').replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').split(/[^a-z]+/).filter((w) => w.length >= 3 && w !== 'familie');
+      const bad = L.badName(v.nickname) || (real.some((w) => v.nickname.includes(w)) ? 'Bitte keinen echten Namen verwenden. „Wir“ bleibt anonym.' : '');
+      v.display_name = ''; v.bio = '';
       if (bad) { hint.style.color = 'var(--red)'; hint.textContent = bad; return nick.focus(); }
       try {
         if (!(await C.nicknameFree(v.nickname))) { hint.style.color = 'var(--red)'; hint.textContent = 'Diesen Nickname gibt es schon. Bitte einen anderen.'; return; }
@@ -3280,6 +3282,8 @@ const TOUR = [
   { v: 46, tab: 'vorrat', sel: '.toast', alt: '.tabbar [data-tab="vorrat"]', t: 'Rückgängig unten', s: 'Hinweise und Rückgängig erscheinen jetzt unten über der Leiste, damit du sie gut mit dem Daumen erreichst.' },
   { v: 48, tab: 'vorrat', sel: '.tabbar [data-tab="vorrat"]', t: 'Tipps beim Benutzen', s: 'Wenn du eine Seite zum ersten Mal öffnest, zeige ich dir unten einen kurzen Tipp, zum Beispiel wie Wischen zum Löschen oder für Verdorbenes geht. Mit Verstanden ist er weg.' },
   { v: 48, tab: 'topf', sel: '.navbar', alt: '.tabbar [data-tab="topf"]', t: 'Dein Spitzname im Wir', s: 'Im Wir sehen alle Familien deinen Spitznamen. Wähle einen freundlichen Namen. Beleidigende oder anstößige Namen lässt die App nicht zu.' },
+  { v: 49, tab: 'topf', sel: '.tabbar [data-tab="topf"]', t: 'Wir ist anonym', s: 'Im Wir gibt es nur noch einen Namen, deinen Spitznamen. Niemand sieht, zu welcher Familie du gehörst. Bitte keinen echten Namen verwenden.' },
+  { v: 49, tab: 'start', sel: '.tabbar', t: 'Tipps zu allen Funktionen', s: 'Beim Benutzen zeige ich dir nach und nach kurze Tipps zu allen Funktionen, immer einen. Mit Keine Tipps mehr schaltest du sie ab.' },
   { v: 0, tab: 'start', t: 'Fertig! 🎉', s: 'Das war es. Die Einführung findest du jederzeit unter Einstellungen. Wenn es Neues gibt, zeige ich es dir beim nächsten Öffnen. Guten Appetit!' },
 ];
 const TOUR_V = Math.max(...TOUR.map((x) => x.v));
@@ -3530,6 +3534,23 @@ const HINTS = [
   { id: 'vorrat-wischen', tab: 'vorrat', sel: '.swipe', t: 'Wischen im Vorrat', s: 'Nach links wischen löscht einen Artikel. Nach rechts wischen heißt verdorben. Das zählt im Sparbericht, damit ihr seht, was weggeworfen wird.' },
   { id: 'einkauf-wagen', tab: 'einkauf', sel: '.swipe', t: 'Abhaken heißt: im Wagen', s: 'Abgehakt bleibt erst mal auf der Liste. Mit „Abschließen“ kommt alles in den Vorrat. Nach links wischen löscht einen Artikel.' },
   { id: 'wir-post', tab: 'topf', sel: '[data-act="tg-new"]', t: 'Mitmachen bei Wir', s: 'Mit ＋ postest du ein Foto oder Rezept. Doppelt aufs Bild tippen heißt „Gefällt mir“. Rezepte anderer holst du mit einem Tipp in euren Plan.' },
+  { id: 'start-suche', tab: 'start', sel: '[data-act="search"]', t: 'Alles finden', s: 'Mit der Lupe suchst du Rezepte, Zutaten und Vorrat auf einmal. Tippfehler sind egal.' },
+  { id: 'start-ansagen', tab: 'start', sel: '[data-act="voice"]', t: 'Einfach ansagen', s: 'Sag zum Beispiel: zwei Gurken und ein Liter Milch. Ich trage es in den Vorrat oder auf die Liste ein.' },
+  { id: 'start-fav', tab: 'start', sel: '[data-push="favoriten"]', t: 'Deine Favoriten', s: 'Hier liegen deine Lieblingsgerichte. Jeder in der Familie hat seine eigenen.' },
+  { id: 'start-kinder', tab: 'start', sel: '.kids-pill', t: 'Kinder-Modus', s: 'Hier wünscht sich euer Kind mit Bildern ein Essen. Der Wunsch erscheint gelb im Plan, bis ein Erwachsener ja sagt.' },
+  { id: 'start-chat', tab: 'start', sel: '[data-act="chat"]', t: 'Frag Claude', s: 'Fragen rund ums Kochen, Ersatz für eine Zutat oder eine Idee für heute Abend: einfach hier fragen.' },
+  { id: 'plan-auto', tab: 'plan', sel: '[data-act="autofill"]', t: 'Woche automatisch füllen', s: 'Ich plane die Woche passend zu eurem Vorrat und Geschmack. Einzelne Gerichte könnt ihr danach tauschen.' },
+  { id: 'plan-einkauf', tab: 'plan', sel: '[data-act="plan-to-shop"], [data-act="soon-to-shop"]', t: 'Zutaten auf die Liste', s: 'Was für die geplanten Gerichte fehlt, kommt mit einem Tipp auf die Einkaufsliste.' },
+  { id: 'plan-clever', tab: 'plan', sel: '[data-act="toggle-clever"]', t: 'Clever kochen', s: 'Mittags schnelle Gerichte, abends solche, die man am nächsten Tag aufwärmen kann.' },
+  { id: 'plan-cheat', tab: 'plan', sel: '[data-act="cheat-day"]', t: 'Cheat Day', s: 'Ein Tag pro Woche ohne Plan und ohne Kalorienzählen. Den Wochentag wählt ihr selbst.' },
+  { id: 'plan-kalender', tab: 'plan', sel: '[data-act="export-ics"]', t: 'In den Kalender', s: 'Übertrage den Plan in den Handy-Kalender. Übertragene Gerichte bekommen ein 📆 und kommen nie doppelt.' },
+  { id: 'vorrat-foto', tab: 'vorrat', sel: '[data-tab="fotos"]', t: 'Vorrat per Foto', s: 'Fotografiere Kühlschrank oder Einkauf, und die Lebensmittel landen im Vorrat.' },
+  { id: 'vorrat-menge', tab: 'vorrat', sel: '[aria-label="weniger"]', t: 'Menge ändern', s: 'Mit Plus und Minus passt du die Menge an, wenn ihr etwas verbraucht habt.' },
+  { id: 'vorrat-merk', tab: 'vorrat', sel: '[data-push="merkliste"]', t: 'Merkliste mit Bestpreis', s: 'Lege Dinge wie Kaffee auf die Merkliste. Ich suche jede Woche das beste Angebot.' },
+  { id: 'einkauf-abschluss', tab: 'einkauf', sel: '[data-act="finish-shop"]', t: 'Einkauf abschließen', s: 'Nach dem Einkauf hier tippen: Alles Abgehakte kommt in den Vorrat. Oder fotografiere den Kassenzettel, dann übernehme ich auch die Preise.' },
+  { id: 'einkauf-plus', tab: 'einkauf', sel: '[data-act="add-shop"]', t: 'Etwas hinzufügen', s: 'Mit Plus setzt du etwas auf die Liste. Die Liste sortiert sich nach Laden und Regal.' },
+  { id: 'wir-vollbild', tab: 'topf', sel: '[data-act="tg-reels"]', t: 'Vollbild', s: 'Hier schaust du Posts und Videos bildschirmfüllend und wischst nach oben zum nächsten.' },
+  { id: 'wir-mitteilungen', tab: 'topf', sel: '[data-act="tg-notes"]', t: 'Mitteilungen', s: 'Hier siehst du Likes, Kommentare und Antworten. Push-Nachrichten stellst du dort mit der Glocke ein.' },
 ];
 const hintState = () => { try { return JSON.parse(localStorage.getItem(HINT_KEY)) || {}; } catch { return {}; } };
 const saveHints = (p) => localStorage.setItem(HINT_KEY, JSON.stringify({ ...hintState(), ...p }));
@@ -3539,10 +3560,9 @@ function maybeHint() {
   const tour = tourState();
   if (tour.seen == null && !tour.off && !(tour.snooze && Date.now() < tour.snooze)) return; // erst die Einführung anbieten
   const done = st.done || [];
-  const h = HINTS.find((x) => x.tab === ui.tab && !done.includes(x.id));
+  let h, target;
+  for (const x of HINTS) { if (x.tab !== ui.tab || done.includes(x.id)) continue; const el = document.querySelector(`.screen[data-key="tab-${ui.tab}"] :is(${x.sel})`); if (el && el.offsetParent !== null) { h = x; target = el; break; } }
   if (!h) return;
-  const target = document.querySelector(`.screen[data-key="tab-${ui.tab}"] ${h.sel}`);
-  if (!target) return;
   target.classList.add(target.classList.contains('swipe') ? 'hint-peek' : 'hint-on');
   const el = document.createElement('div'); el.className = 'hint-tip'; el.setAttribute('role', 'status');
   el.innerHTML = `<div class="ht-t">💡 ${esc(h.t)}</div><p>${esc(h.s)}</p><div class="ht-b"><button class="link" data-off>Keine Tipps mehr</button><button class="btn small" data-ok>Verstanden</button></div>`;

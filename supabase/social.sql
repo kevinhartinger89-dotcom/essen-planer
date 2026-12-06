@@ -232,7 +232,8 @@ revoke all on public.social_profiles, public.posts, public.post_likes, public.po
 -- Lesen: alle angemeldeten Nutzer (jede Familie), Ausgeblendetes nur der Verfasser und Admins.
 grant select on public.social_profiles, public.posts, public.post_likes, public.comments, public.comment_likes, public.follows to authenticated;
 grant insert (user_id, nickname, display_name, bio, avatar_path) on public.social_profiles to authenticated;
-grant update (nickname, display_name, bio, avatar_path) on public.social_profiles to authenticated;
+-- user_id muss mit drin sein, weil die App per upsert speichert (ON CONFLICT setzt alle Spalten); RLS sp_update hält user_id = auth.uid().
+grant update (user_id, nickname, display_name, bio, avatar_path) on public.social_profiles to authenticated;
 grant insert (user_id, kind, text, images, recipe, poll) on public.posts to authenticated;
 grant update (text) on public.posts to authenticated;
 grant delete on public.posts to authenticated;
@@ -452,3 +453,17 @@ create policy social_upload on storage.objects for insert to authenticated
 drop policy if exists social_delete on storage.objects;
 create policy social_delete on storage.objects for delete to authenticated
   using (bucket_id = 'social' and ((storage.foldername(name))[1] = auth.uid()::text or public.is_admin()));
+
+-- v49: Admin sieht bei „Wir“ immer, welche Familie hinter einem Spitznamen steckt (alle anderen nicht: Wir bleibt anonym).
+create or replace function public.admin_social_who() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not is_admin() then raise exception 'Nur für Admins'; end if;
+  return coalesce((select jsonb_object_agg(sp.user_id, trim(both ' ·' from coalesce(h.name, '') || ' · ' || coalesce(pr.name, '')))
+    from social_profiles sp left join profiles pr on pr.user_id = sp.user_id left join households h on h.id = pr.household_id), '{}'::jsonb);
+end $$;
+revoke all on function public.admin_social_who from anon;
+grant execute on function public.admin_social_who to authenticated;
+
+-- v49: „Wir“ ist anonym: Anzeigename und „Über euch“ gibt es nicht mehr, alte Einträge leeren.
+update public.social_profiles set display_name = '', bio = '' where display_name <> '' or bio <> '';

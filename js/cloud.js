@@ -385,6 +385,7 @@ export async function deletePushSub(endpoint) { const c = await client(); await 
 export const adminSocial = () => rpc('admin_social');
 export const adminModerate = (rid, action) => rpc('admin_moderate', { rid, action });
 export const adminSocialUsers = () => rpc('admin_social_users');
+export const adminSocialWho = () => rpc('admin_social_who');
 export const adminSocialSet = (u, st) => rpc('admin_social_set', { uid: u, st });
 export const adminFamiliesDisabled = () => rpc('admin_families_disabled');
 export const adminFamilySet = (hid, off) => rpc('admin_family_set', { hid, off });
