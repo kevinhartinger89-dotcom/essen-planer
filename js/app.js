@@ -1186,7 +1186,7 @@ PAGES.settings = () => {
   ${cloudEnabled && cloud.user ? '<div class="btns"><button class="btn secondary" data-act="switch-member">Konto & Familie</button></div>' : ''}
   <div class="caption">Bildnachweise</div>
   <div class="group plain">${RECIPES.filter((r) => r.credit).map((r) => `<a class="row" href="${r.credit.url}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><div class="main"><div class="t" style="font-size:15px">${esc(r.name)}</div><div class="s">${esc(r.credit.by)}${r.credit.license ? ` · ${esc(r.credit.license)} · Wikimedia Commons` : ''}</div></div></a>`).join('')}</div>
-  <div class="btns"><button class="btn danger" data-act="reset">Alle Daten löschen</button></div>
+  <div class="btns">${cloudEnabled && cloud.user ? '<button class="btn danger" data-act="delete-account">Konto und Daten löschen</button>' : ''}<button class="btn ${cloudEnabled && cloud.user ? 'secondary' : 'danger'}" data-act="reset">Daten auf diesem Gerät löschen</button></div>
   <p class="footnote center mt">Essensplaner · ${cloudEnabled ? (ui.syncError ? `Abgleich wartet: ${esc(ui.syncError)}` : 'mit Familien-Konto verbunden') : 'Daten nur auf diesem Gerät'}</p>`;
 };
 
@@ -1722,6 +1722,7 @@ const ACT = {
   },
   'nudge-off': (b) => { localStorage.setItem('essen-nudge-off', String(Math.floor(Date.now() / 864e5))); const a = b.closest('.tg-nudge'); a.classList.add('gone'); setTimeout(softRender, 260); },
   'price-mode': () => priceModeSheet(),
+  'delete-account': () => { if (!ui.members && cloud.user) loadMembers(); deleteAccountSheet(); },
   'tour-start': () => startTour(TOUR),
   'tour-offer-toggle': () => { const t = tourState(); saveTour({ off: !t.off }); toast(t.off ? 'Einführung wird wieder angeboten' : 'Einführung wird nicht mehr angeboten'); softRender(); },
   'tg-post-recipe': (b) => composer({ recipe: recipeSnap(L.recipeById(b.dataset.id), ui.recipeSwap?.[b.dataset.id]), kind: 'recipe' }),
@@ -4384,6 +4385,7 @@ function accountSheet() {
     <div class="btns">
       ${C.passkeySupported() ? '<button class="btn" data-add-passkey>🔑 Passkey auf diesem Gerät einrichten</button>' : ''}
       <button class="btn danger" data-logout>Abmelden</button>
+      <button class="btn secondary" data-del-account style="color:var(--red)">Konto löschen</button>
     </div>
     <p class="footnote center">${ui.syncError ? `Abgleich wartet: ${esc(ui.syncError)}` : 'Alles abgeglichen ✓'}</p>`, (sh) => {
     sh.querySelector('[data-acc-name]').onchange = (e) => { m.name = e.target.value.trim() || m.name; persist(); };
@@ -4416,7 +4418,37 @@ function accountSheet() {
       localStorage.removeItem(UID_KEY); localStorage.removeItem('essen-planer-v1');
       S = load(); ui.auth = 'login'; ui.stack = []; ui.tab = 'start'; render();
     };
+    sh.querySelector('[data-del-account]').onclick = () => { closeSheet(true); setTimeout(deleteAccountSheet, 50); };
     sh.querySelector('[data-close]').addEventListener('click', () => setTimeout(render, 300));
+  });
+}
+
+/** Konto löschen (DSGVO): mit Erklärung, Auswahl und Bestätigungswort. */
+function deleteAccountSheet() {
+  let whole = false;
+  const others = (ui.members || []).filter((x) => !x.me).length;
+  sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>Konto löschen</h3><span style="width:70px"></span></div>
+    <p class="footnote" style="margin:4px 4px 12px">Das kann nicht rückgängig gemacht werden. Gelöscht werden deine Anmeldung, dein Name und Coach-Daten, dein Wir-Profil mit allen Posts, Fotos, Kommentaren und Likes sowie deine Push-Einstellungen.</p>
+    <div class="group" data-scope></div>
+    <div class="caption">Zum Bestätigen LÖSCHEN eingeben</div>
+    <div class="group"><div class="row"><input data-confirm autocapitalize="characters" autocomplete="off" placeholder="LÖSCHEN" style="text-align:left;flex:1"></div></div>
+    <div class="btns"><button class="btn danger" data-go disabled>Endgültig löschen</button></div>`, (sh) => {
+    const draw = () => { sh.querySelector('[data-scope]').innerHTML = [[false, 'Nur mein Konto', others ? `Vorrat, Einkauf und Wochenplan bleiben für die anderen ${others === 1 ? 'Person' : `${others} Personen`} der Familie.` : 'Du bist allein in der Familie: Vorrat, Einkauf, Wochenplan und KI-Schlüssel werden mit gelöscht.'], [true, 'Mein Konto und die ganze Familie', 'Auch Vorrat, Einkauf, Wochenplan, Kinder, Preise und KI-Schlüssel der Familie werden gelöscht. Die anderen behalten nur ihre eigene Anmeldung.']].map(([v, t, d]) => `<button class="row" data-w="${v}"><span class="check ${whole === v ? 'on' : ''}" style="margin-right:10px"></span><div class="main"><div class="t">${t}</div><div class="s" style="white-space:normal">${d}</div></div></button>`).join('');
+      sh.querySelectorAll('[data-w]').forEach((b) => (b.onclick = () => { whole = b.dataset.w === 'true'; draw(); })); };
+    draw();
+    const inp = sh.querySelector('[data-confirm]'), go = sh.querySelector('[data-go]');
+    inp.oninput = () => { go.disabled = inp.value.trim().toUpperCase() !== 'LÖSCHEN'; };
+    go.onclick = async () => {
+      go.disabled = true; go.innerHTML = '<span class="spinner"></span>';
+      try {
+        await C.deleteMyAccount(whole);
+        Object.keys(localStorage).filter((k) => k.startsWith('essen')).forEach((k) => localStorage.removeItem(k));
+        localStorage.removeItem(UID_KEY); localStorage.removeItem(PASSKEY_OK);
+        try { for (const k of await caches.keys()) if (k === 'bilder') await caches.delete(k); } catch { /* egal */ }
+        closeSheet(true); S = load(); ui.auth = 'login'; ui.stack = []; ui.tab = 'start'; render();
+        toast('Dein Konto und deine Daten sind gelöscht.');
+      } catch (e) { go.disabled = false; go.textContent = 'Endgültig löschen'; toast(e.message); }
+    };
   });
 }
 

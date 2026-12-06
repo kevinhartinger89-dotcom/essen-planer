@@ -348,6 +348,23 @@ export async function upload(blob, ext) {
   fail(error);
   return path;
 }
+/** Konto löschen (DSGVO): erst eigene Fotos/Videos aus dem Speicher, dann Konto und alles Persönliche per Datenbank-Funktion. */
+export async function deleteMyAccount(wholeFamily = false) {
+  const c = await client();
+  const me = uid(); if (!me) throw new Error('Nicht angemeldet.');
+  try {
+    const { data: posts } = await c.from('posts').select('images').eq('user_id', me);
+    const { data: prof } = await c.from('social_profiles').select('avatar_path').eq('user_id', me).maybeSingle();
+    const paths = [...(posts || []).flatMap((p) => p.images || []), prof?.avatar_path].filter((x) => typeof x === 'string' && x.startsWith(`${me}/`));
+    for (let i = 0; i < paths.length; i += 100) await c.storage.from('social').remove(paths.slice(i, i + 100));
+  } catch { /* Wir noch nicht eingerichtet: nichts zu löschen */ }
+  const { error } = await c.rpc('delete_my_account', { ganze_familie: !!wholeFamily });
+  if (error && /could not find|does not exist|PGRST202|404/i.test(error.message)) throw new Error('Das Löschen ist auf dem Server noch nicht eingerichtet. Bitte beim Betreiber melden.');
+  fail(error);
+  try { await c.auth.signOut({ scope: 'local' }); } catch { /* Konto ist schon weg */ }
+  cloud.user = null; cloud.household = null; cloud.profile = null;
+}
+
 // Push
 async function pushSend(body) {
   const c = await client();
