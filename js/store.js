@@ -9,6 +9,7 @@ export const defaultState = () => ({
       { id: 'p2', name: 'Partnerin', sex: 'w', age: null, height: null, weight: null, goal: null, start: null, activity: 1.4, log: [] },
     ],
     kidName: 'Kind',
+    kids: [], // Kinder-Modus: { id, name, emoji }
     servings: 2.5, // 2 Erwachsene + 1 Kind ≈ 2,5 Portionen
     dislikes: '',
     cuisines: null, // Lieblingsküchen (IDs aus CUISINES); null = noch nie gefragt
@@ -20,6 +21,7 @@ export const defaultState = () => ({
   plan: [], // { id, date, slot: 'Mittag'|'Abend'|'Frühstück', recipeId, servings, cooked }
   history: [], // { date, recipeId }
   favorites: [],
+  favBy: {}, // eigene Favoriten je Person: { [personKey]: { name, ids: [] } }
   avoid: [],
   saveLog: [], // Sparbericht: { id, kind: 'rescue'|'waste', date, name, qty, unit, eur, recipeId? }
   swipes: [], // Wischen: { id, yes, at } – daraus lernt die App euren Geschmack
