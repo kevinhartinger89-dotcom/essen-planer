@@ -494,3 +494,26 @@ drop trigger if exists mention_comment on public.comments;
 create trigger mention_comment after insert on public.comments for each row execute function public.social_mentions();
 drop trigger if exists mention_post on public.posts;
 create trigger mention_post after insert on public.posts for each row execute function public.social_mentions();
+
+-- v54: Wer noch auf Freischaltung wartet, darf schon seinen Spitznamen anlegen und sein eigenes Profil sehen
+-- (sonst „new row violates row-level security policy“ beim Sichern). Andere Profile sieht er erst nach der Freischaltung.
+drop policy if exists sp_select on public.social_profiles;
+create policy sp_select on public.social_profiles for select to authenticated using (public.social_ok() or user_id = auth.uid());
+drop policy if exists sp_insert on public.social_profiles;
+create policy sp_insert on public.social_profiles for insert to authenticated with check (
+  user_id = auth.uid() and (public.social_ok() or exists (select 1 from public.social_access where user_id = auth.uid() and status = 'pending'))
+);
+-- Spitzname schon vergeben? Auch für Wartende prüfbar, ohne fremde Profile offenzulegen
+create or replace function public.nickname_taken(n text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from social_profiles where nickname = lower(n) and user_id <> auth.uid())
+$$;
+revoke all on function public.nickname_taken(text) from public, anon;
+grant execute on function public.nickname_taken(text) to authenticated;
+-- Profilbild: Wartende dürfen nur ihr eigenes Bild (Dateiname avatar-…) in ihren Ordner legen, sonst nichts
+drop policy if exists social_upload on storage.objects;
+create policy social_upload on storage.objects for insert to authenticated
+  with check (bucket_id = 'social' and (storage.foldername(name))[1] = auth.uid()::text and (
+    public.social_ok()
+    or (storage.filename(name) like 'avatar-%' and exists (select 1 from public.social_access where user_id = auth.uid() and status = 'pending'))
+  ));

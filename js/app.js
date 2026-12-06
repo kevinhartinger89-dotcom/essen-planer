@@ -3,7 +3,7 @@ import * as CH from './charts.js';
 import { I as IC } from './icons.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v53';
+export const APP_VERSION = 'v54';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -2778,7 +2778,7 @@ function profileSheet() {
     nick.oninput = () => { nick.value = nick.value.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9_.]/g, ''); };
     sh.querySelector('[data-av]').onchange = async (e) => {
       const f = e.target.files[0]; if (!f) return;
-      try { const b = await squareThumb(f); hint.textContent = 'Bild wird hochgeladen …'; avatar = await C.upload(b, b.type === 'image/webp' ? 'webp' : 'jpg'); sh.querySelector('.tg-avpick .tg-av').outerHTML = tgAv({ avatar_path: avatar }, 86); hint.textContent = 'Bild bereit. Jetzt „Sichern“.'; } catch (er) { toast(er.message); }
+      try { const b = await squareThumb(f); hint.textContent = 'Bild wird hochgeladen …'; avatar = await C.upload(b, b.type === 'image/webp' ? 'webp' : 'jpg', 'avatar-'); sh.querySelector('.tg-avpick .tg-av').outerHTML = tgAv({ avatar_path: avatar }, 86); hint.textContent = 'Bild bereit. Jetzt „Sichern“.'; } catch (er) { toast(er.message); }
     };
     sh.querySelector('[data-ok]').onclick = async () => {
       const v = Object.fromEntries([...sh.querySelectorAll('[data-f]')].map((i) => [i.dataset.f, i.value.trim()]));
