@@ -3305,7 +3305,7 @@ const TOUR = [
   { v: 50, tab: 'start', sel: '[data-act="chat"]', t: 'Das ist Tomou', s: 'Euer Küchen-Assistent hat jetzt einen Namen: Tomou. Er beantwortet Fragen, schreibt Rezepte, liest Kassenzettel und sucht Angebote.' },
   { v: 51, tab: 'start', t: 'Einfacher Start', s: 'Die App zeigt am Anfang nur das Wichtigste: heutiges Essen, was ihr kochen könnt, und die Einkaufsliste. Vorrat und Wir kommen nach ein paar Tagen dazu. Unter Einstellungen, Profi-Modus, schaltest du sofort alles frei.' },
   { v: 52, tab: 'start', sel: '.discover, .merk-card', t: 'Mehr entdecken', s: 'Auf der Startseite schaltest du Vorrat, Wir oder gleich alles mit einem Tipp ein. Neu ist auch die Merkliste: Tomou sucht jede Woche den besten Preis für eure Lieblingsprodukte.' },
-  { v: 53, tab: 'start', sel: '.tabbar [data-tab="start"]', t: 'Vorrat gleich am Anfang', s: 'Neue Familien können ihren Vorrat direkt beim Start per Foto, Sprache oder von Hand erfassen. So passen die Rezepte von Anfang an.' },
+  { v: 53, tab: 'start', sel: '.tabbar [data-tab="start"]', t: 'Vorrat gleich am Anfang', s: 'Neue Familien können ihren Vorrat direkt beim Start per Foto, Sprache oder von Hand erfassen. So passen die Rezepte von Anfang an. Beim Start lassen sich jetzt auch mehrere Kinder eintragen.' },
   { v: 52, tab: 'topf', sel: '.tabbar [data-tab="topf"]', t: 'Andere erwähnen', s: 'Schreib bei Wir ein @ und den Anfang eines Spitznamens. Ich schlage passende Namen vor, und der Erwähnte bekommt eine Mitteilung.' },
   { v: 0, tab: 'start', t: 'Fertig! 🎉', s: 'Das war es. Die Einführung findest du jederzeit unter Einstellungen. Wenn es Neues gibt, zeige ich es dir beim nächsten Öffnen. Guten Appetit!' },
 ];
@@ -3605,23 +3605,26 @@ function quickStartSheet() {
   const sh = sheet(`<div class="quick-start"><div class="wv">🥗</div><h2>Schön, dass du da bist!</h2><p class="footnote center" style="margin-top:-4px">Drei kurze Fragen, dann geht es los.</p>
     <div class="caption">Für wie viele kocht ihr?</div>
     <div class="qs-n"><button data-n="-1" aria-label="weniger">−</button><b data-nv>${st.n}</b><button data-n="1" aria-label="mehr">+</button></div>
-    <div class="caption">Ist ein Kind dabei?</div>
+    <div class="caption">Sind Kinder dabei?</div>
     <div class="chips" data-kidq><button class="chip ${st.kid === true ? 'on' : ''}" data-k="1">Ja</button><button class="chip ${st.kid === false ? 'on' : ''}" data-k="0">Nein</button></div>
-    <input data-kidname placeholder="Vorname des Kindes" style="display:${st.kid && !hasKids() ? 'block' : 'none'};margin-top:8px" class="qs-in" maxlength="20">
+    <div data-kids style="display:${st.kid && !hasKids() ? 'block' : 'none'}"><div data-kidlist><input data-kidname placeholder="Vorname 1. Kind" style="margin-top:8px" class="qs-in" maxlength="20" autocomplete="off"></div>
+      <button class="btn small secondary" data-addkid style="margin-top:8px">＋ Weiteres Kind</button></div>
     <div class="caption">Was esst ihr nicht?</div>
     <div class="chips" data-nogo>${NOGOS.map((x) => `<button class="chip ${st.nogo.has(x) ? 'on' : ''}" data-v="${x}">${x}</button>`).join('')}</div>
     <div class="btns" style="margin-top:16px"><button class="btn" data-go>Los geht’s</button></div></div>`);
   const nv = sh.querySelector('[data-nv]');
   sh.querySelectorAll('[data-n]').forEach((b) => (b.onclick = () => { st.n = Math.min(12, Math.max(1, st.n + Number(b.dataset.n))); nv.textContent = st.n; }));
-  sh.querySelectorAll('[data-k]').forEach((b) => (b.onclick = () => { st.kid = b.dataset.k === '1'; sh.querySelectorAll('[data-k]').forEach((x) => x.classList.toggle('on', x === b)); sh.querySelector('[data-kidname]').style.display = st.kid && !hasKids() ? 'block' : 'none'; }));
+  sh.querySelectorAll('[data-k]').forEach((b) => (b.onclick = () => { st.kid = b.dataset.k === '1'; sh.querySelectorAll('[data-k]').forEach((x) => x.classList.toggle('on', x === b)); sh.querySelector('[data-kids]').style.display = st.kid && !hasKids() ? 'block' : 'none'; }));
+  sh.querySelector('[data-addkid]').onclick = () => { const list = sh.querySelector('[data-kidlist]'); const n = list.children.length + 1; if (n > 8) return; list.insertAdjacentHTML('beforeend', `<input data-kidname placeholder="Vorname ${n}. Kind" style="margin-top:8px" class="qs-in" maxlength="20" autocomplete="off">`); list.lastElementChild.focus(); };
   sh.querySelectorAll('[data-nogo] [data-v]').forEach((b) => (b.onclick = () => { const v = b.dataset.v; st.nogo.has(v) ? st.nogo.delete(v) : st.nogo.add(v); b.classList.toggle('on', st.nogo.has(v)); }));
   const finish = () => {
     for (const k of [WELCOME_SEEN, TASTE_SEEN]) { const seen = (localStorage.getItem(k) || '').split(',').filter(Boolean); if (!seen.includes(who)) localStorage.setItem(k, [...seen, who].join(',')); }
-    const kidName = (sh.querySelector('[data-kidname]').value || '').trim();
+    const names = [...sh.querySelectorAll('[data-kidname]')].map((i) => i.value.trim()).filter(Boolean);
+    const kidName = names[0] || '';
     commit((s) => {
       s.family.servings = st.n;
       s.family.dislikes = [...st.nogo].join(', ');
-      if (st.kid && kidName && !(s.family.kids || []).length) { s.family.kids = [{ id: L.uid(), name: kidName, emoji: '🧒', color: Object.keys(KID_COLORS)[0] }]; if (s.family.kidName === 'Kind' || !s.family.kidName) s.family.kidName = kidName; }
+      if (st.kid && kidName && !(s.family.kids || []).length) { s.family.kids = names.map((name, i) => ({ id: L.uid(), name, emoji: '🧒', color: Object.keys(KID_COLORS)[i % Object.keys(KID_COLORS).length] })); if (s.family.kidName === 'Kind' || !s.family.kidName) s.family.kidName = names.length > 1 ? `${names.slice(0, -1).join(', ')} & ${names.at(-1)}` : kidName; }
     });
   };
   sh.querySelector('[data-go]').onclick = () => { finish(); closeSheet(); setTimeout(() => pantryAskSheet(), 420); };
