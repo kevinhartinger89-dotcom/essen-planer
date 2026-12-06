@@ -3259,6 +3259,9 @@ const TOUR = [
   { v: 45, tab: 'start', sel: '.fav-nav', t: 'Deine Favoriten', s: 'Jeder hat jetzt seine eigene Favoriten-Seite. Im Rezept auf Mein Favorit tippen, und es taucht hier auf und kommt in Vorschlägen öfter dran.' },
   { v: 45, tab: 'start', sel: '.kids-pill', alt: '.navbar [data-push="settings"]', t: 'Kinder-Modus', s: 'Unter Einstellungen, Kinder legt ihr eure Kinder an. Dann dürfen sie sich ein Essen wünschen. Der Wunsch erscheint gelb im Plan, und erst wenn ein Erwachsener ja sagt, kommt er auf die Einkaufsliste.' },
   { v: 45, tab: 'start', sel: '.fruit-card', t: 'Obst und Gemüse zwischendurch', s: 'Ab und zu erinnere ich euch an frisches Obst und Gemüse aus dem Vorrat, mit einer Idee, wie man es roh snacken kann. Erledigt bucht es als gegessen, Später fragt in ein paar Stunden nochmal.' },
+  { v: 46, tab: 'start', sel: '.kids-pill', alt: '.navbar [data-push="settings"]', t: 'Kinder-Modus in ihrer Farbe', s: 'Jedes Kind bekommt jetzt seine eigene Farbe, zum Beispiel hellblau oder rosa. Oben gibt es die Reiter Für mich mit ihren Lieblingen und Ideen mit neuen Gerichten.' },
+  { v: 46, tab: 'start', sel: '.navbar [data-push="settings"]', t: 'Viel mehr Küchen', s: 'Unter Einstellungen, Küchen-Vorlieben gibt es jetzt 36 Küchen, von Griechisch und Mexikanisch über Thai und Japanisch bis Kroatisch. Dazu kommen neue Rezepte, und Claude schlägt passende Gerichte vor.' },
+  { v: 46, tab: 'vorrat', sel: '.toast', alt: '.tabbar [data-tab="vorrat"]', t: 'Rückgängig unten', s: 'Hinweise und Rückgängig erscheinen jetzt unten über der Leiste, damit du sie gut mit dem Daumen erreichst.' },
   { v: 0, tab: 'start', t: 'Fertig! 🎉', s: 'Das war es. Die Einführung findest du jederzeit unter Einstellungen. Wenn es Neues gibt, zeige ich es dir beim nächsten Öffnen. Guten Appetit!' },
 ];
 const TOUR_V = Math.max(...TOUR.map((x) => x.v));
@@ -4247,6 +4250,7 @@ function adoptCloud() {
 }
 
 function authScreen() {
+  if (ui.googleOn == null && cloudEnabled) { ui.googleOn = false; Promise.resolve(C.googleEnabled?.()).then((on) => { if (on) { ui.googleOn = true; if (ui.auth) render(); } }); }
   const err = ui.authError ? `<p class="footnote" style="color:var(--red);text-align:center;margin:10px 0 0">${esc(ui.authError)}</p>` : '';
   const head = (emoji, title, sub) => `<div class="center"><div style="font-size:64px;animation:float 3s ease-in-out infinite">${emoji}</div><h1 class="largetitle">${title}</h1><p style="color:var(--label2);margin-top:-6px">${sub}</p></div>`;
   const wrap = (inner) => `<section class="screen enter" style="inset:0;display:flex;flex-direction:column;justify-content:center;padding-bottom:calc(32px + var(--safe-b))"><div class="stagger">${inner}</div></section>`;
@@ -4255,6 +4259,7 @@ function authScreen() {
   if (ui.auth === 'signup' && C.passkeySupported()) return wrap(`${head('👋', 'Willkommen', 'Nur dein Vorname und Face ID. Kein Passwort, keine E-Mail.')}
     <form data-form="signup-passkey"><div class="group mt">${field('name="name" autocomplete="given-name" required', 'Dein Vorname')}</div>${err}
     <div class="btns"><button class="btn" type="submit">🔑 Weiter mit Face ID</button>
+    ${ui.googleOn ? '<button class="btn secondary google-btn" data-auth-act="google"><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Mit Google weiter</button>' : ''}
     <button class="btn secondary" type="button" data-auth="signup-mail">Lieber mit E-Mail und Passwort</button>
     <button class="btn secondary" type="button" data-auth="login">Ich habe schon ein Konto</button></div></form>`);
   if (ui.auth === 'signup' || ui.auth === 'signup-mail') return wrap(`${head('👋', 'Konto anlegen', 'Einmalig, dauert eine Minute.')}
@@ -4281,7 +4286,7 @@ function authScreen() {
     <p class="footnote">Den Code findet die erste Person in der App: oben rechts auf den Kreis mit dem Buchstaben tippen.</p>${err}
     <div class="btns"><button class="btn secondary" data-auth-act="logout">Abmelden</button></div>`);
   return wrap(`${head('🥗', 'Essensplaner', 'Gesund abnehmen, günstig einkaufen, und das Kind isst mit.')}
-    <div class="btns">${C.passkeySupported() ? '<button class="btn" data-auth-act="passkey-login">🔑 Mit Passkey anmelden</button>' : ''}<button class="btn secondary" data-auth="signup">✨ Neu hier? In 10 Sekunden starten</button></div>
+    <div class="btns">${C.passkeySupported() ? '<button class="btn" data-auth-act="passkey-login">🔑 Mit Passkey anmelden</button>' : ''}<button class="btn secondary" data-auth="signup">✨ Neu hier? In 10 Sekunden starten</button>${ui.googleOn ? '<button class="btn secondary google-btn" data-auth-act="google"><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Mit Google weiter</button>' : ''}</div>
     <div class="caption center" style="margin:18px 0 8px">oder mit E-Mail und Passwort</div>
     <form data-form="login"><div class="group">
       ${field('name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="off" required', 'E-Mail')}
@@ -4313,7 +4318,7 @@ function bindAuth(root) {
     if (f.dataset.form === 'signup-passkey') busy(btn, async () => {
       ui.pendingName = d.name.trim();
       try { await C.signInAnonymously(); } catch (e) {
-        if (/anonymous/i.test(e.message)) { ui.auth = 'signup-mail'; throw new Error('Die Anmeldung nur mit Face ID ist gerade noch nicht freigeschaltet. Bitte einmal mit E-Mail anlegen, danach geht es mit Face ID.'); }
+        if (/anonymous|ohne Passwort/i.test(e.message)) { ui.auth = 'signup-mail'; throw new Error('Die Anmeldung nur mit Face ID ist gerade noch nicht freigeschaltet. Bitte einmal mit E-Mail anlegen, danach geht es mit Face ID.'); }
         throw e;
       }
       ui.anon = true; ui.auth = 'passkey'; render();
@@ -4326,6 +4331,7 @@ function bindAuth(root) {
     });
   }));
   const acts = {
+    google: async () => { localStorage.setItem('essen-google-pending', '1'); await C.signInWithGoogle(); },
     'passkey-login': async () => { await C.signInWithPasskey(); localStorage.setItem(PASSKEY_OK, '1'); await enterCloud(); },
     'register-passkey': async () => { await C.registerPasskey(); localStorage.setItem(PASSKEY_OK, '1'); ui.anon = false; toast('Passkey eingerichtet ✓'); await enterCloud(); },
     'cancel-invite': async () => { try { await C.signOut(); } catch { /* egal */ } ui.anon = false; ui.auth = pendingInvite() ? 'invite' : 'signup'; render(); },

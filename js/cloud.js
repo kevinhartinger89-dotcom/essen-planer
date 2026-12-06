@@ -25,7 +25,7 @@ async function client() {
   if (sb) return sb;
   await loadSdk();
   sb = globalThis.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, experimental: { passkey: true } },
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: 'pkce', experimental: { passkey: true } },
   });
   return sb;
 }
@@ -50,6 +50,13 @@ function translate(msg) {
 /** Vorhandene Anmeldung laden. Liefert true, wenn jemand angemeldet ist. */
 export async function init() {
   const c = await client();
+  // Rückkehr von „Mit Google anmelden“: ?code=… gegen eine Sitzung tauschen und die Adresse aufräumen
+  const code = new URLSearchParams(location.search).get('code');
+  if (code) {
+    const { error: ex } = await c.auth.exchangeCodeForSession(code);
+    history.replaceState(null, '', location.pathname + location.hash);
+    fail(ex);
+  }
   const { data, error } = await c.auth.getSession();
   fail(error);
   cloud.online = true;
@@ -78,6 +85,16 @@ export async function signInAnonymously() {
   const { data, error } = await c.auth.signInAnonymously();
   fail(error);
   cloud.user = data.user || data.session?.user;
+}
+
+/** Ist „Mit Google anmelden“ in Supabase eingeschaltet? (öffentliche Einstellung, ohne Anmeldung lesbar) */
+export async function googleEnabled() {
+  try { const r = await fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_ANON_KEY } }); return !!(await r.json())?.external?.google; } catch { return false; }
+}
+export async function signInWithGoogle() {
+  const c = await client();
+  const { error } = await c.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } });
+  fail(error); // danach leitet der Browser zu Google weiter
 }
 
 export const passkeySupported = () => typeof window !== 'undefined' && !!window.PublicKeyCredential;
