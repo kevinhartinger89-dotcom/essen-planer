@@ -388,6 +388,16 @@ export const adminSocialUsers = () => rpc('admin_social_users');
 export const adminSocialSet = (u, st) => rpc('admin_social_set', { uid: u, st });
 export const adminFamiliesDisabled = () => rpc('admin_families_disabled');
 export const adminFamilySet = (hid, off) => rpc('admin_family_set', { hid, off });
+/** Admin: Familie samt Konten endgültig löschen, danach ihre Fotos aus dem Speicher. */
+export async function adminFamilyDelete(hid) {
+  const c = await client();
+  const { data, error } = await c.rpc('admin_family_delete', { hid });
+  if (error && /could not find|does not exist|PGRST202|404/i.test(error.message)) throw new Error('Löschen ist auf dem Server noch nicht eingerichtet (Anleitung, Schritt „Konto löschen freischalten“).');
+  fail(error);
+  const files = (data || []).filter(Boolean);
+  for (let i = 0; i < files.length; i += 100) { try { await c.storage.from('social').remove(files.slice(i, i + 100)); } catch { /* weiter */ } }
+  return files.length;
+}
 export async function vote(postId, option) {
   const c = await client();
   const { error } = option == null ? await c.from('poll_votes').delete().eq('post_id', postId).eq('user_id', uid()) : await c.from('poll_votes').upsert({ post_id: postId, user_id: uid(), option });
