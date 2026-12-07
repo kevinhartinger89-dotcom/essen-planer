@@ -3,7 +3,7 @@ import * as CH from './charts.js';
 import { I as IC } from './icons.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v55';
+export const APP_VERSION = 'v56';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -354,6 +354,17 @@ function chatActions(text) {
 }
 const mdLite = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
 
+/** Tagauswahl im Chat: zeigt, was schon geplant ist, und ersetzt es beim Tippen. */
+function chatDayPick(i, k) {
+  const h = new Date().getHours(); let d = today(); const rows = [];
+  for (let n = 0; n < 7; n++, d = nextDay(d)) for (const slot of ['Mittag', 'Abend']) {
+    if (n === 0 && ((slot === 'Mittag' && h >= 14) || h >= 21)) continue;
+    const e = S.plan.find((x) => x.date === d && x.slot === slot && !x.cooked); const cur = e && L.recipeById(e.recipeId);
+    rows.push(`<button class="cdp ${cur ? 'busy' : ''}" data-rc="${i}|${k}|day:${d}:${slot}"><b>${n === 0 ? 'Heute' : dayName(d)} ${slot}</b><small>${cur ? `ersetzt ${esc(cur.name)}` : 'frei'}</small></button>`);
+  }
+  return `<div class="chat-days">${rows.join('')}</div>`;
+}
+
 function chatSheet() {
   ui.chat ||= [];
   const draw = (sh) => {
@@ -364,7 +375,8 @@ function chatSheet() {
         : `<div class="bubble ai">${mdLite(m.shown)}${m.acts?.length ? `<div class="chat-acts">${m.acts.map((a, k) => { const r = L.recipeById(a.id);
           if (a.typ === 'neues_rezept' || a.typ === 'rezept') { const r = a.typ === 'rezept' ? L.recipeById(a.id) : a.r; const m = L.recipeMatch(r, S.pantry, S.family.servings);
             return `<div class="chat-new"><b>${esc(r.emoji)} ${esc(r.name)}</b><small>${r.kcal} kcal · ${r.time} Min · ${m.missing.length ? `${m.items.length - m.missing.length} von ${m.items.length} Zutaten im Vorrat` : 'alles im Vorrat ✓'}${a.typ === 'neues_rezept' ? ' · ✨ neu' : ''}</small>
-              <div class="rc-btns"><button class="btn small secondary" data-rc="${i}|${k}|view">Ansehen</button><button class="btn small secondary" data-rc="${i}|${k}|plan" ${a.planned ? 'disabled' : ''}>${a.planned ? '✓ geplant' : '📅 Einplanen'}</button>${m.missing.length ? `<button class="btn small" data-rc="${i}|${k}|shop" ${a.shopped ? 'disabled' : ''}>${a.shopped ? '✓ im Korb' : `🛒 ${m.missing.length} fehlen → Korb`}</button>` : ''}</div></div>`; }
+              ${a.pick && !a.planned ? chatDayPick(i, k) : ''}
+              <div class="rc-btns"><button class="btn small secondary" data-rc="${i}|${k}|view">Ansehen</button><button class="btn small secondary" data-rc="${i}|${k}|plan" ${a.planned ? 'disabled' : ''}>${a.planned ? `✓ ${esc(a.planned)}` : a.pick ? 'Tag wählen ▾' : '📅 Einplanen'}</button>${m.missing.length ? `<button class="btn small" data-rc="${i}|${k}|shop" ${a.shopped ? 'disabled' : ''}>${a.shopped ? '✓ im Korb' : `🛒 ${m.missing.length} fehlen → Korb`}</button>` : ''}</div></div>`; }
           const label = a.typ === 'rezept' ? `${r.emoji} ${r.name}` : a.typ === 'einplanen' ? `📅 ${r.name} ${a.datum ? `am ${dayName(a.datum)}` : ''} ${a.slot || ''}` : `🛒 ${a.name} auf die Liste`;
           return `<button class="btn small secondary" data-act-i="${i}|${k}" ${a.done ? 'disabled' : ''}>${esc(a.done || label)}</button>`; }).join('')}</div>` : ''}</div>`).join('')
       + (ui.chatBusy ? '<div class="bubble ai"><span class="spinner"></span></div>' : '');
@@ -379,7 +391,16 @@ function chatSheet() {
       }
       const r = L.recipeById(id);
       if (what === 'view') { closeSheet(true); return push('rezept', id); }
-      if (what === 'plan') {
+      if (what === 'plan') { a.pick = !a.pick; return draw(sh); }
+      if (what.startsWith('day:')) {
+        const [, d, slot] = what.split(':');
+        const old = S.plan.filter((e) => e.date === d && e.slot === slot && !e.cooked);
+        commit((st) => { st.plan = st.plan.filter((e) => !(e.date === d && e.slot === slot && !e.cooked)); st.plan.push({ id: L.uid(), date: d, slot, recipeId: id, servings: S.family.servings, cooked: false, ...stamp() }); });
+        a.pick = false; a.planned = `${d === today() ? 'heute' : dayName(d)} ${slot}`;
+        toast(old.length ? `${r.name} statt ${old.map((e) => L.recipeById(e.recipeId)?.name).filter(Boolean).join(', ')}` : `${r.name}: ${a.planned}`);
+        return draw(sh);
+      }
+      if (what === 'plan-auto') {
         const h = new Date().getHours(); let d = today(); const free = (dd, sl) => !S.plan.some((e) => e.date === dd && e.slot === sl);
         let slot = h < 13 && free(d, 'Mittag') ? 'Mittag' : 'Abend'; if (h >= 20 || !free(d, slot)) { d = nextDay(d); while (!free(d, 'Abend')) d = nextDay(d); slot = 'Abend'; }
         commit((st) => { st.plan.push({ id: L.uid(), date: d, slot, recipeId: id, servings: S.family.servings, cooked: false, ...stamp() }); });
@@ -3309,6 +3330,7 @@ const TOUR = [
   { v: 50, tab: 'start', sel: '[data-act="chat"]', t: 'Das ist Tomou', s: 'Euer Küchen-Assistent hat jetzt einen Namen: Tomou. Er beantwortet Fragen, schreibt Rezepte, liest Kassenzettel und sucht Angebote.' },
   { v: 51, tab: 'start', t: 'Einfacher Start', s: 'Die App zeigt am Anfang nur das Wichtigste: heutiges Essen, was ihr kochen könnt, und die Einkaufsliste. Vorrat und Wir kommen nach ein paar Tagen dazu. Unter Einstellungen, Profi-Modus, schaltest du sofort alles frei.' },
   { v: 52, tab: 'start', sel: '.discover, .merk-card', t: 'Mehr entdecken', s: 'Auf der Startseite schaltest du Vorrat, Wir oder gleich alles mit einem Tipp ein. Neu ist auch die Merkliste: Tomou sucht jede Woche den besten Preis für eure Lieblingsprodukte.' },
+  { v: 56, tab: 'start', sel: '.tabbar [data-tab="start"]', t: 'Im Chat ersetzen', s: 'Schlägt Tomou im Chat ein Gericht vor, tippe auf Einplanen und wähle den Tag. Steht dort schon etwas, siehst du es und ersetzt es mit einem Tipp.' },
   { v: 53, tab: 'start', sel: '.tabbar [data-tab="start"]', t: 'Vorrat gleich am Anfang', s: 'Neue Familien können ihren Vorrat direkt beim Start per Foto, Sprache oder von Hand erfassen. So passen die Rezepte von Anfang an. Beim Start lassen sich jetzt auch mehrere Kinder eintragen.' },
   { v: 52, tab: 'topf', sel: '.tabbar [data-tab="topf"]', t: 'Andere erwähnen', s: 'Schreib bei Wir ein @ und den Anfang eines Spitznamens. Ich schlage passende Namen vor, und der Erwähnte bekommt eine Mitteilung.' },
   { v: 0, tab: 'start', t: 'Fertig! 🎉', s: 'Das war es. Die Einführung findest du jederzeit unter Einstellungen. Wenn es Neues gibt, zeige ich es dir beim nächsten Öffnen. Guten Appetit!' },
