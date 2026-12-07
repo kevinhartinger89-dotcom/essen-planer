@@ -3,7 +3,7 @@ import * as CH from './charts.js';
 import { I as IC } from './icons.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v54';
+export const APP_VERSION = 'v55';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -1055,7 +1055,7 @@ PAGES.merkliste = () => {
 
 PAGES.rezept = ({ id }) => {
   const r0 = L.recipeById(id);
-  const swap = ui.recipeSwap?.[id];
+  const swap = S.recipeSwap?.[id];
   const r = L.withSwap(r0, swap);
   const sv = ui.servings?.[id] ?? S.family.servings;
   const m = L.recipeMatch(r, S.pantry, sv);
@@ -1709,7 +1709,7 @@ const ACT = {
   }); },
   'clear-done': () => undoable('Erledigte entfernt', (s) => { s.shopping = s.shopping.filter((i) => !i.checked); }),
   'plan-recipe': (b) => planRecipeSheet(b.dataset.id),
-  'cook-now': (b) => cookSheet(b.dataset.id, ui.servings?.[b.dataset.id] ?? S.family.servings, null, ui.recipeSwap?.[b.dataset.id]),
+  'cook-now': (b) => cookSheet(b.dataset.id, ui.servings?.[b.dataset.id] ?? S.family.servings, null, S.recipeSwap?.[b.dataset.id]),
   'ing-alt': (b) => ingAltSheet(b.dataset.id, b.dataset.name),
   'tg-new': () => composer(),
   'tg-cook': (b) => tgPlan(b.dataset.id, true),
@@ -1753,7 +1753,7 @@ const ACT = {
   'tomou-ask': (b) => { const k = b.dataset.ask; saveMode({ asked: [...(modeState().asked || []), k] }); if (k === 'kueche') tasteSheet(false); else if (k === 'preise') priceModeSheet(true); else if (k === 'kind') push('kinder'); },
   'tomou-skip': (b) => { saveMode({ asked: [...(modeState().asked || []), b.dataset.ask] }); softRender(); },
   'tour-offer-toggle': () => { const t = tourState(); saveTour({ off: !t.off }); toast(t.off ? 'Einführung wird wieder angeboten' : 'Einführung wird nicht mehr angeboten'); softRender(); },
-  'tg-post-recipe': (b) => composer({ recipe: recipeSnap(L.recipeById(b.dataset.id), ui.recipeSwap?.[b.dataset.id]), kind: 'recipe' }),
+  'tg-post-recipe': (b) => composer({ recipe: recipeSnap(L.recipeById(b.dataset.id), S.recipeSwap?.[b.dataset.id]), kind: 'recipe' }),
   'tg-like': (b) => tgLike(b.dataset.id),
   'tg-reels': (b) => openReels(b.dataset.id || null),
   'tg-vote': (b) => tgVote(b.dataset.id, Number(b.dataset.o)),
@@ -1772,10 +1772,10 @@ const ACT = {
   'tg-edit-profile': () => profileSheet(),
   'tg-recheck': () => { TG.ready = false; TG.err = ''; tgInit(); },
   'push-settings': () => pushSettings(),
-  'swap-reset': (b) => { delete ui.recipeSwap?.[b.dataset.id]; render(); toast('Original-Rezept'); },
+  'swap-reset': (b) => { commit((st) => { st.recipeSwap = { ...(st.recipeSwap || {}) }; delete st.recipeSwap[b.dataset.id]; }); toast('Original-Rezept für alle'); },
   'plan-slot': (b) => pickRecipe(b.dataset.date, b.dataset.slot),
   'missing-to-shop': (b) => {
-    const r = L.withSwap(L.recipeById(b.dataset.id), ui.recipeSwap?.[b.dataset.id]);
+    const r = L.withSwap(L.recipeById(b.dataset.id), S.recipeSwap?.[b.dataset.id]);
     const m = L.recipeMatch(r, S.pantry, ui.servings?.[r.id] ?? S.family.servings);
     commit((s) => { s.shopping = L.mergeShopping(s.shopping, m.missing.map((x) => ({ name: x.name, qty: x.need - x.have }))); });
     toast(`${m.missing.length} Zutaten auf der Einkaufsliste`);
@@ -2359,7 +2359,7 @@ function normalPick(date, slot) {
 /** Zutat fehlt: Alternativen zeigen (Vorrat zuerst); Auswahl passt das Rezept an. */
 function ingAltSheet(recipeId, name) {
   const r = L.recipeById(recipeId);
-  const cur = ui.recipeSwap?.[recipeId] || {};
+  const cur = S.recipeSwap?.[recipeId] || {};
   const sv = ui.servings?.[recipeId] ?? S.family.servings;
   const q = r.ing.find(([n]) => n === name)?.[1] || 0;
   const { alts, optional } = L.altsFor(r, name, S.pantry);
@@ -2372,12 +2372,11 @@ function ingAltSheet(recipeId, name) {
     <p class="footnote">Bei der Auswahl passen sich Mengen, Kalorien, Preis und Zubereitung an. Wenn du das Gericht danach einplanst oder kochst, gilt die angepasste Version.</p>`, (sh) => {
     sh.querySelectorAll('[data-pick]').forEach((b) => (b.onclick = () => {
       const v = b.dataset.pick;
-      ui.recipeSwap ||= {};
-      const sw = { ...(ui.recipeSwap[recipeId] || {}) };
+      const sw = { ...(S.recipeSwap?.[recipeId] || {}) };
       if (v === '__orig') delete sw[name]; else sw[name] = v;
-      if (Object.keys(sw).length) ui.recipeSwap[recipeId] = sw; else delete ui.recipeSwap[recipeId];
       closeSheet(true);
-      render();
+      // Für die ganze Familie speichern (geteilt wie Plan und Vorrat)
+      commit((st) => { st.recipeSwap = { ...(st.recipeSwap || {}) }; if (Object.keys(sw).length) st.recipeSwap[recipeId] = sw; else delete st.recipeSwap[recipeId]; });
       toast(v === '__orig' ? `Wieder mit ${name}` : v ? `${v} statt ${name} · Rezept angepasst` : `Ohne ${name} · Rezept angepasst`);
     }));
   });
@@ -3161,7 +3160,7 @@ function planRecipeSheet(recipeId) {
     const book = (date, slot) => {
       ui.weekOffset = Math.max(0, offsetOf(date)); // Wochenplan springt zu dem Datum, damit man es gleich sieht
       const sv = ui.servings?.[recipeId] ?? S.family.servings;
-      const swap = ui.recipeSwap?.[recipeId];
+      const swap = S.recipeSwap?.[recipeId];
       closeSheet(true);
       const old = S.plan.find((e) => e.date === date && e.slot === slot);
       const fn = (s) => {
@@ -4135,7 +4134,7 @@ function beep() {
 function cookNow(recipeId, { entryId = null } = {}) {
   const e = entryId ? S.plan.find((x) => x.id === entryId) : null;
   const r0 = L.recipeById(recipeId); if (!r0) return;
-  const swap = e?.swap || ui.recipeSwap?.[recipeId] || null;
+  const swap = e?.swap || S.recipeSwap?.[recipeId] || null;
   const sv = e?.servings || ui.servings?.[recipeId] || S.family.servings;
   const m = L.recipeMatch(L.withSwap(r0, swap), S.pantry, sv);
   if (!m.missing.length) return openCook(recipeId, { servings: sv, entryId, swap });
@@ -4150,7 +4149,7 @@ function cookNow(recipeId, { entryId = null } = {}) {
 
 function openCook(recipeId, { servings = null, entryId = null, swap = null } = {}) {
   const entry = entryId ? S.plan.find((x) => x.id === entryId) : null;
-  const sw = swap || entry?.swap || ui.recipeSwap?.[recipeId] || null;
+  const sw = swap || entry?.swap || S.recipeSwap?.[recipeId] || null;
   const r = L.withSwap(L.recipeById(recipeId), sw);
   if (!r) return;
   const st = { i: 0, sv: servings || entry?.servings || ui.servings?.[recipeId] || S.family.servings, got: new Set(), listen: false, speak: false, rec: null, lock: null, vid: null, heard: '', lastCmd: 0, expanded: null };
@@ -4370,7 +4369,7 @@ function readInviteFromUrl() {
 const COACH_FIELDS = ['sex', 'age', 'height', 'weight', 'goal', 'start', 'activity', 'log', 'avatar', 'meals'];
 const coachOf = (m) => Object.fromEntries(COACH_FIELDS.map((k) => [k, m[k] ?? null]));
 const sharedOf = (st) => ({
-  pantry: st.pantry, shopping: st.shopping, plan: st.plan, history: st.history.slice(-200), favorites: st.favorites, avoid: st.avoid || [], swipes: (st.swipes || []).slice(-400), favBy: st.favBy || {}, saveLog: (st.saveLog || []).slice(-500), myRecipes: st.myRecipes || [], priceLog: (st.priceLog || []).slice(-600), offers: st.offers, watch: st.watch, watchRun: st.watchRun || 0,
+  pantry: st.pantry, shopping: st.shopping, plan: st.plan, history: st.history.slice(-200), favorites: st.favorites, avoid: st.avoid || [], swipes: (st.swipes || []).slice(-400), favBy: st.favBy || {}, recipeSwap: st.recipeSwap || {}, saveLog: (st.saveLog || []).slice(-500), myRecipes: st.myRecipes || [], priceLog: (st.priceLog || []).slice(-600), offers: st.offers, watch: st.watch, watchRun: st.watchRun || 0,
   family: { kidName: st.family.kidName, kids: st.family.kids || [], servings: st.family.servings, dislikes: st.family.dislikes, cuisines: st.family.cuisines ?? null, cuisineNote: st.family.cuisineNote || '' },
   settings: { shopDays: st.settings.shopDays, favorite: st.settings.favorite, stores: st.settings.stores, priceOverrides: st.settings.priceOverrides, plz: st.settings.plz, searchModel: st.settings.searchModel, clever: st.settings.clever, cheatDay: st.settings.cheatDay ?? '' },
 });
@@ -4379,6 +4378,7 @@ function applyShared(doc, ai) {
   if (doc && Object.keys(doc).length) {
     for (const k of ['pantry', 'shopping', 'plan', 'history', 'favorites', 'avoid', 'swipes', 'saveLog', 'watch', 'myRecipes', 'priceLog']) if (Array.isArray(doc[k])) S[k] = doc[k];
     if (doc.favBy && typeof doc.favBy === 'object') S.favBy = doc.favBy;
+    if (doc.recipeSwap && typeof doc.recipeSwap === 'object') S.recipeSwap = doc.recipeSwap;
     if (doc.watchRun) S.watchRun = Math.max(S.watchRun || 0, doc.watchRun);
     if (doc.offers && typeof doc.offers === 'object') S.offers = { checked: 0, plz: '', hint: '', items: [], ...doc.offers };
     cleanState();
