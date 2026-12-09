@@ -3,7 +3,7 @@ import * as CH from './charts.js';
 import { I as IC } from './icons.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v56';
+export const APP_VERSION = 'v57';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -1376,6 +1376,8 @@ function maybeAskTaste() {
     // Steht gerade ein anderes Fenster offen, beim nächsten Mal nochmal versuchen
     if (!S.family.priceMode && !ui.priceAsked && isPro()) { ui.priceAsked = true; setTimeout(() => { if (document.querySelector('.sheet:not(.out)') || ui.auth) ui.priceAsked = false; else priceModeSheet(true); }, 900); return; }
     if (needPantryAsk() && !ui.pantryAsk) { ui.pantryAsk = true; setTimeout(() => { if (!document.querySelector('.sheet:not(.out), .kids, .ck, .tour') && !ui.auth) pantryAskSheet(); }, 900); return; }
+    // Einmal nach dem Update: ganzen Plan gegen den Vorrat prüfen (Anton hatte vorher schon Dinge gelöscht)
+    if (!modeState().planCheck57 && S.plan.some((e) => !e.cooked && e.date >= today()) && !ui.planCheck) { ui.planCheck = true; setTimeout(() => { if (document.querySelector('.sheet:not(.out), .kids, .ck, .tour') || ui.auth) { ui.planCheck = false; return; } saveMode({ planCheck57: true }); askPlanNeeds(null, { title: 'Plan-Check: Das fehlt noch' }); }, 2500); return; }
     if ((S.family.priceMode || ui.priceAsked || !isPro()) && !ui.tourAsked) { ui.tourAsked = true; setTimeout(() => { if (document.querySelector('.sheet:not(.out), .kids, .ck, .tour') || ui.auth) ui.tourAsked = false; else maybeOfferTour(); }, 1200); }
     return;
   }
@@ -1464,6 +1466,40 @@ function toast(msg, undo = null) {
 }
 /** Änderung mit „Rückgängig“ im Hinweis: vorher Stand merken, bei Tipp zurückholen. Gegen Fehlbedienung. */
 const UNDO_KEYS = ['pantry', 'shopping', 'plan', 'watch', 'swipes', 'history', 'family', 'saveLog'];
+/** Vorrat außer der Reihe weniger geworden: Fehlt das jetzt für geplante Gerichte? Dann fragen, ob es auf die Einkaufsliste soll. */
+function askPlanNeeds(names, { title = 'Fehlt jetzt für euren Plan' } = {}) {
+  const kinds = names ? new Set(names.map((n) => L.kindOf(n))) : null; // null = alles im Plan prüfen
+  const plan = S.plan.filter((e) => !e.cooked && e.date >= today()).sort((a, b) => (a.date + a.slot).localeCompare(b.date + b.slot));
+  const need = new Map(); // Art -> { name, qty, unit, for:Set, dishes:[] }
+  for (const e of plan) {
+    const r0 = L.recipeById(e.recipeId); if (!r0) continue;
+    const r = L.withSwap(r0, e.swap);
+    for (const it of L.recipeMatch(r, [], e.servings || S.family.servings).items) {
+      const k = L.kindOf(it.name); if (kinds && !kinds.has(k)) continue;
+      const got = (e.booked?.[k] || 0);
+      const x = need.get(k) || { name: it.name, qty: 0, ids: new Set(), dishes: [] };
+      x.qty += Math.max(0, it.need - got); x.ids.add(r0.id); x.dishes.push(`${r0.name} (${e.date === today() ? 'heute' : dayName(e.date)})`); need.set(k, x);
+    }
+  }
+  const rows = [];
+  for (const [k, x] of need) {
+    const have = L.pantryQty(S.pantry, x.name);
+    const listed = S.shopping.filter((i) => !i.checked && L.kindOf(i.name) === k).reduce((t, i) => t + (Number(i.qty) || 0), 0);
+    const short = x.qty - have - listed;
+    if (short > 1e-6) rows.push({ ...x, short, unit: L.productOf(x.name)?.unit || '' });
+  }
+  if (!rows.length) return;
+  setTimeout(() => {
+    if (document.querySelector('.sheet:not(.out)')) return;
+    const sh = sheet(`<div class="quick-start"><div class="wv">🛒</div><h2>${esc(title)}</h2>
+      <p class="footnote center" style="margin-top:-4px">Das braucht ihr noch für geplante Gerichte.</p>
+      <div class="group" style="margin-top:12px">${rows.map((x) => `<div class="row"><div class="ic" style="background:var(--fill)">${prodIcon(x.name)}</div><div class="main"><div class="t">${esc(x.name)} · ${esc(L.fmtQty(x.short, x.unit))}</div><div class="s">für ${esc(x.dishes.slice(0, 2).join(', '))}${x.dishes.length > 2 ? ' …' : ''}</div></div></div>`).join('')}</div>
+      <div class="btns" style="margin-top:12px"><button class="btn" data-yes>Auf die Einkaufsliste</button><button class="btn secondary" data-no>Nein, passt so</button></div></div>`);
+    sh.querySelector('[data-yes]').onclick = () => { closeSheet(); commit((st) => { st.shopping = L.mergeShopping(st.shopping, rows.map((x) => ({ name: x.name, qty: Math.round(x.short * 100) / 100, for: [...x.ids] }))); }); toast(`${rows.length === 1 ? rows[0].name : `${rows.length} Artikel`} auf der Einkaufsliste`); };
+    sh.querySelector('[data-no]').onclick = () => closeSheet();
+  }, 900);
+}
+
 function undoable(msg, fn) {
   const snap = structuredClone(Object.fromEntries(UNDO_KEYS.map((k) => [k, S[k]])));
   commit(fn);
@@ -2276,10 +2312,11 @@ function editPantry(id, preset = null) {
         s.pantry.find((x) => x.id === id).qty = Number(sh.querySelector('[data-qty]').value.replace(',', '.')) || 0; s.pantry = s.pantry.filter((x) => x.qty > 0);
         if (sh.querySelector('[data-own-eur]')) { s.settings.ownPrices ||= {}; if (oe > 0 && oq > 0) s.settings.ownPrices[k] = { eur: Math.round(oe * 100) / 100, qty: oq, unit: it.unit }; else delete s.settings.ownPrices[k]; }
       });
+      if ((Number(sh.querySelector('[data-qty]').value.replace(',', '.')) || 0) < it.qty) askPlanNeeds([it.name]);
     };
     sh.querySelector('[data-book]').onclick = () => {
       if (!pick) return;
-      if (pick === 'wrong') { closeSheet(); return undoable(`${it.name} gelöscht`, (s) => { s.pantry = s.pantry.filter((x) => x.id !== id); }); }
+      if (pick === 'wrong') { closeSheet(); undoable(`${it.name} gelöscht`, (s) => { s.pantry = s.pantry.filter((x) => x.id !== id); }); return askPlanNeeds([it.name]); }
       const amt = Math.max(0, Number(sh.querySelector('[data-amt]').value.replace(',', '.')) || 0);
       const tg = pick.startsWith('swap') ? targets[Number(pick.slice(4))] : null;
       const p = L.productOf(it.name);
@@ -3330,6 +3367,7 @@ const TOUR = [
   { v: 50, tab: 'start', sel: '[data-act="chat"]', t: 'Das ist Tomou', s: 'Euer Küchen-Assistent hat jetzt einen Namen: Tomou. Er beantwortet Fragen, schreibt Rezepte, liest Kassenzettel und sucht Angebote.' },
   { v: 51, tab: 'start', t: 'Einfacher Start', s: 'Die App zeigt am Anfang nur das Wichtigste: heutiges Essen, was ihr kochen könnt, und die Einkaufsliste. Vorrat und Wir kommen nach ein paar Tagen dazu. Unter Einstellungen, Profi-Modus, schaltest du sofort alles frei.' },
   { v: 52, tab: 'start', sel: '.discover, .merk-card', t: 'Mehr entdecken', s: 'Auf der Startseite schaltest du Vorrat, Wir oder gleich alles mit einem Tipp ein. Neu ist auch die Merkliste: Tomou sucht jede Woche den besten Preis für eure Lieblingsprodukte.' },
+  { v: 57, tab: 'vorrat', sel: '.tabbar [data-tab="vorrat"]', t: 'Fehlt was für den Plan?', s: 'Löschst du etwas aus dem Vorrat, das für ein geplantes Gericht gebraucht wird, frage ich, ob es auf die Einkaufsliste soll.' },
   { v: 56, tab: 'start', sel: '.tabbar [data-tab="start"]', t: 'Im Chat ersetzen', s: 'Schlägt Tomou im Chat ein Gericht vor, tippe auf Einplanen und wähle den Tag. Steht dort schon etwas, siehst du es und ersetzt es mit einem Tipp.' },
   { v: 53, tab: 'start', sel: '.tabbar [data-tab="start"]', t: 'Vorrat gleich am Anfang', s: 'Neue Familien können ihren Vorrat direkt beim Start per Foto, Sprache oder von Hand erfassen. So passen die Rezepte von Anfang an. Beim Start lassen sich jetzt auch mehrere Kinder eintragen.' },
   { v: 52, tab: 'topf', sel: '.tabbar [data-tab="topf"]', t: 'Andere erwähnen', s: 'Schreib bei Wir ein @ und den Anfang eines Spitznamens. Ich schlage passende Namen vor, und der Erwähnte bekommt eine Mitteilung.' },
@@ -3494,16 +3532,16 @@ function wireSwipe(root) {
     const list = b.dataset.list === 'pantry' ? 'pantry' : 'shopping'; // Vorrat: nur weg, nichts auf die Einkaufsliste
     const it = S[list].find((x) => x.id === b.dataset.swipeDel); if (!it) return;
     const el = b.closest('.swipe'); el.classList.add('gone');
-    setTimeout(() => undoable(`${it.name} gelöscht`, (s) => { s[list] = s[list].filter((x) => x.id !== it.id); }), 220);
+    setTimeout(() => { undoable(`${it.name} gelöscht`, (s) => { s[list] = s[list].filter((x) => x.id !== it.id); }); if (list === 'pantry') askPlanNeeds([it.name]); }, 220);
   }));
   root.querySelectorAll('[data-swipe-rot]').forEach((b) => (b.onclick = () => {
     const it = S.pantry.find((x) => x.id === b.dataset.swipeRot); if (!it) return;
     const el = b.closest('.swipe'); el.classList.add('gone');
     const eurV = L.valueOf(it.name, it.qty, priceOpts());
-    setTimeout(() => undoable(`${it.name} verdorben${eurV ? ` (≈ ${eur(eurV)})` : ''}, im Sparbericht notiert`, (s) => {
+    setTimeout(() => { undoable(`${it.name} verdorben${eurV ? ` (≈ ${eur(eurV)})` : ''}, im Sparbericht notiert`, (s) => {
       s.pantry = s.pantry.filter((x) => x.id !== it.id);
       s.saveLog = [...(s.saveLog || []), { id: L.uid(), kind: 'waste', date: today(), name: it.name, qty: it.qty, unit: it.unit, eur: eurV, via: 'swipe' }].slice(-500);
-    }), 220);
+    }); askPlanNeeds([it.name]); }, 220);
   }));
 }
 
