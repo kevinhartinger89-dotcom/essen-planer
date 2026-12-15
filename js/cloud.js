@@ -412,3 +412,14 @@ export async function vote(postId, option) {
   const { error } = option == null ? await c.from('poll_votes').delete().eq('post_id', postId).eq('user_id', uid()) : await c.from('poll_votes').upsert({ post_id: postId, user_id: uid(), option });
   fail(error);
 }
+
+/** Link (TikTok, YouTube, Rezeptseite) auf dem Server auslesen: Titel, Beschreibung, Vorschaubild, Rezept-Daten. */
+export async function readLink(url) {
+  const c = await client();
+  const { data } = await c.auth.getSession();
+  const r = await fetch(`${SUPABASE_URL}/functions/v1/link`, { method: 'POST', headers: { 'content-type': 'application/json', apikey: SUPABASE_ANON_KEY, authorization: `Bearer ${data.session?.access_token || ''}` }, body: JSON.stringify({ url }) });
+  if (r.status === 404) throw new Error('Links lesen ist auf dem Server noch nicht eingerichtet.');
+  const j = await r.json().catch(() => ({}));
+  if (j.error) throw new Error(j.error);
+  return j;
+}

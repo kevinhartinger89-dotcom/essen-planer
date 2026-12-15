@@ -3,7 +3,7 @@ import * as CH from './charts.js';
 import { I as IC } from './icons.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v57';
+export const APP_VERSION = 'v58';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -371,15 +371,15 @@ function chatSheet() {
     const box = sh.querySelector('[data-msgs]');
     box.innerHTML = (ui.chat.length ? '' : `<div class="bubble ai">Hallo! Frag mich alles zu Vorrat, Einkauf, Wochenplan und Rezepten. Zum Beispiel:</div>
       <div class="chat-sug">${['Wo ist Hummus?', 'Was koche ich heute?', 'Was muss diese Woche weg?', 'Wie viel kostet der Einkauf?'].map((q) => `<button class="chip" data-ask="${esc(q)}">${esc(q)}</button>`).join('')}</div>`)
-      + ui.chat.map((m, i) => m.role === 'user' ? `<div class="bubble me">${esc(m.content)}</div>`
+      + ui.chat.map((m, i) => m.role === 'user' ? `<div class="bubble me">${esc(m.shown || m.content)}</div>`
         : `<div class="bubble ai">${mdLite(m.shown)}${m.acts?.length ? `<div class="chat-acts">${m.acts.map((a, k) => { const r = L.recipeById(a.id);
           if (a.typ === 'neues_rezept' || a.typ === 'rezept') { const r = a.typ === 'rezept' ? L.recipeById(a.id) : a.r; const m = L.recipeMatch(r, S.pantry, S.family.servings);
-            return `<div class="chat-new"><b>${esc(r.emoji)} ${esc(r.name)}</b><small>${r.kcal} kcal · ${r.time} Min · ${m.missing.length ? `${m.items.length - m.missing.length} von ${m.items.length} Zutaten im Vorrat` : 'alles im Vorrat ✓'}${a.typ === 'neues_rezept' ? ' · ✨ neu' : ''}</small>
+            return `<div class="chat-new">${r.photo && a.typ === 'neues_rezept' ? `<img class="chat-thumb" src="${esc(r.photo)}" alt="">` : ''}<b>${esc(r.emoji)} ${esc(r.name)}</b><small>${r.kcal} kcal · ${r.time} Min · ${m.missing.length ? `${m.items.length - m.missing.length} von ${m.items.length} Zutaten im Vorrat` : 'alles im Vorrat ✓'}${a.typ === 'neues_rezept' ? ' · ✨ neu' : ''}</small>
               ${a.pick && !a.planned ? chatDayPick(i, k) : ''}
               <div class="rc-btns"><button class="btn small secondary" data-rc="${i}|${k}|view">Ansehen</button><button class="btn small secondary" data-rc="${i}|${k}|plan" ${a.planned ? 'disabled' : ''}>${a.planned ? `✓ ${esc(a.planned)}` : a.pick ? 'Tag wählen ▾' : '📅 Einplanen'}</button>${m.missing.length ? `<button class="btn small" data-rc="${i}|${k}|shop" ${a.shopped ? 'disabled' : ''}>${a.shopped ? '✓ im Korb' : `🛒 ${m.missing.length} fehlen → Korb`}</button>` : ''}</div></div>`; }
           const label = a.typ === 'rezept' ? `${r.emoji} ${r.name}` : a.typ === 'einplanen' ? `📅 ${r.name} ${a.datum ? `am ${dayName(a.datum)}` : ''} ${a.slot || ''}` : `🛒 ${a.name} auf die Liste`;
           return `<button class="btn small secondary" data-act-i="${i}|${k}" ${a.done ? 'disabled' : ''}>${esc(a.done || label)}</button>`; }).join('')}</div>` : ''}</div>`).join('')
-      + (ui.chatBusy ? '<div class="bubble ai"><span class="spinner"></span></div>' : '');
+      + (ui.chatBusy ? `<div class="bubble ai"><span class="spinner"></span>${ui.chatNote ? ` ${esc(ui.chatNote)}` : ''}</div>` : '');
     sh.scrollTop = sh.scrollHeight;
     box.querySelectorAll('[data-ask]').forEach((b) => (b.onclick = () => send(sh, b.dataset.ask)));
     box.querySelectorAll('[data-rc]').forEach((b) => (b.onclick = () => {
@@ -438,11 +438,24 @@ function chatSheet() {
   const send = async (sh, q) => {
     q = String(q || '').trim(); if (!q || ui.chatBusy) return;
     if (!chatReady()) return errorSheet('Kein KI-Zugang', 'Für den Chat braucht ihr einen Claude-Schlüssel (Einstellungen > KI) oder die Freigabe durch den Admin.');
-    ui.chat.push({ role: 'user', content: q }); ui.chatBusy = true; draw(sh);
+    const me = { role: 'user', content: q, shown: q }; ui.chat.push(me); ui.chatBusy = true; draw(sh);
     try {
+      // Link im Text? Auf dem Server auslesen und Tomou den Inhalt mitgeben
+      const url = /https?:\/\/[^\s<>"]+/i.exec(q)?.[0];
+      let link = null;
+      if (url && cloudEnabled && cloud.user && C.readLink) {
+        ui.chatNote = 'Ich schaue mir den Link an …'; draw(sh);
+        try { link = await C.readLink(url); } catch (e) { link = { error: e.message }; }
+        ui.chatNote = null;
+        me.content = link.error ? `${q}\n\n[Link konnte nicht gelesen werden: ${link.error}]`
+          : `${q}\n\n[Inhalt des Links (${link.source}${link.author ? `, von ${link.author}` : ''}):\nTitel: ${link.title || '-'}\nBeschreibung: ${link.text || '-'}${link.recipe ? `\nRezept-Daten der Seite: ${JSON.stringify({ name: link.recipe.name, zutaten: link.recipe.ingredients, schritte: link.recipe.steps, portionen: link.recipe.servings })}` : ''}]\n`
+            + 'Aufgabe: Prüfe, ob darin ein Rezept steckt. Wenn ja, gib es als neues_rezept zurück (Zutaten auf Katalognamen und Menge pro Erwachsenen-Portion umgerechnet, Schritte auf Deutsch). Stehen keine Zutaten drin (z. B. nur ein Video-Titel), sag das kurz und ehrlich und schlag ein dazu passendes Rezept als neues_rezept vor.';
+      }
       const msgs = ui.chat.slice(-12).map((m) => ({ role: m.role, content: m.content }));
       const raw = await chatClaude(S.settings.ai, chatSystem(chatContext(), L.catalogForPrompt()), msgs);
       const { text, acts } = chatActions(raw);
+      // Rezept aus dem Link: Vorschaubild und Quelle mitnehmen
+      if (link && !link.error) for (const a of acts) if (a.typ === 'neues_rezept') { if (link.image) a.r.photo = link.image; a.r.source = { url: link.url, by: link.author ? `@${link.author.replace(/^@/, '')} auf ${link.source}` : link.source }; }
       ui.chat.push({ role: 'assistant', content: raw, shown: text || '…', acts });
     } catch (e) { ui.chat.push({ role: 'assistant', content: 'Fehler', shown: `⚠️ ${e.message}`, acts: [] }); ui.chat = ui.chat.filter((m, i, a) => !(m.content === 'Fehler' && i < a.length - 1)); }
     ui.chatBusy = false;
@@ -1084,6 +1097,7 @@ PAGES.rezept = ({ id }) => {
   return `<button class="floating-back" data-back aria-label="Zurück"></button>
   ${imgBox(r, 'rimg detail-hero', r.kid ? '<span class="badge kid">⭐ Kind isst mit</span>' : '')}
   <h1 class="dtitle">${esc(r.name)}</h1>
+  ${r.source?.url ? `<a class="src-link" href="${esc(r.source.url)}" target="_blank" rel="noopener">↗ Original: ${esc(r.source.by || 'Link')}</a>` : ''}
   <div class="meta" style="font-size:15px"><span>🔥 ${r.kcal} kcal/Portion</span><span>💪 ${L.recipeTags(r).protein} g Eiweiß</span><span>⏱ ${r.time} Min</span>${pricesOff() ? '' : `<span class="cost">≈ ${eur(perPortion(r0, sv, swap ? { swap } : null))} pro Portion</span>`}<span>${Math.round(m.score * 100)}% im Vorrat</span></div>
   <div class="chips" style="margin-top:8px">${(() => { const t = L.recipeTags(r); return [t.vegan ? '🌱 Vegan' : t.veggie ? '🥦 Vegetarisch' : '', t.highProtein ? '💪 Viel Eiweiß' : '', t.onepot ? '🍲 One-Pot' : '', t.quick ? '⚡ Schnell' : '', t.reheat ? '🔁 Gut zum Aufwärmen' : '', t.fastfood ? '🍔 Fast Food' : '', t.salad ? '🥗 Salat' : ''].filter(Boolean).map((x) => `<span class="chip on" style="pointer-events:none">${x}</span>`).join(''); })()}</div>
   <div class="caption">Zutaten${m.missing.length ? ' · fehlt was? Antippen für Ersatz' : ''}</div>
@@ -3367,6 +3381,7 @@ const TOUR = [
   { v: 50, tab: 'start', sel: '[data-act="chat"]', t: 'Das ist Tomou', s: 'Euer Küchen-Assistent hat jetzt einen Namen: Tomou. Er beantwortet Fragen, schreibt Rezepte, liest Kassenzettel und sucht Angebote.' },
   { v: 51, tab: 'start', t: 'Einfacher Start', s: 'Die App zeigt am Anfang nur das Wichtigste: heutiges Essen, was ihr kochen könnt, und die Einkaufsliste. Vorrat und Wir kommen nach ein paar Tagen dazu. Unter Einstellungen, Profi-Modus, schaltest du sofort alles frei.' },
   { v: 52, tab: 'start', sel: '.discover, .merk-card', t: 'Mehr entdecken', s: 'Auf der Startseite schaltest du Vorrat, Wir oder gleich alles mit einem Tipp ein. Neu ist auch die Merkliste: Tomou sucht jede Woche den besten Preis für eure Lieblingsprodukte.' },
+  { v: 58, tab: 'start', sel: '.tabbar [data-tab="start"]', t: 'Rezepte aus Links', s: 'Schick Tomou im Chat einen Link von TikTok, YouTube oder einer Rezeptseite. Ich lese ihn aus und mache daraus ein eigenes Rezept mit Bild, das ihr speichern und einplanen könnt.' },
   { v: 57, tab: 'vorrat', sel: '.tabbar [data-tab="vorrat"]', t: 'Fehlt was für den Plan?', s: 'Löschst du etwas aus dem Vorrat, das für ein geplantes Gericht gebraucht wird, frage ich, ob es auf die Einkaufsliste soll.' },
   { v: 56, tab: 'start', sel: '.tabbar [data-tab="start"]', t: 'Im Chat ersetzen', s: 'Schlägt Tomou im Chat ein Gericht vor, tippe auf Einplanen und wähle den Tag. Steht dort schon etwas, siehst du es und ersetzt es mit einem Tipp.' },
   { v: 53, tab: 'start', sel: '.tabbar [data-tab="start"]', t: 'Vorrat gleich am Anfang', s: 'Neue Familien können ihren Vorrat direkt beim Start per Foto, Sprache oder von Hand erfassen. So passen die Rezepte von Anfang an. Beim Start lassen sich jetzt auch mehrere Kinder eintragen.' },
