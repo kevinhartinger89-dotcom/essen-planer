@@ -1245,3 +1245,15 @@ body.is-dragging .screen { touch-action: none; }
 .action.spin { animation: spin360 1s linear infinite; }
 @keyframes spin360 { to { transform: rotate(360deg); } }
 .seg2.shoptab button { font-size: 14px; }
+/* v62: Wochenübersicht */
+.weekov { display: block; }
+.wo-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.wo-stats div { display: flex; flex-direction: column; }
+.wo-stats .big { font-size: 22px; }
+.wo-stats small, .wo-day small { color: var(--label2); font-size: 12px; line-height: 1.25; }
+.wo-bars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 12px; align-items: end; }
+.wo-day { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.wo-bar { height: 70px; width: 100%; max-width: 26px; background: var(--fill); border-radius: 7px; display: flex; align-items: flex-end; overflow: hidden; }
+.wo-bar span { display: block; width: 100%; background: var(--tint); border-radius: 7px; }
+.wo-day .wo-k { color: var(--label); font-weight: 600; }
+.aisle-h { font-size: 12px; font-weight: 600; color: var(--label2); text-transform: uppercase; letter-spacing: .04em; margin: 10px 6px 4px; }
