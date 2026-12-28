@@ -334,3 +334,21 @@ test('Ansagen: Stückzahl bei Gemüse in Gramm wird je Stück gerechnet', () => 
   const q = Object.fromEntries(it.map((x) => [x.name, x.qty]));
   assert.equal(q.Tomaten, 300); assert.equal(q.Zwiebeln, 100); assert.equal(q.Gurke, 2); assert.equal(q.Nudeln, 500);
 });
+
+test('v60: ein Laden, zwei nur ab 20 % Ersparnis; Aldi hat Schätzpreis', async () => {
+  const L = await import('../js/logic.js');
+  assert.ok(L.STORE_KEYS.includes('aldi'));
+  const p = L.productOf('Nudeln');
+  assert.equal(L.basePrice(p, 'aldi'), p.p[1]);
+  const list = [{ id: 'a', name: 'Nudeln', qty: 500 }, { id: 'b', name: 'Gurke', qty: 1 }];
+  const one = L.chooseStores(list, {});
+  assert.equal(one.stores.length, 1);
+  // großes Angebot nur bei Edeka für Nudeln, kleines Teil -> trotzdem ein Laden, wenn < 20 %
+  const day = L.isoDate();
+  const offers = { items: [{ name: 'Nudeln', store: 'edeka', price: 0.01, from: day, until: day }] };
+  const big = [{ id: 'a', name: 'Nudeln', qty: 5000 }, { id: 'b', name: 'Hähnchenbrust', qty: 200 }];
+  const c = L.chooseStores(big, { offers, day });
+  if (c.two.gain > 0.2) assert.equal(c.stores.length, 2); else assert.equal(c.stores.length, 1);
+  const plan = L.cheapestPlan(big, { offers, day, oneStore: true });
+  assert.ok(plan.order.length <= 2 && plan.choice);
+});

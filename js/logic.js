@@ -617,7 +617,7 @@ export function recipeCost(recipe, servings = 2.5, { overrides = {}, enabled = S
   for (const [name, q] of list) {
     const p = productOf(kindOf(name));
     if (!p || !p.pack) continue;
-    const per = Math.min(...enabled.map((s) => overrides[p.name]?.[s] ?? p.p[STORE_KEYS.indexOf(s)]).filter((x) => x != null));
+    const per = Math.min(...enabled.map((s) => overrides[p.name]?.[s] ?? basePrice(p, s)).filter((x) => x != null));
     if (!isFinite(per)) continue;
     total += per / p.pack * q * servings; n++;
   }
@@ -630,14 +630,51 @@ export function priceFor(name, store, qty, overrides = {}, offers = null, day = 
   const o = offers ? activeOffer(name, store, offers, day) : null;
   if (o) return o.price * (p ? packsFor(name, qty) : 1);
   if (!p) return null;
-  const idx = STORE_KEYS.indexOf(store);
-  const per = overrides[name]?.[store] ?? p.p[idx];
+  const per = overrides[name]?.[store] ?? basePrice(p, store);
   return per * packsFor(name, qty);
 }
 
-/** Je Artikel günstigsten Laden wählen (Angebote zuerst); bei Gleichstand den Lieblingsladen. */
-export function cheapestPlan(list, { favorite = 'penny', overrides = {}, enabled = STORE_KEYS, offers = null, day = isoDate() } = {}) {
+/** Referenzpreis je Laden. Aldi hat keine eigene Spalte: Schätzung = Penny-Preis (gleiche Preisstufe), echte Preise kommen aus Angeboten oder vom Kassenzettel. */
+export function basePrice(p, store) {
+  const v = p.p[STORE_KEYS.indexOf(store)];
+  if (v != null) return v;
+  if (store === 'aldi') return p.p[1];
+  return null;
+}
+
+/** Ziel: möglichst nur ein Laden. Zwei Läden nur, wenn das gegenüber dem günstigsten Einzelladen mehr als `twoIf` (20 %) spart. */
+export function chooseStores(list, { overrides = {}, enabled = STORE_KEYS, offers = null, day = isoDate(), twoIf = 0.2, favorite = 'penny' } = {}) {
   const stores = enabled.length ? enabled : STORE_KEYS;
+  const open = list.filter((i) => !i.checked);
+  const price = {}; // name -> {store: €}
+  for (const it of open) {
+    const row = Object.fromEntries(stores.map((s) => [s, priceFor(it.name, s, it.qty, overrides, offers, day)]).filter(([, v]) => v != null));
+    const vals = Object.values(row);
+    if (!vals.length) continue;
+    // fehlt ein Preis in einem Laden (z. B. nur dort ein Angebot gefunden), dort den teuersten bekannten Preis annehmen
+    const worst = Math.max(...vals);
+    price[it.id || it.name] = Object.fromEntries(stores.map((s) => [s, row[s] ?? worst]));
+  }
+  const rows = Object.values(price);
+  const sum = (set) => rows.reduce((a, r) => a + Math.min(...set.map((s) => r[s])), 0);
+  const single = stores.map((s) => [s, sum([s])]).sort((a, b) => a[1] - b[1] || (b[0] === favorite) - (a[0] === favorite));
+  if (!single.length) return { stores: [], single: [], total: 0, two: null };
+  const [best, bestSum] = single[0];
+  let two = null;
+  for (let i = 0; i < stores.length; i++) for (let j = i + 1; j < stores.length; j++) {
+    const t = sum([stores[i], stores[j]]);
+    if (!two || t < two.total) two = { stores: [stores[i], stores[j]], total: t };
+  }
+  const gain = two && bestSum > 0 ? (bestSum - two.total) / bestSum : 0;
+  const useTwo = two && gain > twoIf;
+  return { stores: useTwo ? two.stores : [best], total: useTwo ? two.total : bestSum, single, two: two && { ...two, gain }, best, bestSum };
+}
+
+/** Je Artikel günstigsten Laden wählen (Angebote zuerst); bei Gleichstand den Lieblingsladen. */
+export function cheapestPlan(list, { favorite = 'penny', overrides = {}, enabled = STORE_KEYS, offers = null, day = isoDate(), oneStore = false } = {}) {
+  let stores = enabled.length ? enabled : STORE_KEYS;
+  const choice = oneStore ? chooseStores(list, { overrides, enabled: stores, offers, day, favorite }) : null;
+  if (choice?.stores.length) stores = choice.stores;
   const byStore = Object.fromEntries(stores.map((s) => [s, { items: [], total: 0, offers: 0 }]));
   const unknown = [];
   let total = 0, worst = 0, offerCount = 0;
@@ -655,10 +692,10 @@ export function cheapestPlan(list, { favorite = 'penny', overrides = {}, enabled
     worst += Math.max(...prices.map(([, v]) => v));
   }
   // Single-Store-Summen zum Vergleich ("alles bei X")
-  const single = Object.fromEntries(stores.map((s) => [s, list.filter((i) => !i.checked).reduce((a, i) => a + (priceFor(i.name, s, i.qty, overrides, offers, day) ?? 0), 0)]));
+  const single = choice ? Object.fromEntries(choice.single) : Object.fromEntries(stores.map((s) => [s, list.filter((i) => !i.checked).reduce((a, i) => a + (priceFor(i.name, s, i.qty, overrides, offers, day) ?? 0), 0)]));
   // Reihenfolge der Läden: wo am meisten gekauft wird, zuerst
   const order = stores.filter((s) => byStore[s].items.length).sort((a, b) => byStore[b].total - byStore[a].total);
-  return { byStore, unknown, total, saving: worst - total, single, order, offerCount };
+  return { byStore, unknown, total, saving: worst - total, single, order, offerCount, choice };
 }
 
 // ---------- Coach ----------
@@ -937,7 +974,7 @@ export function unitPrice(name, { overrides = {}, enabled = STORE_KEYS, mode = '
   const p = productOf(kindOf(name));
   if (!p || !p.pack) return null;
   // "Selbst ergänzen": nur bestätigte Preise vom Kassenzettel bzw. selbst eingetragene, keine Referenz
-  const per = Math.min(...enabled.map((s) => overrides[p.name]?.[s] ?? (mode === 'manual' ? null : p.p[STORE_KEYS.indexOf(s)])).filter((x) => x != null));
+  const per = Math.min(...enabled.map((s) => overrides[p.name]?.[s] ?? (mode === 'manual' ? null : basePrice(p, s))).filter((x) => x != null));
   return isFinite(per) ? per / p.pack : null;
 }
 /** Wert einer Menge in Euro (Schätzung über den günstigsten Laden). */
@@ -957,7 +994,7 @@ export function offerSavings(priceLog = []) {
     if (x.src !== 'bon' || !(x.price > 0)) continue;
     const n = x.n || 1;
     const p = productOf(kindOf(x.name));
-    const ref = p ? p.p[STORE_KEYS.indexOf(x.store)] : null;
+    const ref = p ? basePrice(p, x.store) : null;
     let eur = 0, how = '';
     if (x.save > 0) { eur = x.save; how = 'rabatt'; }
     else if (ref && x.price <= ref * 0.92) { eur = (ref - x.price) * n; how = 'preis'; }

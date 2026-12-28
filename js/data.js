@@ -6,7 +6,10 @@ export const STORES = {
   edeka: { name: 'Edeka', color: '#FFD400', text: '#1d3f8f' },
   penny: { name: 'Penny', color: '#CD1719', text: '#fff' },
   netto: { name: 'Netto', color: '#FFE500', text: '#d3001c' },
+  aldi: { name: 'Aldi Süd', color: '#1c3f94', text: '#fff' },
 };
+/** Getränkemärkte: eigener Reiter, Preise nur aus Prospekt-Fotos (keine Schätzung). */
+export const DRINK_STORES = { finkbeiner: { name: 'Finkbeiner', color: '#0b6b3a', text: '#fff' } };
 
 // unit: g | ml | Stk  ·  pack: Packungsgröße  ·  p: Preis je Packung [Edeka, Penny, Netto]
 export const CATALOG = [

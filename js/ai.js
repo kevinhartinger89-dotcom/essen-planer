@@ -217,7 +217,7 @@ export async function webResearch({ provider, key, searchModel }, prompt, { maxS
   return (last?.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
 }
 
-const STORE_SITES = { edeka: 'Edeka (edeka.de)', penny: 'Penny (penny.de)', netto: 'Netto Marken-Discount (netto-online.de)' };
+const STORE_SITES = { edeka: 'Edeka (edeka.de)', penny: 'Penny (penny.de)', netto: 'Netto Marken-Discount (netto-online.de)', aldi: 'Aldi Süd (aldi-sued.de, Wochenangebote)' };
 
 /** Auftrag: aktuelle Prospekt-Angebote für die Einkaufsliste. */
 export function offersPrompt({ items, stores, plz, today }) {
@@ -227,12 +227,13 @@ Prüfe für jeden Artikel unserer Einkaufsliste, ob es dort gerade oder ab den n
 ${items.map((i) => `- ${i.name}${i.pack ? ` (übliche Packung ${i.pack})` : ''}`).join('\n')}
 
 Regeln:
+- Nimm die offiziellen Angebotsseiten der Händler (z. B. aldi-sued.de/produkte/wochenangebote, penny.de/angebote, netto-online.de/angebote, edeka.de mit Marktsuche). Keine Prospekt-Portale wie kaufDA oder meinprospekt.
 - Nur echte Angebote, die du auf der Seite des Händlers oder in seinem offiziellen Prospekt gefunden hast. Nichts schätzen, nichts erfinden.
 - Angebote gelten oft nur regional. Bevorzuge Angebote für die Region der Postleitzahl.
 - Kein Schweinefleisch.
 - Antworte am Ende NUR mit JSON in genau diesem Format:
 {"angebote": [{"artikel": "Nudeln", "laden": "penny", "produkt": "Barilla Spaghetti 500 g", "preis": 0.99, "menge": "500 g", "gueltig_von": "2026-12-07", "gueltig_bis": "2026-12-12", "quelle": "https://..."}], "hinweis": "kurzer Hinweis, z. B. was nicht gefunden wurde"}
-- "artikel" ist genau der Name aus unserer Liste, "laden" ist edeka, penny oder netto, Datum als JJJJ-MM-TT.
+- "artikel" ist genau der Name aus unserer Liste, "laden" ist edeka, penny, netto oder aldi, Datum als JJJJ-MM-TT.
 - Wenn du für einen Artikel nichts findest, lass ihn einfach weg.`;
 }
 
@@ -355,6 +356,24 @@ export const RECEIPT_PROMPT = `Das ist ein Kassenzettel aus einem deutschen Supe
 Antworte nur mit JSON:
 {"laden":"penny|edeka|netto|anderer","datum":"JJJJ-MM-TT","artikel":[{"bon":"Text wie auf dem Bon","name":"verständlicher deutscher Produktname, z. B. Gurke, Spätzle, Hummus, Champignons braun","menge":1,"einheit":"Stk|g|ml","preis_gesamt":0.66,"preis_stueck":0.66,"packung":"150 g","basis":true,"rabatt":0}]}
 Regeln: Pfand, Tüten und Rabattzeilen weglassen (Rabatt vom Artikelpreis abziehen und den abgezogenen Betrag in "rabatt" eintragen, z. B. 0.50; auch "Sie sparen", Coupons, App-Preise und Aktionsrabatte; sonst 0). "2 x 0,66" heißt menge 2. Bei Gewichtsware (z. B. 0,512 kg) menge in g. "packung" = Größe einer Packung laut Bon, falls erkennbar (z. B. "150 g", "1 l"), sonst leer. "basis": true nur bei einer schlichten Grundzutat (Naturjoghurt, Gurke, Mehl, Hähnchenbrust); false bei einem bestimmten Fertig- oder Markenprodukt (z. B. Fruchtjoghurt "Joghurt mit der Ecke", Tiefkühlpizza, Snacks, Getränke) – dann "name" genau benennen, z. B. "Joghurt mit der Ecke", nicht nur "Joghurt". Gleiche Bonzeilen zusammenfassen und menge = Anzahl Packungen. Nichts erfinden; Unleserliches weglassen.`;
+
+export const DRINKS_PROMPT = (today) => `Heute ist ${today}. Das ist ein Foto aus dem Prospekt oder vom Regal eines Getränkemarkts (z. B. Finkbeiner).
+Lies alle Getränke mit Preis. Antworte nur mit JSON:
+{"gueltig_von":"JJJJ-MM-TT oder null","gueltig_bis":"JJJJ-MM-TT oder null","getraenke":[{"produkt":"Marke und Sorte, z. B. Gerolsteiner Sprudel","gebinde":"12 x 0,7 l Glas","preis":5.99,"pfand":3.30,"angebot":true}]}
+Regeln: Preis ohne Pfand. Pfand nur, wenn auf dem Bild steht, sonst null. "angebot" true, wenn es als Angebot/Aktion markiert ist. Gültigkeit nur, wenn auf dem Bild ein Zeitraum steht. Nichts erfinden, Unleserliches weglassen.`;
+
+/** Ein Bild lesen und JSON zurückgeben (Kassenzettel, Getränke-Prospekt). */
+export async function readImageJson(blob, { key }, prompt, listKey) {
+  if (!key && !proxy) throw new Error('Das liest Tomou. Dafür braucht ihr einen Claude-Schlüssel (Einstellungen > KI) oder die Freigabe.');
+  const data = await imageToBase64(blob, 1800);
+  const { url, headers } = await claudeTarget(key);
+  const body = { model: resolveModel('claude', 'claude-sonnet-5-5'), max_tokens: 4000, output_config: { effort: 'low' },
+    messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } }, { type: 'text', text: prompt }] }] };
+  const { res, j } = await post(url, headers, body);
+  if (!res.ok) throw new Error(explainError(res.status, j.error?.message));
+  if (j.stop_reason === 'refusal') throw new Error('Das Foto ließ sich nicht lesen. Bitte ein schärferes Foto versuchen.');
+  return extractJson((j.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(''), listKey);
+}
 
 export async function readReceipt(blob, { provider, key }) {
   if (key ? provider !== 'claude' : !proxy) throw new Error('Den Kassenzettel liest Claude. Dafür braucht ihr einen Claude-Schlüssel (Einstellungen > KI) oder die Freigabe.');
