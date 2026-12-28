@@ -3,7 +3,7 @@ import * as CH from './charts.js';
 import { I as IC } from './icons.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v60';
+export const APP_VERSION = 'v61';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive, readImageJson, DRINKS_PROMPT } from './ai.js';
@@ -3394,13 +3394,16 @@ function shopSuggestSheet(items, title, dishes = 0, haveCount = 0, tips = {}, en
     mode ||= stockAge() > 14 ? 'all' : 'stock';
     const reopen = (m) => { closeSheet(true); setTimeout(() => shopSuggestSheet(null, title, dishes, haveCount, tips, entries, m), 300); };
     items = mode === 'all' ? L.shoppingDelta(entries, [], S.shopping) : L.shoppingDelta(entries, S.pantry, S.shopping);
-    if (!items.length && mode === 'stock') {
-      // alles angeblich im Vorrat: trotzdem fragen, ob der Bestand stimmt
-      return stockAskSheet(title, () => reopen('all'));
-    }
-    ui.shopModeBar = { mode, reopen };
+    if (!items.length && mode === 'stock' && entries.length > 1) return stockAskSheet(title, () => reopen('all'));
+    // Portionen vorher einstellen (ein Gericht): ändert auch die Portionen im Wochenplan
+    const servingsTo = entries.length === 1 ? (sv) => {
+      const e = entries[0];
+      if (e.id && S.plan.some((x) => x.id === e.id)) commit((st) => { st.plan = st.plan.map((x) => (x.id === e.id ? { ...x, servings: sv } : x)); });
+      closeSheet(true); setTimeout(() => shopSuggestSheet(null, title, dishes, haveCount, tips, [{ ...e, servings: sv }], mode), 300);
+    } : null;
+    ui.shopModeBar = { mode, reopen, servingsTo, servings: entries.length === 1 ? (entries[0].servings || S.family.servings) : null };
   } else ui.shopModeBar = null;
-  if (!items.length) return toast(dishes ? 'Alles im Vorrat ✓' : 'Nichts geplant');
+  if (!items.length && !ui.shopModeBar?.servingsTo) return toast(dishes ? 'Alles im Vorrat ✓' : 'Nichts geplant');
   const list = items.map((x) => ({ ...x, id: L.uid(), unit: L.unitOf(x.name), checked: false }));
   // Improvisieren: Was es als Ersatz im Vorrat gibt, wird erst mal nicht gekauft
   const skip = new Set(list.filter((x) => tips[x.name]?.alt).map((x) => x.name));
@@ -3409,6 +3412,7 @@ function shopSuggestSheet(items, title, dishes = 0, haveCount = 0, tips = {}, en
   const plan = shopPlan(list);
   const first = plan.order[0];
   sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Später</button><h3>Einkaufsvorschlag</h3><span style="width:60px"></span></div>
+    ${ui.shopModeBar?.servingsTo ? `<div class="group" style="margin-bottom:10px"><div class="row"><div class="main"><b>Portionen</b><div class="s">Mengen werden danach umgerechnet</div></div><div class="stepper"><button data-sv="-1" aria-label="weniger">−</button><span>${String(ui.shopModeBar.servings).replace('.', ',')}</span><button data-sv="1" aria-label="mehr">＋</button></div></div></div>` : ''}
     ${ui.shopModeBar ? `<div class="caption" style="margin-top:0">Auf den Vorrat verlassen?</div><div class="seg2"><button data-smode="stock" class="${ui.shopModeBar.mode === 'stock' ? 'on' : ''}">Vorrat abziehen</button><button data-smode="all" class="${ui.shopModeBar.mode === 'all' ? 'on' : ''}">Alles kaufen</button></div>
     <p class="footnote" style="margin:4px 0 8px">${S.pantryChecked ? `Vorrat zuletzt geprüft vor ${stockAge() === 0 ? 'weniger als einem Tag' : stockAge() === 1 ? '1 Tag' : `${stockAge()} Tagen`}.` : 'Der Vorrat wurde noch nie geprüft.'} ${ui.shopModeBar.mode === 'all' ? 'Alle Zutaten kommen auf die Liste.' : 'Nur was im Vorrat fehlt, kommt auf die Liste.'}</p>` : ''}
     <p class="footnote" style="margin:0 0 6px">${esc(title)}: ${haveCount && ui.shopModeBar?.mode !== 'all' ? `${haveCount} Zutaten habt ihr schon, ` : ''}${list.length} ${ui.shopModeBar?.mode === 'all' ? 'einkaufen' : 'fehlen'}.${first ? ` Am günstigsten zuerst zu <b>${STORES[first].name}</b>.` : ''}</p>
@@ -3417,9 +3421,11 @@ function shopSuggestSheet(items, title, dishes = 0, haveCount = 0, tips = {}, en
     ${plan.unknown.length ? `<div class="caption">Ohne Preis</div><div class="group">${plan.unknown.map((it) => `<div class="row"><div class="main">${esc(it.name)}</div><span class="val">${L.fmtQty(it.qty, it.unit)}</span></div>`).join('')}</div>` : ''}
     ${plan.order.length > 1 ? `<p class="footnote">Alles in einem Laden: ${Object.entries(plan.single).sort((a, b) => a[1] - b[1]).map(([s, v]) => `${STORES[s].name} ${eur(v)}`).join(' · ')}</p>` : ''}
     ${Object.keys(tips).length ? '<p class="footnote">Tippe auf eine Zutat, um sie wegzulassen oder doch zu kaufen.</p>' : ''}
-    <div class="btns"><button class="btn" data-add>🛒 ${list.length - skip.size} auf die Einkaufsliste</button></div>
+    ${!list.length ? `<div class="empty-state" style="padding:14px 0"><div class="e">✅</div>Laut Vorrat ist für ${esc(title)} alles da.<br>Stimmt das nicht, tippe oben auf „Alles kaufen“.</div>` : ''}
+    <div class="btns"><button class="btn" data-add>${list.length ? `🛒 ${list.length - skip.size} auf die Einkaufsliste` : 'Passt, alles da'}</button></div>
     <p class="footnote">${plan.offerCount ? '🏷️ = gefundenes Angebot. ' : ''}Sonst Schätzpreise.${searchReady() ? ' Aktuelle Angebote prüfst du in der Einkaufsliste.' : ''}</p>`, (sh) => {
     const addBtn = sh.querySelector('[data-add]');
+    sh.querySelectorAll('[data-sv]').forEach((b) => (b.onclick = () => { const v = Math.max(0.5, Math.min(20, ui.shopModeBar.servings + 0.5 * Number(b.dataset.sv))); ui.shopModeBar.servingsTo(v); }));
     sh.querySelectorAll('[data-smode]').forEach((b) => (b.onclick = () => { if (b.dataset.smode !== ui.shopModeBar.mode) ui.shopModeBar.reopen(b.dataset.smode); }));
     sh.querySelectorAll('[data-sug]').forEach((row) => (row.onclick = () => {
       const n = row.dataset.sug;
@@ -3430,7 +3436,7 @@ function shopSuggestSheet(items, title, dishes = 0, haveCount = 0, tips = {}, en
     addBtn.onclick = () => {
       closeSheet();
       const buy = list.filter((x) => !skip.has(x.name));
-      if (!buy.length) return toast('Alles klar, ohne Einkauf');
+      if (!buy.length) return toast(list.length ? 'Alles klar, ohne Einkauf' : 'Eingeplant · alles im Vorrat ✓');
       // Nur die Differenz kommt dazu; steht etwas schon auf der Liste, wird die Menge erhöht
       commit((st) => { st.shopping = L.mergeShopping(st.shopping, buy.map(({ name, qty, unit, for: f }) => ({ name, qty, unit, for: f })), 'sum'); });
       toast(`${buy.length} Zutaten auf der Einkaufsliste`);
@@ -3518,6 +3524,7 @@ const TOUR = [
   { v: 50, tab: 'start', sel: '[data-act="chat"]', t: 'Das ist Tomou', s: 'Euer Küchen-Assistent hat jetzt einen Namen: Tomou. Er beantwortet Fragen, schreibt Rezepte, liest Kassenzettel und sucht Angebote.' },
   { v: 51, tab: 'start', t: 'Einfacher Start', s: 'Die App zeigt am Anfang nur das Wichtigste: heutiges Essen, was ihr kochen könnt, und die Einkaufsliste. Vorrat und Wir kommen nach ein paar Tagen dazu. Unter Einstellungen, Profi-Modus, schaltest du sofort alles frei.' },
   { v: 52, tab: 'start', sel: '.discover, .merk-card', t: 'Mehr entdecken', s: 'Auf der Startseite schaltest du Vorrat, Wir oder gleich alles mit einem Tipp ein. Neu ist auch die Merkliste: Tomou sucht jede Woche den besten Preis für eure Lieblingsprodukte.' },
+  { v: 61, tab: 'plan', sel: '.tabbar [data-tab="plan"]', t: 'Erst Portionen, dann Einkauf', s: 'Nach dem Einplanen stellst du im Einkaufsvorschlag oben die Portionen ein. Die Mengen rechnen sich sofort um, und der Wochenplan übernimmt die Portionen.' },
   { v: 60, tab: 'einkauf', sel: '.tabbar [data-tab="einkauf"]', t: 'Wo einkaufen? Ein Laden reicht', s: 'Oben in der Einkaufsliste siehst du, wo alles am günstigsten ist, jetzt auch mit Aldi Süd. Zwei Läden schlage ich nur vor, wenn das mehr als 20 % spart. Mit 🔄 hole ich die aktuellen Angebote. Neu ist auch der Reiter Getränke für Finkbeiner.' },
   { v: 59, tab: 'einkauf', sel: '.tabbar [data-tab="einkauf"]', t: 'Vorrat abziehen oder alles kaufen', s: 'Beim Einkaufsvorschlag entscheidest du, ob der Vorrat abgezogen wird oder alles auf die Liste kommt. Jede Woche frage ich, ob der Vorrat noch stimmt. Die Liste kannst du unten ganz leeren.' },
   { v: 58, tab: 'start', sel: '.tabbar [data-tab="start"]', t: 'Rezepte aus Links', s: 'Schick Tomou im Chat einen Link von TikTok, YouTube oder einer Rezeptseite. Ich lese ihn aus und mache daraus ein eigenes Rezept mit Bild, das ihr speichern und einplanen könnt.' },
