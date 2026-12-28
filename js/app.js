@@ -3,7 +3,7 @@ import * as CH from './charts.js';
 import { I as IC } from './icons.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v58';
+export const APP_VERSION = 'v59';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive } from './ai.js';
@@ -622,7 +622,7 @@ function aheadSheet(focus = freshItems().map(({ i }) => i.name)) {
       commit((s) => { s.plan.push(...entries); });
       const delta = L.shoppingDelta(entries, S.pantry, S.shopping);
       toast(`${entries.length} Mahlzeiten geplant`);
-      if (delta.length) setTimeout(() => shopSuggestSheet(delta, 'Für eure nächsten Mahlzeiten', entries.length), 380);
+      setTimeout(() => shopSuggestSheet(delta, 'Für eure nächsten Mahlzeiten', entries.length, 0, {}, entries), 380);
     };
     sh.querySelector('[data-ai]')?.addEventListener('click', () => { closeSheet(true); claudeRecipes(focus); });
   });
@@ -916,7 +916,8 @@ VIEWS.einkauf = () => {
     ${S.settings.hideDone !== false ? '' : `<div class="group">${done.map((it) => row(it, null)).join('')}</div>`}
     <p class="footnote">Abgehakt = im Wagen. In den Vorrat kommt es erst beim Abschließen.</p>` : ''}
   ${S.shopping.length ? `<div class="btns two"><button class="btn" data-act="finish-shop">✅ Abschließen</button><label class="btn secondary" style="display:flex;align-items:center;justify-content:center;gap:6px">🧾 Kassenzettel<input type="file" accept="image/*" data-receipt hidden></label></div>
-    <p class="footnote center">Kassenzettel: Tomou liest Artikel und echte Preise, du bestätigst vor dem Buchen.</p>` : ''}`;
+    <p class="footnote center">Kassenzettel: Tomou liest Artikel und echte Preise, du bestätigst vor dem Buchen.</p>
+    <div class="btns"><button class="btn secondary danger-text" data-act="shop-clear">🗑 Ganze Liste leeren</button></div>` : ''}`;
 };
 
 /** Preisplan der Einkaufsliste inkl. gefundener Angebote. */
@@ -956,7 +957,7 @@ PAGES.familie = () => {
   <div class="group">${ui.members ? ui.members.map((x) => `<div class="row"><div class="avatar" style="width:40px;height:40px">${x.avatar ? `<img src="${esc(x.avatar)}" alt="" style="width:100%;height:100%;object-fit:cover">` : esc((x.name || '?')[0])}</div>
     <div class="main"><div class="t">${esc(x.name || 'Ohne Namen')}${x.me ? ' <span class="footnote" style="margin:0">(du)</span>' : ''}</div><div class="s">${agoText(x.last_seen)}</div></div>
     ${agoText(x.last_seen) === 'gerade aktiv' ? '<span class="badge green">aktiv</span>' : ''}</div>`).join('') : '<div class="row"><span class="spinner" style="border-color:var(--fill);border-top-color:var(--tint)"></span></div>'}</div>
-  <div class="group" style="margin-top:12px"><button class="row chev" data-act="price-mode"><div class="ic" style="background:var(--fill)">💶</div><div class="main">Preise<div class="s">${PRICE_MODES[priceMode()].t}</div></div></button></div>
+  <div class="group" style="margin-top:12px"><button class="row chev" data-act="price-mode"><div class="ic" style="background:var(--fill)">💶</div><div class="main">Preise<div class="s">${PRICE_MODES[priceMode()].t}</div></div></button><button class="row chev" data-act="stock-every"><div class="ic" style="background:var(--fill)">🧺</div><div class="main">Vorrat prüfen lassen<div class="s">${STOCK_EVERY[stockEvery()]} · tippen zum Ändern</div></div></button><button class="row chev" data-act="stock-check"><div class="ic" style="background:var(--fill)">✅</div><div class="main">Vorrat jetzt prüfen</div></button></div>
   <div class="group" style="margin-top:12px"><button class="row chev" data-push="kinder"><div class="ic" style="background:var(--fill)">🧒</div><div class="main">Kinder & Kinder-Modus<div class="s">${(S.family.kids || []).length ? esc(S.family.kids.map((k) => k.name).join(', ')) : 'noch keine Kinder angelegt'}</div></div></button></div>
   <div class="caption">Zuletzt eingetragene Gerichte</div>
   ${recent.length ? `<div class="group">${recent.map((e) => { const r = L.recipeById(e.recipeId); return r ? `<button class="row" data-plan-entry="${e.id}"><div class="ic" style="background:var(--fill)">${r.emoji}</div><div class="main"><div class="t">${esc(r.name)}</div><div class="s">${esc(e.by || '?')} · ${whenText(e.at)}${e.auto ? ' · automatisch' : ''} → ${dayName(e.date)} ${e.slot}</div></div></button>` : ''; }).join('')}</div>` : '<p class="footnote">Ab jetzt steht hier, wer welches Gericht wann eingetragen hat.</p>'}`;
@@ -1177,7 +1178,7 @@ PAGES.settings = () => {
   <div class="group" style="margin-bottom:12px"><button class="row" data-act="pro-toggle"><div class="ic" style="background:var(--fill)">🚀</div><div class="main">Profi-Modus<div class="s">${isPro() ? 'Alle Funktionen sind an' : 'Schaltet sofort alle Funktionen frei: Vorrat, Wir, Coach, Angebote und mehr'}</div></div><span class="toggle ${isPro() ? 'on' : ''}"></span></button></div>
   <div class="group" style="margin-bottom:12px"><button class="row chev" data-act="tour-start"><div class="ic" style="background:var(--fill)">🎓</div><div class="main">Einführung starten<div class="s">mit Stimme, alles Schritt für Schritt</div></div></button>
     <button class="row" data-act="tour-offer-toggle"><div class="main">Einführung & Neues anbieten<div class="s">beim Öffnen, wenn es etwas Neues gibt</div></div><span class="toggle ${tourState().off ? '' : 'on'}"></span></button>
-    <button class="row chev" data-act="price-mode"><div class="ic" style="background:var(--fill)">💶</div><div class="main">Preise<div class="s">${PRICE_MODES[priceMode()].t}</div></div></button></div>
+    <button class="row chev" data-act="price-mode"><div class="ic" style="background:var(--fill)">💶</div><div class="main">Preise<div class="s">${PRICE_MODES[priceMode()].t}</div></div></button><button class="row chev" data-act="stock-every"><div class="ic" style="background:var(--fill)">🧺</div><div class="main">Vorrat prüfen lassen<div class="s">${STOCK_EVERY[stockEvery()]} · tippen zum Ändern</div></div></button><button class="row chev" data-act="stock-check"><div class="ic" style="background:var(--fill)">✅</div><div class="main">Vorrat jetzt prüfen</div></button></div>
   <div class="group" style="margin-bottom:12px"><button class="row chev" data-push="kinder"><div class="ic" style="background:var(--fill)">🧒</div><div class="main">Kinder & Kinder-Modus<div class="s">${(S.family.kids || []).length ? esc(S.family.kids.map((k) => k.name).join(', ')) : 'Kinder anlegen, die sich Essen wünschen dürfen'}</div></div></button><button class="row chev" data-push="favoriten"><div class="ic" style="background:var(--fill)">♥</div><div class="main">Meine Favoriten</div></button></div>
   ${cloud.user ? `<div class="group">
     <button class="row chev" data-push="familie"><div class="ic" style="background:var(--fill)">👨‍👩‍👧</div><div class="main">Familie & Aktivität</div></button>
@@ -1390,6 +1391,8 @@ function maybeAskTaste() {
     // Steht gerade ein anderes Fenster offen, beim nächsten Mal nochmal versuchen
     if (!S.family.priceMode && !ui.priceAsked && isPro()) { ui.priceAsked = true; setTimeout(() => { if (document.querySelector('.sheet:not(.out)') || ui.auth) ui.priceAsked = false; else priceModeSheet(true); }, 900); return; }
     if (needPantryAsk() && !ui.pantryAsk) { ui.pantryAsk = true; setTimeout(() => { if (!document.querySelector('.sheet:not(.out), .kids, .ck, .tour') && !ui.auth) pantryAskSheet(); }, 900); return; }
+    // Regelmäßig nachfragen, ob der Vorrat noch stimmt (Standard: jede Woche)
+    if (stockEvery() && S.pantry.length && stockAge() >= stockEvery() && !ui.stockAsked) { ui.stockAsked = true; setTimeout(() => { if (document.querySelector('.sheet:not(.out), .kids, .ck, .tour') || ui.auth) { ui.stockAsked = false; return; } stockCheckSheet(); }, 2200); return; }
     // Einmal nach dem Update: ganzen Plan gegen den Vorrat prüfen (Anton hatte vorher schon Dinge gelöscht)
     if (!modeState().planCheck57 && S.plan.some((e) => !e.cooked && e.date >= today()) && !ui.planCheck) { ui.planCheck = true; setTimeout(() => { if (document.querySelector('.sheet:not(.out), .kids, .ck, .tour') || ui.auth) { ui.planCheck = false; return; } saveMode({ planCheck57: true }); askPlanNeeds(null, { title: 'Plan-Check: Das fehlt noch' }); }, 2500); return; }
     if ((S.family.priceMode || ui.priceAsked || !isPro()) && !ui.tourAsked) { ui.tourAsked = true; setTimeout(() => { if (document.querySelector('.sheet:not(.out), .kids, .ck, .tour') || ui.auth) ui.tourAsked = false; else maybeOfferTour(); }, 1200); }
@@ -1512,6 +1515,39 @@ function askPlanNeeds(names, { title = 'Fehlt jetzt für euren Plan' } = {}) {
     sh.querySelector('[data-yes]').onclick = () => { closeSheet(); commit((st) => { st.shopping = L.mergeShopping(st.shopping, rows.map((x) => ({ name: x.name, qty: Math.round(x.short * 100) / 100, for: [...x.ids] }))); }); toast(`${rows.length === 1 ? rows[0].name : `${rows.length} Artikel`} auf der Einkaufsliste`); };
     sh.querySelector('[data-no]').onclick = () => closeSheet();
   }, 900);
+}
+
+/** Alles steht angeblich im Vorrat: fragen, ob das stimmt. */
+function stockAskSheet(title, buyAll) {
+  const sh = sheet(`<div class="quick-start"><div class="wv">🧺</div><h2>Laut Vorrat ist alles da</h2>
+    <p class="footnote center" style="margin-top:-4px">Für ${esc(title)} habt ihr laut App alles im Haus. Stimmt das noch?</p>
+    <div class="btns" style="margin-top:12px"><button class="btn" data-ok>Ja, alles da</button><button class="btn secondary" data-all>Nein, alles einkaufen</button><button class="btn secondary" data-check>Vorrat jetzt prüfen</button></div></div>`);
+  sh.querySelector('[data-ok]').onclick = () => { closeSheet(); toast('Eingeplant · alles im Vorrat ✓'); };
+  sh.querySelector('[data-all]').onclick = () => buyAll();
+  sh.querySelector('[data-check]').onclick = () => { closeSheet(true); setTimeout(() => stockCheckSheet(), 300); };
+}
+
+/** „Stimmt euer Vorrat noch?“: alles durchgehen, Weg-Markiertes entfernen. Erinnerung je nach Einstellung (Standard: alle 7 Tage). */
+const STOCK_EVERY = { 3: 'alle 3 Tage', 7: 'jede Woche', 14: 'alle 2 Wochen', 0: 'nie' };
+const stockEvery = () => (S.settings.stockEvery ?? 7);
+function stockCheckSheet() {
+  const items = [...S.pantry].sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  const gone = new Set();
+  if (!items.length) { commit((st) => { st.pantryChecked = Date.now(); }); return toast('Der Vorrat ist leer'); }
+  const sh = sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Später</button><h3>Stimmt der Vorrat?</h3><span style="width:60px"></span></div>
+    <p class="footnote" style="margin:0 0 8px">Tippe an, was nicht mehr da ist. Der Rest bleibt.</p>
+    <div class="group" data-list>${items.map((it) => `<button class="row" data-g="${it.id}" style="width:100%;text-align:left"><span class="check on"></span><div class="ic" style="background:var(--fill)">${prodIcon(it.name)}</div><div class="main"><div class="t">${esc(it.name)}</div></div><span class="val">${esc(L.fmtQty(it.qty, it.unit))}</span></button>`).join('')}</div>
+    <div class="btns"><button class="btn" data-done>Alles stimmt</button></div>
+    <p class="footnote">Erinnerung: ${STOCK_EVERY[stockEvery()]}. Ändern unter Einstellungen.</p>`);
+  const btn = sh.querySelector('[data-done]');
+  sh.querySelectorAll('[data-g]').forEach((r) => (r.onclick = () => { const id = r.dataset.g; gone.has(id) ? gone.delete(id) : gone.add(id); r.classList.toggle('off', gone.has(id)); r.querySelector('.check').classList.toggle('on', !gone.has(id)); btn.textContent = gone.size ? `${gone.size} entfernen, Rest stimmt` : 'Alles stimmt'; }));
+  btn.onclick = () => {
+    const names = items.filter((x) => gone.has(x.id)).map((x) => x.name);
+    closeSheet();
+    commit((st) => { st.pantry = st.pantry.filter((x) => !gone.has(x.id)); st.pantryChecked = Date.now(); });
+    toast(names.length ? `${names.length} aus dem Vorrat entfernt` : 'Danke, Vorrat geprüft ✓');
+    if (names.length) askPlanNeeds(names);
+  };
 }
 
 function undoable(msg, fn) {
@@ -1654,6 +1690,9 @@ const ACT = {
   'cheat-day': () => cheatDaySheet(),
   'cheat-today': () => cheatSheet(today(), 'Abend'),
   taste: () => tasteSheet(false),
+  'stock-every': () => { const order = [7, 14, 0, 3]; const next = order[(order.indexOf(stockEvery()) + 1) % order.length]; commit((st) => { st.settings.stockEvery = next; }); toast(`Vorrat prüfen: ${STOCK_EVERY[next]}`); },
+  'stock-check': () => stockCheckSheet(),
+  'shop-clear': () => { const n = S.shopping.length; undoable(`Einkaufsliste geleert (${n} Artikel)`, (st) => { st.shopping = []; }); },
   'finish-shop': () => { const done = S.shopping.filter((i) => i.checked); if (!done.length) return toast('Noch nichts abgehakt. Hake ab, was im Wagen ist, oder nimm den Kassenzettel.'); finishSheet(done.map((i) => { const p = L.productOf(i.name); return { name: i.name, qty: p ? L.packsFor(i.name, i.qty) * p.pack : i.qty, unit: i.unit, shopId: i.id }; }), {}); },
   chat: () => chatSheet(),
   search: () => searchSheet(),
@@ -1709,7 +1748,7 @@ const ACT = {
   },
   'soon-to-shop': () => {
     const entries = S.plan.filter((e) => nextDays().includes(e.date));
-    shopSuggestSheet(L.shoppingDelta(entries, S.pantry, S.shopping), `Für die nächsten ${S.settings.shopDays} Tage`, entries.length);
+    shopSuggestSheet(null, `Für die nächsten ${S.settings.shopDays} Tage`, entries.length, 0, {}, entries);
   },
   'select-all': () => { const list = photoList.filter((p) => p.kind === 'vorrat'); ui.selected = ui.selected.size === list.length ? new Set() : new Set(list.map((p) => p.id)); render(); },
   'delete-photos': async () => {
@@ -1847,9 +1886,9 @@ const ACT = {
   'plan-slot': (b) => pickRecipe(b.dataset.date, b.dataset.slot),
   'missing-to-shop': (b) => {
     const r = L.withSwap(L.recipeById(b.dataset.id), S.recipeSwap?.[b.dataset.id]);
-    const m = L.recipeMatch(r, S.pantry, ui.servings?.[r.id] ?? S.family.servings);
-    commit((s) => { s.shopping = L.mergeShopping(s.shopping, m.missing.map((x) => ({ name: x.name, qty: x.need - x.have }))); });
-    toast(`${m.missing.length} Zutaten auf der Einkaufsliste`);
+    const sv = ui.servings?.[r.id] ?? S.family.servings;
+    const m = L.recipeMatch(r, S.pantry, sv);
+    shopSuggestSheet(null, r.name, 1, m.items.filter((x) => x.ok).length, {}, [{ recipeId: b.dataset.id, servings: sv, swap: S.recipeSwap?.[b.dataset.id], date: today() }]);
   },
   'log-weight': () => {
     const v = Number(String(document.getElementById('newkg').value).replace(',', '.'));
@@ -3256,16 +3295,29 @@ function planRecipeSheet(recipeId) {
 function afterPlanned(recipeId, servings, swap = null, quiet = false) {
   const r = L.withSwap(L.recipeById(recipeId), swap);
   const m = L.recipeMatch(r, S.pantry, servings);
-  if (!m.missing.length) return quiet || toast('Eingeplant · alles im Vorrat ✓');
-  // Mengen für alle kommenden Gerichte zusammenrechnen, minus was schon auf der Liste steht
-  const delta = L.shoppingDelta(S.plan.filter((e) => e.date >= today()), S.pantry, S.shopping, r.ing.map(([n]) => n));
-  if (!delta.length) return quiet || toast('Eingeplant · Fehlendes steht schon auf der Liste');
+  if (quiet && !m.missing.length) return;
+  // Nur dieses Gericht: fragt „Vorrat abziehen oder alles kaufen?“ (der Vorrat stimmt nicht immer)
+  const entry = S.plan.filter((e) => e.recipeId === recipeId && e.date >= today() && !e.cooked).slice(-1);
+  const entries = entry.length ? entry : [{ recipeId, servings, swap, date: today() }];
   const tips = Object.fromEntries(L.improvise(r, S.pantry, servings).map((x) => [x.name, x]));
-  setTimeout(() => shopSuggestSheet(delta, r.name, 1, m.items.filter((x) => x.ok).length, tips), 320);
+  setTimeout(() => shopSuggestSheet(null, r.name, 1, m.items.filter((x) => x.ok).length, tips, entries), 320);
 }
 
 /** Einkaufsvorschlag: fehlende Zutaten mit dem günstigsten Laden, wichtigster Laden zuerst. */
-function shopSuggestSheet(items, title, dishes = 0, haveCount = 0, tips = {}) {
+/** Wie verlässlich ist der Vorrat? Tage seit der letzten Prüfung (oder seit der letzten Buchung). */
+const stockAge = () => Math.floor((Date.now() - (S.pantryChecked || 0)) / 864e5);
+/** Einkaufsvorschlag. entries = geplante Gerichte: dann fragt der Vorschlag „Vorrat abziehen oder alles kaufen?“. */
+function shopSuggestSheet(items, title, dishes = 0, haveCount = 0, tips = {}, entries = null, mode = null) {
+  if (entries) {
+    mode ||= stockAge() > 14 ? 'all' : 'stock';
+    const reopen = (m) => { closeSheet(true); setTimeout(() => shopSuggestSheet(null, title, dishes, haveCount, tips, entries, m), 300); };
+    items = mode === 'all' ? L.shoppingDelta(entries, [], S.shopping) : L.shoppingDelta(entries, S.pantry, S.shopping);
+    if (!items.length && mode === 'stock') {
+      // alles angeblich im Vorrat: trotzdem fragen, ob der Bestand stimmt
+      return stockAskSheet(title, () => reopen('all'));
+    }
+    ui.shopModeBar = { mode, reopen };
+  } else ui.shopModeBar = null;
   if (!items.length) return toast(dishes ? 'Alles im Vorrat ✓' : 'Nichts geplant');
   const list = items.map((x) => ({ ...x, id: L.uid(), unit: L.unitOf(x.name), checked: false }));
   // Improvisieren: Was es als Ersatz im Vorrat gibt, wird erst mal nicht gekauft
@@ -3275,7 +3327,9 @@ function shopSuggestSheet(items, title, dishes = 0, haveCount = 0, tips = {}) {
   const plan = shopPlan(list);
   const first = plan.order[0];
   sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Später</button><h3>Einkaufsvorschlag</h3><span style="width:60px"></span></div>
-    <p class="footnote" style="margin:0 0 6px">${esc(title)}: ${haveCount ? `${haveCount} Zutaten habt ihr schon, ` : ''}${list.length} fehlen.${first ? ` Am günstigsten zuerst zu <b>${STORES[first].name}</b>.` : ''}</p>
+    ${ui.shopModeBar ? `<div class="caption" style="margin-top:0">Auf den Vorrat verlassen?</div><div class="seg2"><button data-smode="stock" class="${ui.shopModeBar.mode === 'stock' ? 'on' : ''}">Vorrat abziehen</button><button data-smode="all" class="${ui.shopModeBar.mode === 'all' ? 'on' : ''}">Alles kaufen</button></div>
+    <p class="footnote" style="margin:4px 0 8px">${S.pantryChecked ? `Vorrat zuletzt geprüft vor ${stockAge() === 0 ? 'weniger als einem Tag' : stockAge() === 1 ? '1 Tag' : `${stockAge()} Tagen`}.` : 'Der Vorrat wurde noch nie geprüft.'} ${ui.shopModeBar.mode === 'all' ? 'Alle Zutaten kommen auf die Liste.' : 'Nur was im Vorrat fehlt, kommt auf die Liste.'}</p>` : ''}
+    <p class="footnote" style="margin:0 0 6px">${esc(title)}: ${haveCount && ui.shopModeBar?.mode !== 'all' ? `${haveCount} Zutaten habt ihr schon, ` : ''}${list.length} ${ui.shopModeBar?.mode === 'all' ? 'einkaufen' : 'fehlen'}.${first ? ` Am günstigsten zuerst zu <b>${STORES[first].name}</b>.` : ''}</p>
     ${plan.order.map((s, i) => `<div class="store-h"><span class="store-logo" style="background:${STORES[s].color};color:${STORES[s].text}">${STORES[s].name.toUpperCase()}</span><span class="footnote" style="margin:0">${i + 1}. Stopp${plan.byStore[s].offers ? ` · ${plan.byStore[s].offers} im Angebot` : ''}</span><span class="sum">${eur(plan.byStore[s].total)}</span></div>
       <div class="group">${plan.byStore[s].items.map((it) => `<button class="row sug ${skip.has(it.name) ? 'off' : ''}" data-sug="${esc(it.name)}" style="width:100%;text-align:left"><span class="check ${skip.has(it.name) ? '' : 'on'}"></span><div class="ic">${prodIcon(it.name, true)}</div><div class="main"><div class="t">${esc(it.name)}</div><div class="s">${L.productOf(it.name) ? `${it.packs}× ${L.fmtQty(L.productOf(it.name).pack, L.productOf(it.name).unit)}` : L.fmtQty(it.qty, it.unit)}${it.offer ? ` · 🏷️ ${offerWhen(it.offer)}` : ''}</div>${tipLine(tips[it.name], it)}</div><span class="val">${eur(it.price)}</span></button>`).join('')}</div>`).join('')}
     ${plan.unknown.length ? `<div class="caption">Ohne Preis</div><div class="group">${plan.unknown.map((it) => `<div class="row"><div class="main">${esc(it.name)}</div><span class="val">${L.fmtQty(it.qty, it.unit)}</span></div>`).join('')}</div>` : ''}
@@ -3284,6 +3338,7 @@ function shopSuggestSheet(items, title, dishes = 0, haveCount = 0, tips = {}) {
     <div class="btns"><button class="btn" data-add>🛒 ${list.length - skip.size} auf die Einkaufsliste</button></div>
     <p class="footnote">${plan.offerCount ? '🏷️ = gefundenes Angebot. ' : ''}Sonst Schätzpreise.${searchReady() ? ' Aktuelle Angebote prüfst du in der Einkaufsliste.' : ''}</p>`, (sh) => {
     const addBtn = sh.querySelector('[data-add]');
+    sh.querySelectorAll('[data-smode]').forEach((b) => (b.onclick = () => { if (b.dataset.smode !== ui.shopModeBar.mode) ui.shopModeBar.reopen(b.dataset.smode); }));
     sh.querySelectorAll('[data-sug]').forEach((row) => (row.onclick = () => {
       const n = row.dataset.sug;
       if (skip.has(n)) skip.delete(n); else skip.add(n);
@@ -3381,6 +3436,7 @@ const TOUR = [
   { v: 50, tab: 'start', sel: '[data-act="chat"]', t: 'Das ist Tomou', s: 'Euer Küchen-Assistent hat jetzt einen Namen: Tomou. Er beantwortet Fragen, schreibt Rezepte, liest Kassenzettel und sucht Angebote.' },
   { v: 51, tab: 'start', t: 'Einfacher Start', s: 'Die App zeigt am Anfang nur das Wichtigste: heutiges Essen, was ihr kochen könnt, und die Einkaufsliste. Vorrat und Wir kommen nach ein paar Tagen dazu. Unter Einstellungen, Profi-Modus, schaltest du sofort alles frei.' },
   { v: 52, tab: 'start', sel: '.discover, .merk-card', t: 'Mehr entdecken', s: 'Auf der Startseite schaltest du Vorrat, Wir oder gleich alles mit einem Tipp ein. Neu ist auch die Merkliste: Tomou sucht jede Woche den besten Preis für eure Lieblingsprodukte.' },
+  { v: 59, tab: 'einkauf', sel: '.tabbar [data-tab="einkauf"]', t: 'Vorrat abziehen oder alles kaufen', s: 'Beim Einkaufsvorschlag entscheidest du, ob der Vorrat abgezogen wird oder alles auf die Liste kommt. Jede Woche frage ich, ob der Vorrat noch stimmt. Die Liste kannst du unten ganz leeren.' },
   { v: 58, tab: 'start', sel: '.tabbar [data-tab="start"]', t: 'Rezepte aus Links', s: 'Schick Tomou im Chat einen Link von TikTok, YouTube oder einer Rezeptseite. Ich lese ihn aus und mache daraus ein eigenes Rezept mit Bild, das ihr speichern und einplanen könnt.' },
   { v: 57, tab: 'vorrat', sel: '.tabbar [data-tab="vorrat"]', t: 'Fehlt was für den Plan?', s: 'Löschst du etwas aus dem Vorrat, das für ein geplantes Gericht gebraucht wird, frage ich, ob es auf die Einkaufsliste soll.' },
   { v: 56, tab: 'start', sel: '.tabbar [data-tab="start"]', t: 'Im Chat ersetzen', s: 'Schlägt Tomou im Chat ein Gericht vor, tippe auf Einplanen und wähle den Tag. Steht dort schon etwas, siehst du es und ersetzt es mit einem Tipp.' },
@@ -4444,9 +4500,9 @@ function readInviteFromUrl() {
 const COACH_FIELDS = ['sex', 'age', 'height', 'weight', 'goal', 'start', 'activity', 'log', 'avatar', 'meals'];
 const coachOf = (m) => Object.fromEntries(COACH_FIELDS.map((k) => [k, m[k] ?? null]));
 const sharedOf = (st) => ({
-  pantry: st.pantry, shopping: st.shopping, plan: st.plan, history: st.history.slice(-200), favorites: st.favorites, avoid: st.avoid || [], swipes: (st.swipes || []).slice(-400), favBy: st.favBy || {}, recipeSwap: st.recipeSwap || {}, saveLog: (st.saveLog || []).slice(-500), myRecipes: st.myRecipes || [], priceLog: (st.priceLog || []).slice(-600), offers: st.offers, watch: st.watch, watchRun: st.watchRun || 0,
+  pantry: st.pantry, shopping: st.shopping, plan: st.plan, history: st.history.slice(-200), favorites: st.favorites, avoid: st.avoid || [], swipes: (st.swipes || []).slice(-400), favBy: st.favBy || {}, recipeSwap: st.recipeSwap || {}, pantryChecked: st.pantryChecked || 0, saveLog: (st.saveLog || []).slice(-500), myRecipes: st.myRecipes || [], priceLog: (st.priceLog || []).slice(-600), offers: st.offers, watch: st.watch, watchRun: st.watchRun || 0,
   family: { kidName: st.family.kidName, kids: st.family.kids || [], servings: st.family.servings, dislikes: st.family.dislikes, cuisines: st.family.cuisines ?? null, cuisineNote: st.family.cuisineNote || '' },
-  settings: { shopDays: st.settings.shopDays, favorite: st.settings.favorite, stores: st.settings.stores, priceOverrides: st.settings.priceOverrides, plz: st.settings.plz, searchModel: st.settings.searchModel, clever: st.settings.clever, cheatDay: st.settings.cheatDay ?? '' },
+  settings: { shopDays: st.settings.shopDays, favorite: st.settings.favorite, stores: st.settings.stores, priceOverrides: st.settings.priceOverrides, plz: st.settings.plz, searchModel: st.settings.searchModel, clever: st.settings.clever, cheatDay: st.settings.cheatDay ?? '', stockEvery: st.settings.stockEvery ?? 7 },
 });
 
 function applyShared(doc, ai) {
@@ -4454,6 +4510,7 @@ function applyShared(doc, ai) {
     for (const k of ['pantry', 'shopping', 'plan', 'history', 'favorites', 'avoid', 'swipes', 'saveLog', 'watch', 'myRecipes', 'priceLog']) if (Array.isArray(doc[k])) S[k] = doc[k];
     if (doc.favBy && typeof doc.favBy === 'object') S.favBy = doc.favBy;
     if (doc.recipeSwap && typeof doc.recipeSwap === 'object') S.recipeSwap = doc.recipeSwap;
+    if (doc.pantryChecked) S.pantryChecked = Math.max(S.pantryChecked || 0, doc.pantryChecked);
     if (doc.watchRun) S.watchRun = Math.max(S.watchRun || 0, doc.watchRun);
     if (doc.offers && typeof doc.offers === 'object') S.offers = { checked: 0, plz: '', hint: '', items: [], ...doc.offers };
     cleanState();

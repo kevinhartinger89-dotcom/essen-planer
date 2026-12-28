@@ -1233,3 +1233,9 @@ body.is-dragging .screen { touch-action: none; }
 /* v58: Rezept aus Link */
 .chat-thumb { width: 100%; max-height: 180px; object-fit: cover; border-radius: 10px; margin-bottom: 6px; }
 .src-link { display: inline-block; margin: -4px 0 10px; font-size: 14px; color: var(--tint); text-decoration: none; }
+/* v59: Vorrat abziehen oder alles kaufen */
+.seg2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 3px; border-radius: 12px; background: var(--fill); }
+.seg2 button { padding: 9px 6px; border-radius: 9px; font-size: 15px; font-weight: 600; color: var(--label2); }
+.seg2 button.on { background: var(--card, #fff); color: var(--label); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.danger-text { color: var(--red) !important; }
+.row.off .t { text-decoration: line-through; color: var(--label2); }
