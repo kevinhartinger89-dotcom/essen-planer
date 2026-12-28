@@ -880,13 +880,15 @@ export function shoppingDelta(plan, pantry, shopping, names = null) {
 /** Reihenfolge im Laden: so läuft man typischerweise durch den Markt. */
 export const AISLES = ['Obst & Gemüse', 'Brot', 'Trocken', 'Konserven', 'Fleisch & Fisch', 'Kühlregal', 'Tiefkühl', 'Sonstiges'];
 const aisleOf = (name) => productOf(name)?.cat || 'Sonstiges';
-export function byAisle(items) {
-  const rank = (it) => { const i = AISLES.indexOf(aisleOf(it.name)); return i < 0 ? AISLES.length : i; };
+/** order = eigener Laufweg der Familie (je Laden einstellbar), sonst der typische. */
+export function byAisle(items, order = AISLES) {
+  const ord = order?.length ? order : AISLES;
+  const rank = (it) => { const i = ord.indexOf(aisleOf(it.name)); return i < 0 ? ord.length : i; };
   return [...items].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'de'));
 }
-export function aisleGroups(items) {
+export function aisleGroups(items, order = AISLES) {
   const groups = new Map();
-  for (const it of byAisle(items)) { const c = aisleOf(it.name); if (!groups.has(c)) groups.set(c, []); groups.get(c).push(it); }
+  for (const it of byAisle(items, order)) { const c = aisleOf(it.name); if (!groups.has(c)) groups.set(c, []); groups.get(c).push(it); }
   return [...groups.entries()];
 }
 
@@ -1103,4 +1105,23 @@ export function badName(raw = '') {
     if (hay.some((h) => h.includes(s)) && !ALLOW_INSIDE.some((ok) => hay.some((h) => h.includes(ok)) && ok.includes(s))) return 'Bitte einen freundlichen Namen ohne anstößige Wörter wählen.';
   }
   return '';
+}
+
+/** Wochenübersicht: je Tag kcal und Eiweiß pro Person (Mittag + Abend), Kosten für alle Portionen. */
+export function weekSummary(days, plan, { overrides = {}, enabled = STORE_KEYS } = {}) {
+  const per = days.map((d) => {
+    const es = plan.filter((e) => e.date === d && !e.leftover && recipeById(e.recipeId));
+    let kcal = 0, protein = 0, cost = 0, veggie = 0;
+    for (const e of es) {
+      const r = recipeById(e.recipeId);
+      const t = recipeTags(r);
+      kcal += r.kcal || 0; protein += t.protein; if (t.veggie) veggie++;
+      cost += recipeCost(r, e.servings || 2.5, { overrides, enabled, ing: ingOf(r, e) }).total;
+    }
+    return { date: d, meals: es.length, kcal: Math.round(kcal), protein: Math.round(protein), cost: Math.round(cost * 100) / 100, veggie };
+  });
+  const withMeals = per.filter((x) => x.meals);
+  const sum = (k) => per.reduce((a, x) => a + x[k], 0);
+  const avg = (k) => (withMeals.length ? Math.round(withMeals.reduce((a, x) => a + x[k], 0) / withMeals.length) : 0);
+  return { days: per, meals: sum('meals'), cost: Math.round(sum('cost') * 100) / 100, kcalAvg: avg('kcal'), proteinAvg: avg('protein'), veggie: sum('veggie') };
 }

@@ -3,7 +3,7 @@ import * as CH from './charts.js';
 import { I as IC } from './icons.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v60';
+export const APP_VERSION = 'v62';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
 import { useProxy, proxyActive, readImageJson, DRINKS_PROMPT } from './ai.js';
@@ -771,6 +771,7 @@ VIEWS.plan = () => {
   <div class="navbar" style="margin-bottom:10px"><button class="btn small secondary" data-act="week-prev">‹ Vorher</button><button class="link" data-act="week-today" style="color:inherit;text-align:center"><b>${ui.weekOffset === 0 ? 'Ab heute' : ui.weekOffset === 1 ? 'Nächste 7 Tage' : ui.weekOffset > 0 ? `In ${ui.weekOffset} Wochen` : 'Vergangen'}</b><div class="footnote" style="margin:0">${shortDate(days[0])} – ${shortDate(days[6])}${ui.weekOffset ? ' · zu heute' : ''}</div></button><button class="btn small secondary" data-act="week-next">Nächste ›</button></div>
   ${soon.length ? `<button class="btn" data-act="soon-to-shop" style="margin-bottom:10px">🛒 Einkauf ${n === 1 ? 'heute' : `nächste ${n} Tage`}: ${soon.length} Zutaten</button>` : ''}
   ${missing.length > soon.length ? `<button class="btn secondary" data-act="plan-to-shop" style="margin-bottom:12px">Ganze Woche: ${missing.length} Zutaten auf die Liste</button>` : ''}
+  ${weekOverview(days)}
   <div class="week">${days.map((d, i) => `
     <div class="day ${d === today() ? 'today' : ''}" style="animation-delay:${i * 0.04}s">
       <div class="dh"><b>${new Date(d + 'T12:00').toLocaleDateString('de-DE', { weekday: 'long' })}${L.isCheatDay(d, S.settings.cheatDay) ? ' <span class="cheat-badge">🍕 Cheat Day</span>' : ''}</b><span>${new Date(d + 'T12:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}</span></div>
@@ -906,17 +907,17 @@ VIEWS.einkauf = () => {
   ${ui.shopView === 'laden' ? `
     ${plan.order.map((s, i) => [s, plan.byStore[s], i]).map(([s, v, i]) => `
       <div class="store-h"><span class="store-logo" style="background:${STORES[s].color};color:${STORES[s].text}">${STORES[s].name.toUpperCase()}</span><span class="footnote" style="margin:0">${i === 0 && plan.order.length > 1 ? '1. Stopp · ' : i > 0 ? `${i + 1}. Stopp · ` : ''}${v.items.length} Artikel${v.offers ? ` · ${v.offers} im Angebot` : ''}</span>${pricesOff() ? '' : `<span class="sum">${eur(v.total)}</span>`}</div>
-      <div class="group">${L.byAisle(v.items).map((it) => row(it, it.price, it.offer)).join('')}</div>`).join('')}
+      ${L.aisleGroups(v.items, aisleOrder(s)).map(([cat, items]) => `<div class="aisle-h">${esc(cat)}</div><div class="group">${items.map((it) => row(it, it.price, it.offer)).join('')}</div>`).join('')}`).join('')}
     ${plan.unknown.length ? `<div class="caption">Ohne Preis (irgendwo)</div><div class="group">${plan.unknown.map((it) => row(it, null)).join('')}</div>` : ''}
     ${open.length && singles.length > 1 && !pricesOff() ? `<div class="caption">Alles in einem Laden</div><div class="group plain">${singles.map(([s, v], i) => `<div class="row"><div class="main">${STORES[s].name}${i === 0 ? ' <span class="badge green">günstigster</span>' : ''}</div><span class="val">${eur(v)}</span></div>`).join('')}</div>
     <p class="footnote">🏷️ = Angebot, das Tomou im Netz gefunden hat, mit Quelle (tippen zeigt sie). Alle anderen Preise sind Schätzungen aus typischen Prospekt- und Regalpreisen, keine Live-Preise. Eigene Preise unter Einstellungen > Preise.</p>` : ''}
-  ` : `${L.aisleGroups(open).map(([cat, items]) => `<div class="caption">${esc(cat)}</div><div class="group">${items.map((it) => row(it, null)).join('')}</div>`).join('')}`}
+  ` : `${L.aisleGroups(open, aisleOrder(plan.order[0])).map(([cat, items]) => `<div class="caption">${esc(cat)}</div><div class="group">${items.map((it) => row(it, null)).join('')}</div>`).join('')}`}
   ${done.length ? `<div class="caption" style="display:flex;justify-content:space-between;align-items:center"><span>Erledigt (${done.length})</span><button class="link" data-act="toggle-done" style="font-size:15px;text-transform:none">${S.settings.hideDone !== false ? 'Einblenden' : 'Ausblenden'}</button></div>
     ${S.settings.hideDone !== false ? '' : `<div class="group">${done.map((it) => row(it, null)).join('')}</div>`}
     <p class="footnote">Abgehakt = im Wagen. In den Vorrat kommt es erst beim Abschließen.</p>` : ''}
   ${S.shopping.length ? `<div class="btns two"><button class="btn" data-act="finish-shop">✅ Abschließen</button><label class="btn secondary" style="display:flex;align-items:center;justify-content:center;gap:6px">🧾 Kassenzettel<input type="file" accept="image/*" data-receipt hidden></label></div>
     <p class="footnote center">Kassenzettel: Tomou liest Artikel und echte Preise, du bestätigst vor dem Buchen.</p>
-    <div class="btns"><button class="btn secondary danger-text" data-act="shop-clear">🗑 Ganze Liste leeren</button></div>` : ''}`;
+    <div class="btns two"><button class="btn secondary" data-act="aisle-edit">🧭 Laufweg im Laden</button><button class="btn secondary danger-text" data-act="shop-clear">🗑 Liste leeren</button></div>` : ''}`;
 };
 
 /** Preisplan der Einkaufsliste inkl. gefundener Angebote: ein Laden, zwei nur ab 20 % Ersparnis. */
@@ -924,6 +925,21 @@ function shopPlan(list) {
   return L.cheapestPlan(list, { favorite: S.settings.favorite, overrides: S.settings.priceOverrides, enabled: S.settings.stores, offers: S.offers, day: today(), oneStore: true });
 }
 const pct = (x) => `${Math.round(x * 100)} %`;
+/** Laufweg je Laden (Familie stellt ihn einmal ein), sonst typische Reihenfolge. */
+const aisleOrder = (store) => S.settings.aisles?.[store] || S.settings.aisles?.all || L.AISLES;
+function aisleSheet(store = ui.aisleStore || S.settings.stores[0] || 'penny') {
+  ui.aisleStore = store;
+  const ord = [...aisleOrder(store)].filter((c) => c !== 'Sonstiges');
+  const save = (o) => commit((st) => { st.settings.aisles = { ...(st.settings.aisles || {}), [store]: [...o, 'Sonstiges'] }; });
+  const sh = sheet(`<div class="hdr"><span style="width:60px"></span><h3>Laufweg im Laden</h3><button data-close style="color:var(--blue);font-weight:600">Fertig</button></div>
+    <p class="footnote" style="margin:0 0 8px">So sortiert die App die Einkaufsliste: in der Reihenfolge, in der du durch den Laden gehst. Mit den Pfeilen verschieben.</p>
+    <div class="chips" style="margin-bottom:10px">${(S.settings.stores || []).map((k) => `<button class="chip ${k === store ? 'on' : ''}" data-ast="${k}">${esc(STORES[k].name)}</button>`).join('')}</div>
+    <div class="group">${ord.map((c, i) => `<div class="row"><div class="ic" style="background:var(--fill)">${i + 1}</div><div class="main">${esc(c)}</div><button class="btn small secondary" data-mv="${i}|-1" ${i ? '' : 'disabled'} aria-label="nach oben">↑</button><button class="btn small secondary" data-mv="${i}|1" ${i < ord.length - 1 ? '' : 'disabled'} aria-label="nach unten" style="margin-left:6px">↓</button></div>`).join('')}</div>
+    <div class="btns"><button class="btn secondary" data-reset>Typische Reihenfolge</button></div>`);
+  sh.querySelectorAll('[data-ast]').forEach((b) => (b.onclick = () => { closeSheet(true); setTimeout(() => aisleSheet(b.dataset.ast), 250); }));
+  sh.querySelectorAll('[data-mv]').forEach((b) => (b.onclick = () => { const [i, d] = b.dataset.mv.split('|').map(Number); const o = [...ord]; [o[i], o[i + d]] = [o[i + d], o[i]]; save(o); closeSheet(true); setTimeout(() => aisleSheet(store), 200); }));
+  sh.querySelector('[data-reset]').onclick = () => { commit((st) => { const a = { ...(st.settings.aisles || {}) }; delete a[store]; st.settings.aisles = a; }); closeSheet(true); setTimeout(() => aisleSheet(store), 200); };
+}
 /** „Wo, was, wann“: Empfehlung oben auf der Einkaufsliste, mit Refresh der Angebote. */
 function whereCard(plan, open) {
   const c = plan.choice || { stores: plan.order, single: [] };
@@ -1859,6 +1875,8 @@ const ACT = {
   'show-offers': () => offersSheet(),
   'watch-add': () => watchEditSheet(),
   'drink-add': () => drinkAddSheet(),
+  'aisle-edit': () => aisleSheet(shopPlan(S.shopping).order[0]),
+  'week-overview': () => { ui.weekOpen = !ui.weekOpen; render(); },
   'watch-all': () => {
     if (!searchReady()) return errorSheet('Preissuche braucht Tomou', 'Trag in den Einstellungen unter „KI“ deinen Claude-Schlüssel ein.');
     runWatch(S.watch.map((w) => w.id), true);
@@ -3394,13 +3412,16 @@ function shopSuggestSheet(items, title, dishes = 0, haveCount = 0, tips = {}, en
     mode ||= stockAge() > 14 ? 'all' : 'stock';
     const reopen = (m) => { closeSheet(true); setTimeout(() => shopSuggestSheet(null, title, dishes, haveCount, tips, entries, m), 300); };
     items = mode === 'all' ? L.shoppingDelta(entries, [], S.shopping) : L.shoppingDelta(entries, S.pantry, S.shopping);
-    if (!items.length && mode === 'stock') {
-      // alles angeblich im Vorrat: trotzdem fragen, ob der Bestand stimmt
-      return stockAskSheet(title, () => reopen('all'));
-    }
-    ui.shopModeBar = { mode, reopen };
+    if (!items.length && mode === 'stock' && entries.length > 1) return stockAskSheet(title, () => reopen('all'));
+    // Portionen vorher einstellen (ein Gericht): ändert auch die Portionen im Wochenplan
+    const servingsTo = entries.length === 1 ? (sv) => {
+      const e = entries[0];
+      if (e.id && S.plan.some((x) => x.id === e.id)) commit((st) => { st.plan = st.plan.map((x) => (x.id === e.id ? { ...x, servings: sv } : x)); });
+      closeSheet(true); setTimeout(() => shopSuggestSheet(null, title, dishes, haveCount, tips, [{ ...e, servings: sv }], mode), 300);
+    } : null;
+    ui.shopModeBar = { mode, reopen, servingsTo, servings: entries.length === 1 ? (entries[0].servings || S.family.servings) : null };
   } else ui.shopModeBar = null;
-  if (!items.length) return toast(dishes ? 'Alles im Vorrat ✓' : 'Nichts geplant');
+  if (!items.length && !ui.shopModeBar?.servingsTo) return toast(dishes ? 'Alles im Vorrat ✓' : 'Nichts geplant');
   const list = items.map((x) => ({ ...x, id: L.uid(), unit: L.unitOf(x.name), checked: false }));
   // Improvisieren: Was es als Ersatz im Vorrat gibt, wird erst mal nicht gekauft
   const skip = new Set(list.filter((x) => tips[x.name]?.alt).map((x) => x.name));
@@ -3409,6 +3430,7 @@ function shopSuggestSheet(items, title, dishes = 0, haveCount = 0, tips = {}, en
   const plan = shopPlan(list);
   const first = plan.order[0];
   sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Später</button><h3>Einkaufsvorschlag</h3><span style="width:60px"></span></div>
+    ${ui.shopModeBar?.servingsTo ? `<div class="group" style="margin-bottom:10px"><div class="row"><div class="main"><b>Portionen</b><div class="s">Mengen werden danach umgerechnet</div></div><div class="stepper"><button data-sv="-1" aria-label="weniger">−</button><span>${String(ui.shopModeBar.servings).replace('.', ',')}</span><button data-sv="1" aria-label="mehr">＋</button></div></div></div>` : ''}
     ${ui.shopModeBar ? `<div class="caption" style="margin-top:0">Auf den Vorrat verlassen?</div><div class="seg2"><button data-smode="stock" class="${ui.shopModeBar.mode === 'stock' ? 'on' : ''}">Vorrat abziehen</button><button data-smode="all" class="${ui.shopModeBar.mode === 'all' ? 'on' : ''}">Alles kaufen</button></div>
     <p class="footnote" style="margin:4px 0 8px">${S.pantryChecked ? `Vorrat zuletzt geprüft vor ${stockAge() === 0 ? 'weniger als einem Tag' : stockAge() === 1 ? '1 Tag' : `${stockAge()} Tagen`}.` : 'Der Vorrat wurde noch nie geprüft.'} ${ui.shopModeBar.mode === 'all' ? 'Alle Zutaten kommen auf die Liste.' : 'Nur was im Vorrat fehlt, kommt auf die Liste.'}</p>` : ''}
     <p class="footnote" style="margin:0 0 6px">${esc(title)}: ${haveCount && ui.shopModeBar?.mode !== 'all' ? `${haveCount} Zutaten habt ihr schon, ` : ''}${list.length} ${ui.shopModeBar?.mode === 'all' ? 'einkaufen' : 'fehlen'}.${first ? ` Am günstigsten zuerst zu <b>${STORES[first].name}</b>.` : ''}</p>
@@ -3417,9 +3439,11 @@ function shopSuggestSheet(items, title, dishes = 0, haveCount = 0, tips = {}, en
     ${plan.unknown.length ? `<div class="caption">Ohne Preis</div><div class="group">${plan.unknown.map((it) => `<div class="row"><div class="main">${esc(it.name)}</div><span class="val">${L.fmtQty(it.qty, it.unit)}</span></div>`).join('')}</div>` : ''}
     ${plan.order.length > 1 ? `<p class="footnote">Alles in einem Laden: ${Object.entries(plan.single).sort((a, b) => a[1] - b[1]).map(([s, v]) => `${STORES[s].name} ${eur(v)}`).join(' · ')}</p>` : ''}
     ${Object.keys(tips).length ? '<p class="footnote">Tippe auf eine Zutat, um sie wegzulassen oder doch zu kaufen.</p>' : ''}
-    <div class="btns"><button class="btn" data-add>🛒 ${list.length - skip.size} auf die Einkaufsliste</button></div>
+    ${!list.length ? `<div class="empty-state" style="padding:14px 0"><div class="e">✅</div>Laut Vorrat ist für ${esc(title)} alles da.<br>Stimmt das nicht, tippe oben auf „Alles kaufen“.</div>` : ''}
+    <div class="btns"><button class="btn" data-add>${list.length ? `🛒 ${list.length - skip.size} auf die Einkaufsliste` : 'Passt, alles da'}</button></div>
     <p class="footnote">${plan.offerCount ? '🏷️ = gefundenes Angebot. ' : ''}Sonst Schätzpreise.${searchReady() ? ' Aktuelle Angebote prüfst du in der Einkaufsliste.' : ''}</p>`, (sh) => {
     const addBtn = sh.querySelector('[data-add]');
+    sh.querySelectorAll('[data-sv]').forEach((b) => (b.onclick = () => { const v = Math.max(0.5, Math.min(20, ui.shopModeBar.servings + 0.5 * Number(b.dataset.sv))); ui.shopModeBar.servingsTo(v); }));
     sh.querySelectorAll('[data-smode]').forEach((b) => (b.onclick = () => { if (b.dataset.smode !== ui.shopModeBar.mode) ui.shopModeBar.reopen(b.dataset.smode); }));
     sh.querySelectorAll('[data-sug]').forEach((row) => (row.onclick = () => {
       const n = row.dataset.sug;
@@ -3430,7 +3454,7 @@ function shopSuggestSheet(items, title, dishes = 0, haveCount = 0, tips = {}, en
     addBtn.onclick = () => {
       closeSheet();
       const buy = list.filter((x) => !skip.has(x.name));
-      if (!buy.length) return toast('Alles klar, ohne Einkauf');
+      if (!buy.length) return toast(list.length ? 'Alles klar, ohne Einkauf' : 'Eingeplant · alles im Vorrat ✓');
       // Nur die Differenz kommt dazu; steht etwas schon auf der Liste, wird die Menge erhöht
       commit((st) => { st.shopping = L.mergeShopping(st.shopping, buy.map(({ name, qty, unit, for: f }) => ({ name, qty, unit, for: f })), 'sum'); });
       toast(`${buy.length} Zutaten auf der Einkaufsliste`);
@@ -3518,6 +3542,9 @@ const TOUR = [
   { v: 50, tab: 'start', sel: '[data-act="chat"]', t: 'Das ist Tomou', s: 'Euer Küchen-Assistent hat jetzt einen Namen: Tomou. Er beantwortet Fragen, schreibt Rezepte, liest Kassenzettel und sucht Angebote.' },
   { v: 51, tab: 'start', t: 'Einfacher Start', s: 'Die App zeigt am Anfang nur das Wichtigste: heutiges Essen, was ihr kochen könnt, und die Einkaufsliste. Vorrat und Wir kommen nach ein paar Tagen dazu. Unter Einstellungen, Profi-Modus, schaltest du sofort alles frei.' },
   { v: 52, tab: 'start', sel: '.discover, .merk-card', t: 'Mehr entdecken', s: 'Auf der Startseite schaltest du Vorrat, Wir oder gleich alles mit einem Tipp ein. Neu ist auch die Merkliste: Tomou sucht jede Woche den besten Preis für eure Lieblingsprodukte.' },
+  { v: 62, tab: 'plan', sel: '.weekov', alt: '.tabbar [data-tab="plan"]', t: 'Wochenübersicht', s: 'Im Wochenplan siehst du oben, was die Woche kostet und wie viele Kalorien und wie viel Eiweiß pro Tag zusammenkommen. Antippen zeigt jeden Tag einzeln.' },
+  { v: 62, tab: 'einkauf', sel: '[data-act="aisle-edit"]', alt: '.tabbar [data-tab="einkauf"]', t: 'Laufweg im Laden', s: 'Die Einkaufsliste ist nach Bereichen im Laden sortiert. Unter „Laufweg im Laden“ stellst du für jeden Markt ein, in welcher Reihenfolge du durchgehst.' },
+  { v: 61, tab: 'plan', sel: '.tabbar [data-tab="plan"]', t: 'Erst Portionen, dann Einkauf', s: 'Nach dem Einplanen stellst du im Einkaufsvorschlag oben die Portionen ein. Die Mengen rechnen sich sofort um, und der Wochenplan übernimmt die Portionen.' },
   { v: 60, tab: 'einkauf', sel: '.tabbar [data-tab="einkauf"]', t: 'Wo einkaufen? Ein Laden reicht', s: 'Oben in der Einkaufsliste siehst du, wo alles am günstigsten ist, jetzt auch mit Aldi Süd. Zwei Läden schlage ich nur vor, wenn das mehr als 20 % spart. Mit 🔄 hole ich die aktuellen Angebote. Neu ist auch der Reiter Getränke für Finkbeiner.' },
   { v: 59, tab: 'einkauf', sel: '.tabbar [data-tab="einkauf"]', t: 'Vorrat abziehen oder alles kaufen', s: 'Beim Einkaufsvorschlag entscheidest du, ob der Vorrat abgezogen wird oder alles auf die Liste kommt. Jede Woche frage ich, ob der Vorrat noch stimmt. Die Liste kannst du unten ganz leeren.' },
   { v: 58, tab: 'start', sel: '.tabbar [data-tab="start"]', t: 'Rezepte aus Links', s: 'Schick Tomou im Chat einen Link von TikTok, YouTube oder einer Rezeptseite. Ich lese ihn aus und mache daraus ein eigenes Rezept mit Bild, das ihr speichern und einplanen könnt.' },
@@ -3638,6 +3665,26 @@ function nextMealCard() {
         ? `${m.missing.length ? `<button class="btn secondary" data-act="nm-shop" data-id="${r.id}" data-sv="${sv}">Fehlendes besorgen</button>` : `<button class="btn secondary" data-open-recipe="${r.id}">Rezept</button>`}<button class="btn" data-act="nm-cook" data-entry="${e.id}">Gekocht</button>`
         : `<button class="btn secondary" data-open-recipe="${r.id}">Rezept</button><button class="btn" data-act="nm-plan" data-id="${r.id}">Für heute einplanen</button>`}</div>
     </div></div>`;
+}
+
+/** Wochenübersicht im Wochenplan: Kosten, kcal und Eiweiß je Tag (pro Person, nur Mittag + Abend). */
+function weekOverview(days) {
+  const w = L.weekSummary(days, S.plan, { overrides: S.settings.priceOverrides, enabled: S.settings.stores });
+  if (!w.meals) return '';
+  const m = S.family.members?.find((x) => x.id === S.activeMember) || S.family.members?.[0];
+  const t = m ? L.calorieTarget(m) : null;
+  const max = Math.max(...w.days.map((x) => x.kcal), t ? t.target * 0.7 : 0, 1);
+  const open = ui.weekOpen;
+  return `<button class="card weekov" data-act="week-overview" style="width:100%;text-align:left;margin-bottom:12px">
+    <div style="display:flex;justify-content:space-between;align-items:baseline"><b>Wochenübersicht</b><span class="footnote" style="margin:0">${open ? 'weniger ▴' : 'mehr ▾'}</span></div>
+    <div class="wo-stats">
+      ${pricesOff() ? '' : `<div><span class="big">${eur(w.cost)}</span><small>Kosten, ${w.meals} Essen</small></div>`}
+      <div><span class="big">${w.kcalAvg}</span><small>kcal pro Tag und Person</small></div>
+      <div><span class="big">${w.proteinAvg} g</span><small>Eiweiß pro Tag</small></div>
+    </div>
+    ${open ? `<div class="wo-bars">${w.days.map((x) => { const dt = new Date(x.date + 'T12:00'); return `<div class="wo-day"><div class="wo-bar"><span style="height:${Math.round(x.kcal / max * 100)}%"></span></div><small>${dt.toLocaleDateString('de-DE', { weekday: 'short' })}</small><small class="wo-k">${x.kcal || '–'}</small>${pricesOff() ? '' : `<small class="wo-c">${x.cost ? eur(x.cost) : '&nbsp;'}</small>`}</div>`; }).join('')}</div>
+    <p class="footnote" style="margin:8px 0 0">Nur Mittag und Abend, Frühstück und Snacks zählen nicht mit.${t ? ` Dein Tagesziel sind ${t.target} kcal insgesamt.` : ''} ${w.veggie ? `${w.veggie} von ${w.meals} Essen sind vegetarisch.` : ''} Kosten sind Schätzpreise für alle Portionen.</p>` : ''}
+  </button>`;
 }
 
 function weekStrip() {
@@ -4585,7 +4632,7 @@ const coachOf = (m) => Object.fromEntries(COACH_FIELDS.map((k) => [k, m[k] ?? nu
 const sharedOf = (st) => ({
   pantry: st.pantry, shopping: st.shopping, plan: st.plan, history: st.history.slice(-200), favorites: st.favorites, avoid: st.avoid || [], swipes: (st.swipes || []).slice(-400), favBy: st.favBy || {}, recipeSwap: st.recipeSwap || {}, drinks: st.drinks || { list: [], prices: [] }, pantryChecked: st.pantryChecked || 0, saveLog: (st.saveLog || []).slice(-500), myRecipes: st.myRecipes || [], priceLog: (st.priceLog || []).slice(-600), offers: st.offers, watch: st.watch, watchRun: st.watchRun || 0,
   family: { kidName: st.family.kidName, kids: st.family.kids || [], servings: st.family.servings, dislikes: st.family.dislikes, cuisines: st.family.cuisines ?? null, cuisineNote: st.family.cuisineNote || '' },
-  settings: { shopDays: st.settings.shopDays, favorite: st.settings.favorite, stores: st.settings.stores, priceOverrides: st.settings.priceOverrides, plz: st.settings.plz, searchModel: st.settings.searchModel, clever: st.settings.clever, cheatDay: st.settings.cheatDay ?? '', stockEvery: st.settings.stockEvery ?? 7, aldi60: !!st.settings.aldi60 },
+  settings: { shopDays: st.settings.shopDays, favorite: st.settings.favorite, stores: st.settings.stores, priceOverrides: st.settings.priceOverrides, plz: st.settings.plz, searchModel: st.settings.searchModel, clever: st.settings.clever, cheatDay: st.settings.cheatDay ?? '', stockEvery: st.settings.stockEvery ?? 7, aldi60: !!st.settings.aldi60, aisles: st.settings.aisles || {} },
 });
 
 function applyShared(doc, ai) {
