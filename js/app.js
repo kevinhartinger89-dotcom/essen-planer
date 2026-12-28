@@ -1,12 +1,12 @@
-import { CATALOG, RECIPES, STORES, COACH_TIPS, KID_TIPS, SEASON_LIST, CUISINES } from './data.js';
+import { CATALOG, RECIPES, STORES, COACH_TIPS, KID_TIPS, SEASON_LIST, CUISINES, DRINK_STORES } from './data.js';
 import * as CH from './charts.js';
 import { I as IC } from './icons.js';
 
 // Muss zu VERSION in sw.js passen (Test prüft das). Ist online eine neuere Version, lädt die App von selbst neu.
-export const APP_VERSION = 'v59';
+export const APP_VERSION = 'v60';
 import * as L from './logic.js';
 import { load, save, exportState, importState, photos, shrink, recipeImage } from './store.js';
-import { useProxy, proxyActive } from './ai.js';
+import { useProxy, proxyActive, readImageJson, DRINKS_PROMPT } from './ai.js';
 import { askClaude, customRecipePrompt, chatSystem, chatClaude, readReceipt, outsideMealPrompt } from './ai.js';
 import { PROVIDERS, inventoryPrompt, recipePrompt, analyzePhotos, testConnection, resolveModel, webResearch, extractJson, offersPrompt, watchPrompt } from './ai.js';
 import * as C from './cloud.js';
@@ -895,13 +895,12 @@ VIEWS.einkauf = () => {
     ${price != null && !pricesOff() ? `<span class="val" style="text-align:right">${eur(price)}${it.store && S.settings.priceOverrides[it.name]?.[it.store] != null && !offer ? '<br><span style="font-size:11px;color:var(--tint-dark)">✓ bestätigt</span>' : ''}${offer ? `<br><span class="badge green" style="font-size:11px">🏷️ ${offerWhen(offer)}</span>` : ''}</span>` : ''}</div></div>`;
   const singles = Object.entries(plan.single).sort((a, b) => a[1] - b[1]);
   return `
-  <div class="navbar"><span style="display:flex;gap:18px;align-items:center">${SEARCH_BTN}<button class="action" data-push="merkliste" aria-label="Merkliste">⭐</button></span><button class="action" data-act="add-shop" style="font-size:28px;line-height:1">＋</button></div>
+  <div class="navbar"><span style="display:flex;gap:18px;align-items:center">${SEARCH_BTN}<button class="action" data-push="merkliste" aria-label="Merkliste">⭐</button></span><span style="display:flex;gap:16px;align-items:center"><button class="action ${ui.searching === 'offers' ? 'spin' : ''}" data-act="check-offers" aria-label="Angebote aktualisieren" style="font-size:22px">🔄</button><button class="action" data-act="add-shop" style="font-size:28px;line-height:1">＋</button></span></div>
   <h1 class="largetitle">Einkaufsliste</h1>
+  <div class="seg2 shoptab" style="margin:0 0 12px"><button class="on">🛒 Lebensmittel</button><button data-push="getraenke">🥤 Getränke</button></div>
   ${dishes.length ? `<div class="chips shopfor"><button class="chip ${ui.shopFor ? '' : 'on'}" data-shopfor="">Alles</button>${dishes.map((id) => { const r = L.recipeById(id); return `<button class="chip ${ui.shopFor === id ? 'on' : ''}" data-shopfor="${id}">${r.emoji} ${esc(shortName(r))}</button>`; }).join('')}</div>
   ${ui.shopFor ? `<p class="footnote" style="margin:-2px 4px 10px">Nur für <button class="link" data-open-recipe="${ui.shopFor}">${esc(L.recipeById(ui.shopFor).name)}</button>: ${open.length} Artikel. Der Rest bleibt auf der Liste.</p>` : ''}` : ''}
-  ${open.length && !pricesOff() ? `<div class="card saving"><div style="flex:1"><div class="footnote" style="margin:0">Gesamt ${plan.offerCount ? `<span class="badge green">🏷️ ${plan.offerCount} Angebote</span>` : ''} <span class="badge est">sonst Schätzpreise</span></div><div class="big" style="color:var(--label)">${eur(plan.total)}</div></div>
-    ${plan.saving > 0.05 ? `<div style="text-align:right"><div class="footnote" style="margin:0">gespart ggü. teuerster Wahl</div><div class="big">${eur(plan.saving)}</div></div>` : ''}</div>` : ''}
-  ${open.length ? offersCard() : ''}
+  ${open.length && !pricesOff() ? whereCard(plan, open) : open.length ? offersCard() : ''}
   <div class="mt">${seg}</div>
   ${!S.shopping.length ? '<div class="empty-state"><div class="e">🛒</div>Alles erledigt.<br>Fehlendes aus Rezepten und leere Vorräte landen automatisch hier.</div>' : ''}
   ${ui.shopView === 'laden' ? `
@@ -920,9 +919,34 @@ VIEWS.einkauf = () => {
     <div class="btns"><button class="btn secondary danger-text" data-act="shop-clear">🗑 Ganze Liste leeren</button></div>` : ''}`;
 };
 
-/** Preisplan der Einkaufsliste inkl. gefundener Angebote. */
+/** Preisplan der Einkaufsliste inkl. gefundener Angebote: ein Laden, zwei nur ab 20 % Ersparnis. */
 function shopPlan(list) {
-  return L.cheapestPlan(list, { favorite: S.settings.favorite, overrides: S.settings.priceOverrides, enabled: S.settings.stores, offers: S.offers, day: today() });
+  return L.cheapestPlan(list, { favorite: S.settings.favorite, overrides: S.settings.priceOverrides, enabled: S.settings.stores, offers: S.offers, day: today(), oneStore: true });
+}
+const pct = (x) => `${Math.round(x * 100)} %`;
+/** „Wo, was, wann“: Empfehlung oben auf der Einkaufsliste, mit Refresh der Angebote. */
+function whereCard(plan, open) {
+  const c = plan.choice || { stores: plan.order, single: [] };
+  const names = c.stores.map((s) => STORES[s].name);
+  const o = S.offers || {};
+  const age = o.checked ? Math.round((Date.now() - o.checked) / 36e5) : null;
+  const used = Object.values(plan.byStore).flatMap((v) => v.items.filter((i) => i.offer).map((i) => i.offer));
+  const until = used.map((x) => x.until).filter(Boolean).sort()[0];
+  const later = used.map((x) => x.from).filter((d) => d && d > today()).sort().pop();
+  const confirmed = Object.values(plan.byStore).flatMap((v) => v.items).filter((i) => !i.offer && S.settings.priceOverrides[i.name]?.[i.store] != null).length;
+  const est = open.length - used.length - confirmed - plan.unknown.length;
+  const two = c.two;
+  const why = c.stores.length > 1 ? `Zwei Läden sparen ${pct(two.gain)} (${eur(c.bestSum - two.total)}) gegenüber nur ${STORES[c.best].name}.`
+    : two && two.gain > 0.005 ? `Ein zweiter Laden würde nur ${pct(two.gain)} sparen, das lohnt die Fahrt nicht.` : 'Ein Laden reicht.';
+  const when = later ? `Am besten ab ${fmtDay(later)} einkaufen, dann gelten alle Angebote${until ? ` (bis ${fmtDay(until)})` : ''}.` : until ? `Angebote gelten bis ${fmtDay(until)}.` : '';
+  return `<div class="card where">
+    <div class="footnote" style="margin:0">${c.stores.length > 1 ? 'Diesmal lohnen sich zwei Läden' : 'Am günstigsten in einem Laden'}</div>
+    <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px"><b style="font-size:22px">${names.map(esc).join(' + ')}</b><span class="big" style="color:var(--label)">${eur(plan.total)}</span></div>
+    <p class="footnote" style="margin:4px 0 0">${why} ${when}</p>
+    <div class="chips" style="margin:8px 0 0;flex-wrap:wrap">${used.length ? `<span class="badge green">🏷️ ${used.length} aus Prospekt</span>` : ''}${confirmed ? `<span class="badge">✓ ${confirmed} bestätigt</span>` : ''}${est > 0 ? `<span class="badge est">≈ ${est} geschätzt</span>` : ''}</div>
+    <div style="display:flex;align-items:center;gap:10px;margin-top:10px"><div class="footnote" style="margin:0;flex:1">${o.checked ? `Angebote geprüft ${age < 1 ? 'gerade eben' : age < 24 ? `vor ${age} Std.` : `am ${new Date(o.checked).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })}`}` : 'Angebote noch nicht geprüft'}${(o.items || []).length ? ' · <button class="link" data-act="show-offers" style="padding:0">ansehen</button>' : ''}</div>
+      <button class="btn small" data-act="check-offers" ${ui.searching ? 'disabled' : ''}>${ui.searching === 'offers' ? '<span class="spinner"></span>' : '🔄 Angebote prüfen'}</button></div>
+  </div>`;
 }
 const fmtDay = (d) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' }) : '');
 function offerWhen(o) {
@@ -946,6 +970,58 @@ function offersCard() {
 
 // ---------------- Unterseiten ----------------
 const PAGES = {};
+PAGES.getraenke = () => {
+  const d = S.drinks || { list: [], prices: [] };
+  const valid = (d.prices || []).filter((p) => !p.until || p.until >= today());
+  const rows = d.list.map((it) => ({ it, m: drinkMatch(it.name, valid) }));
+  const sum = rows.filter((r) => !r.it.checked && r.m).reduce((a, r) => a + (r.m.price + (r.m.deposit || 0)) * (r.it.qty || 1), 0);
+  const age = d.read ? Math.floor((Date.now() - d.read) / 864e5) : null;
+  return `<div class="navbar"><button class="back" data-back>Zurück</button><button class="action" data-act="drink-add" style="font-size:28px;line-height:1">＋</button></div>
+  <h1 class="largetitle">Getränke 🥤</h1>
+  <p class="subtitle">Eure Getränkeliste für <b>Finkbeiner</b>. Preise kommen aus deinen Fotos vom Prospekt oder Regal, nicht geschätzt.</p>
+  ${!d.list.length ? `<div class="empty-state"><div class="e">🥤</div>Noch keine Getränke auf der Liste.<br>Zum Beispiel „Sprudel“ oder „Apfelschorle“.<div class="btns"><button class="btn" data-act="drink-add">Getränk hinzufügen</button></div></div>` : `
+  <div class="group mt">${rows.map(({ it, m }) => `<div class="swipe" data-swipe="${it.id}"><button class="swipe-del" data-drink-del="${it.id}">Löschen</button><div class="row ${it.checked ? 'done' : ''}"><button class="check ${it.checked ? 'on' : ''}" data-drink-check="${it.id}" aria-label="abhaken"></button>
+    <div class="main"><div class="t">${it.qty > 1 ? `${it.qty}× ` : ''}${esc(it.name)}</div><div class="s">${m ? `${esc(m.product)}${m.size ? ` · ${esc(m.size)}` : ''}${m.offer ? ' · 🏷️ Angebot' : ''}${m.until ? ` bis ${fmtDay(m.until)}` : ''}` : 'noch kein Preis, Prospekt fotografieren'}</div></div>
+    ${m ? `<span class="val" style="text-align:right">${eur(m.price)}${m.deposit ? `<br><span style="font-size:11px;color:var(--label2)">+ ${eur(m.deposit)} Pfand</span>` : ''}</span>` : ''}</div></div>`).join('')}</div>
+  ${sum ? `<p class="footnote" style="text-align:right">Zusammen etwa <b>${eur(sum)}</b> inkl. Pfand bei Finkbeiner</p>` : ''}`}
+  <div class="caption">Finkbeiner-Preise</div>
+  <div class="card" style="display:flex;gap:12px;align-items:center"><div style="font-size:30px">📷</div><div style="flex:1;min-width:0"><b>${valid.length ? `${valid.length} ${valid.length === 1 ? "Preis" : "Preise"} gespeichert` : 'Noch keine Preise'}</b><div class="footnote" style="margin:2px 0 0">${d.read ? `zuletzt gelesen ${age === 0 ? 'heute' : age === 1 ? 'gestern' : `vor ${age} Tagen`}` : 'Fotografiere den Finkbeiner-Prospekt oder ein Preisschild.'}</div></div>
+    <label class="btn small">${ui.drinkBusy ? '<span class="spinner"></span>' : 'Foto'}<input type="file" accept="image/*" multiple data-drink-photo hidden></label></div>
+  ${valid.length ? `<div class="group mt">${[...valid].sort((a, b) => a.product.localeCompare(b.product, 'de')).map((p) => `<div class="row"><div class="main"><div class="t">${esc(p.product)}</div><div class="s">${esc(p.size || '')}${p.offer ? ' · 🏷️ Angebot' : ''}${p.until ? ` · bis ${fmtDay(p.until)}` : ''}</div></div><span class="val">${eur(p.price)}</span></div>`).join('')}</div>` : ''}
+  <p class="footnote">Finkbeiner hat keine eigene Angebotsseite im Netz, deshalb liest Tomou deine Fotos (ein paar Cent pro Foto). Abgelaufene Angebote blendet die App aus.</p>`;
+};
+/** Passenden Finkbeiner-Preis zu einem Getränk finden (alle Wörter kommen vor), günstigsten nehmen. */
+function drinkMatch(name, prices) {
+  const words = String(name).toLowerCase().split(/\s+/).filter(Boolean);
+  const hits = prices.filter((p) => words.every((w) => `${p.product} ${p.size || ''}`.toLowerCase().includes(w)));
+  return hits.sort((a, b) => a.price - b.price)[0] || null;
+}
+async function drinkPhotos(files) {
+  if (!chatReady()) return errorSheet('Kein KI-Zugang', 'Die Fotos liest Tomou. Dafür braucht ihr einen Claude-Schlüssel (Einstellungen > KI) oder die Freigabe durch den Admin.');
+  ui.drinkBusy = true; render(); toast('📷 Tomou liest die Preise …');
+  let found = [];
+  try {
+    for (const f of files) {
+      const j = await readImageJson(f, S.settings.ai, DRINKS_PROMPT(today()), 'getraenke');
+      const day = (x) => (/^\d{4}-\d{2}-\d{2}$/.test(String(x || '')) ? x : null);
+      found.push(...(j?.getraenke || []).map((g) => ({ id: L.uid(), store: 'finkbeiner', product: String(g.produkt || '').slice(0, 80), size: String(g.gebinde || '').slice(0, 40), price: Number(String(g.preis).replace(',', '.')), deposit: g.pfand != null ? Number(String(g.pfand).replace(',', '.')) || 0 : 0, offer: !!g.angebot, from: day(j.gueltig_von), until: day(j.gueltig_bis) })).filter((g) => g.product && g.price > 0 && g.price < 200));
+    }
+    if (!found.length) throw new Error('Auf dem Foto wurden keine Getränke mit Preis erkannt.');
+    commit((st) => { const d = st.drinks || { list: [], prices: [] }; const key = (p) => `${p.product}|${p.size}`.toLowerCase(); const keep = (d.prices || []).filter((p) => (!p.until || p.until >= today()) && !found.some((n) => key(n) === key(p))); st.drinks = { ...d, prices: [...keep, ...found].slice(-300), read: Date.now() }; });
+    toast(`${found.length} Getränke-Preise gespeichert`);
+  } catch (e) { errorSheet('Fotos nicht gelesen', e.message); }
+  finally { ui.drinkBusy = false; render(); }
+}
+function drinkAddSheet() {
+  const sh = sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>Getränk</h3><button data-ok style="color:var(--blue);font-weight:600">Fertig</button></div>
+    <div class="group"><div class="row"><input data-name placeholder="z. B. Sprudel, Apfelschorle" style="flex:1;font-size:17px;background:none;border:0;padding:6px 0" autocomplete="off"></div>
+    <div class="row"><div class="main">Kisten / Stück</div><input data-qty inputmode="numeric" value="1" style="width:60px;text-align:right;font-size:17px;background:none;border:0"></div></div>`);
+  const ok = () => { const n = sh.querySelector('[data-name]').value.trim(); const q = Math.max(1, parseInt(sh.querySelector('[data-qty]').value, 10) || 1); if (!n) return toast('Bitte einen Namen eingeben'); closeSheet(); commit((st) => { const d = st.drinks || { list: [], prices: [] }; st.drinks = { ...d, list: [...d.list, { id: L.uid(), name: n.slice(0, 60), qty: q, checked: false }] }; }); };
+  sh.querySelector('[data-ok]').onclick = ok;
+  sh.querySelector('[data-name]').onkeydown = (e) => { if (e.key === 'Enter') ok(); };
+  setTimeout(() => sh.querySelector('[data-name]').focus(), 300);
+}
+
 PAGES.familie = () => {
   if (!ui.members && !ui.membersLoading) loadMembers();
   const recent = [...S.plan].filter((e) => e.at && !e.leftover).sort((a, b) => b.at - a.at).slice(0, 15);
@@ -957,7 +1033,7 @@ PAGES.familie = () => {
   <div class="group">${ui.members ? ui.members.map((x) => `<div class="row"><div class="avatar" style="width:40px;height:40px">${x.avatar ? `<img src="${esc(x.avatar)}" alt="" style="width:100%;height:100%;object-fit:cover">` : esc((x.name || '?')[0])}</div>
     <div class="main"><div class="t">${esc(x.name || 'Ohne Namen')}${x.me ? ' <span class="footnote" style="margin:0">(du)</span>' : ''}</div><div class="s">${agoText(x.last_seen)}</div></div>
     ${agoText(x.last_seen) === 'gerade aktiv' ? '<span class="badge green">aktiv</span>' : ''}</div>`).join('') : '<div class="row"><span class="spinner" style="border-color:var(--fill);border-top-color:var(--tint)"></span></div>'}</div>
-  <div class="group" style="margin-top:12px"><button class="row chev" data-act="price-mode"><div class="ic" style="background:var(--fill)">💶</div><div class="main">Preise<div class="s">${PRICE_MODES[priceMode()].t}</div></div></button><button class="row chev" data-act="stock-every"><div class="ic" style="background:var(--fill)">🧺</div><div class="main">Vorrat prüfen lassen<div class="s">${STOCK_EVERY[stockEvery()]} · tippen zum Ändern</div></div></button><button class="row chev" data-act="stock-check"><div class="ic" style="background:var(--fill)">✅</div><div class="main">Vorrat jetzt prüfen</div></button></div>
+  <div class="group" style="margin-top:12px"><button class="row chev" data-act="price-mode"><div class="ic" style="background:var(--fill)">💶</div><div class="main">Preise<div class="s">${PRICE_MODES[priceMode()].t}</div></div></button><button class="row chev" data-act="stock-every"><div class="ic" style="background:var(--fill)">🧺</div><div class="main">Vorrat prüfen lassen<div class="s">${STOCK_EVERY[stockEvery()]} · tippen zum Ändern</div></div></button><button class="row chev" data-act="stock-check"><div class="ic" style="background:var(--fill)">✅</div><div class="main">Vorrat jetzt prüfen</div></button>${cloudEnabled ? '<button class="row chev" data-act="push-settings"><div class="ic" style="background:var(--fill)">📲</div><div class="main">Erinnerung aufs Handy<div class="s">Push-Nachricht, auch wenn die App zu ist</div></div></button>' : ''}</div>
   <div class="group" style="margin-top:12px"><button class="row chev" data-push="kinder"><div class="ic" style="background:var(--fill)">🧒</div><div class="main">Kinder & Kinder-Modus<div class="s">${(S.family.kids || []).length ? esc(S.family.kids.map((k) => k.name).join(', ')) : 'noch keine Kinder angelegt'}</div></div></button></div>
   <div class="caption">Zuletzt eingetragene Gerichte</div>
   ${recent.length ? `<div class="group">${recent.map((e) => { const r = L.recipeById(e.recipeId); return r ? `<button class="row" data-plan-entry="${e.id}"><div class="ic" style="background:var(--fill)">${r.emoji}</div><div class="main"><div class="t">${esc(r.name)}</div><div class="s">${esc(e.by || '?')} · ${whenText(e.at)}${e.auto ? ' · automatisch' : ''} → ${dayName(e.date)} ${e.slot}</div></div></button>` : ''; }).join('')}</div>` : '<p class="footnote">Ab jetzt steht hier, wer welches Gericht wann eingetragen hat.</p>'}`;
@@ -1178,7 +1254,7 @@ PAGES.settings = () => {
   <div class="group" style="margin-bottom:12px"><button class="row" data-act="pro-toggle"><div class="ic" style="background:var(--fill)">🚀</div><div class="main">Profi-Modus<div class="s">${isPro() ? 'Alle Funktionen sind an' : 'Schaltet sofort alle Funktionen frei: Vorrat, Wir, Coach, Angebote und mehr'}</div></div><span class="toggle ${isPro() ? 'on' : ''}"></span></button></div>
   <div class="group" style="margin-bottom:12px"><button class="row chev" data-act="tour-start"><div class="ic" style="background:var(--fill)">🎓</div><div class="main">Einführung starten<div class="s">mit Stimme, alles Schritt für Schritt</div></div></button>
     <button class="row" data-act="tour-offer-toggle"><div class="main">Einführung & Neues anbieten<div class="s">beim Öffnen, wenn es etwas Neues gibt</div></div><span class="toggle ${tourState().off ? '' : 'on'}"></span></button>
-    <button class="row chev" data-act="price-mode"><div class="ic" style="background:var(--fill)">💶</div><div class="main">Preise<div class="s">${PRICE_MODES[priceMode()].t}</div></div></button><button class="row chev" data-act="stock-every"><div class="ic" style="background:var(--fill)">🧺</div><div class="main">Vorrat prüfen lassen<div class="s">${STOCK_EVERY[stockEvery()]} · tippen zum Ändern</div></div></button><button class="row chev" data-act="stock-check"><div class="ic" style="background:var(--fill)">✅</div><div class="main">Vorrat jetzt prüfen</div></button></div>
+    <button class="row chev" data-act="price-mode"><div class="ic" style="background:var(--fill)">💶</div><div class="main">Preise<div class="s">${PRICE_MODES[priceMode()].t}</div></div></button><button class="row chev" data-act="stock-every"><div class="ic" style="background:var(--fill)">🧺</div><div class="main">Vorrat prüfen lassen<div class="s">${STOCK_EVERY[stockEvery()]} · tippen zum Ändern</div></div></button><button class="row chev" data-act="stock-check"><div class="ic" style="background:var(--fill)">✅</div><div class="main">Vorrat jetzt prüfen</div></button>${cloudEnabled ? '<button class="row chev" data-act="push-settings"><div class="ic" style="background:var(--fill)">📲</div><div class="main">Erinnerung aufs Handy<div class="s">Push-Nachricht, auch wenn die App zu ist</div></div></button>' : ''}</div>
   <div class="group" style="margin-bottom:12px"><button class="row chev" data-push="kinder"><div class="ic" style="background:var(--fill)">🧒</div><div class="main">Kinder & Kinder-Modus<div class="s">${(S.family.kids || []).length ? esc(S.family.kids.map((k) => k.name).join(', ')) : 'Kinder anlegen, die sich Essen wünschen dürfen'}</div></div></button><button class="row chev" data-push="favoriten"><div class="ic" style="background:var(--fill)">♥</div><div class="main">Meine Favoriten</div></button></div>
   ${cloud.user ? `<div class="group">
     <button class="row chev" data-push="familie"><div class="ic" style="background:var(--fill)">👨‍👩‍👧</div><div class="main">Familie & Aktivität</div></button>
@@ -1382,6 +1458,8 @@ function tasteText() {
 }
 /** Neue Familie oder neues Mitglied: einmal pro Person und Gerät fragen, was ihr gern esst. */
 function maybeAskTaste() {
+  // v60: Aldi Süd einmalig als Laden dazunehmen (abschaltbar unter Einstellungen > Läden)
+  if (!S.settings.aldi60) commit((st) => { if (!st.settings.stores.includes('aldi')) st.settings.stores = [...st.settings.stores, 'aldi']; st.settings.aldi60 = true; });
   if (ui.tasteAsked || ui.auth || document.querySelector('.sheet:not(.out)')) return;
   if (cloudEnabled && cloud.user && cloud.household && !String(cloud.household.name || '').trim() && !ui.nameAsked) { ui.nameAsked = true; return setTimeout(() => { if (!document.querySelector('.sheet')) familyNameSheet(); }, 700); }
   const who = cloud.user?.id || 'lokal';
@@ -1643,6 +1721,9 @@ function bind(root) {
   })));
   root.querySelectorAll('[data-shopview]').forEach((b) => (b.onclick = () => { ui.shopView = b.dataset.shopview; render(); }));
   root.querySelectorAll('[data-shopfor]').forEach((b) => (b.onclick = () => { ui.shopFor = b.dataset.shopfor || null; render(); }));
+  root.querySelectorAll('[data-drink-photo]').forEach((i) => (i.onchange = () => { const fs = [...(i.files || [])]; i.value = ''; if (fs.length) drinkPhotos(fs.slice(0, 6)); }));
+  root.querySelectorAll('[data-drink-check]').forEach((b) => (b.onclick = () => commit((st) => { st.drinks.list = st.drinks.list.map((x) => (x.id === b.dataset.drinkCheck ? { ...x, checked: !x.checked } : x)); })));
+  root.querySelectorAll('[data-drink-del]').forEach((b) => (b.onclick = () => { const id = b.dataset.drinkDel; undoable('Getränk gelöscht', (st) => { st.drinks.list = st.drinks.list.filter((x) => x.id !== id); }); }));
   root.querySelectorAll('[data-receipt]').forEach((i) => (i.onchange = () => { const f = i.files?.[0]; i.value = ''; if (f) receiptFlow(f); }));
   wireSwipe(root);
   root.querySelectorAll('[data-check]').forEach((b) => (b.onclick = () => commit((s) => { const it = s.shopping.find((x) => x.id === b.dataset.check); it.checked = !it.checked; })));
@@ -1777,6 +1858,7 @@ const ACT = {
   voice: () => voiceSheet(),
   'show-offers': () => offersSheet(),
   'watch-add': () => watchEditSheet(),
+  'drink-add': () => drinkAddSheet(),
   'watch-all': () => {
     if (!searchReady()) return errorSheet('Preissuche braucht Tomou', 'Trag in den Einstellungen unter „KI“ deinen Claude-Schlüssel ein.');
     runWatch(S.watch.map((w) => w.id), true);
@@ -2406,7 +2488,7 @@ function editShop(id) {
   const p = L.productOf(it.name);
   const ov = S.settings.priceOverrides[it.name] || {};
   const packs = p ? L.packsFor(it.name, it.qty) : 1;
-  const rows = p ? L.STORE_KEYS.map((s, k) => ({ s, est: p.p[k], own: ov[s], total: L.priceFor(it.name, s, it.qty, S.settings.priceOverrides) })).sort((a, b) => a.total - b.total) : [];
+  const rows = p ? L.STORE_KEYS.map((s, k) => ({ s, est: L.basePrice(p, s), own: ov[s], total: L.priceFor(it.name, s, it.qty, S.settings.priceOverrides) })).sort((a, b) => a.total - b.total) : [];
   sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Abbrechen</button><h3>${esc(it.name)}</h3><button data-save style="color:var(--blue);font-weight:600">Sichern</button></div>
     <div class="group"><div class="row"><div class="main">Menge</div><input data-qty inputmode="decimal" value="${Math.round(it.qty * 10) / 10}"><span class="val">${it.unit}</span></div></div>
     ${rows.length ? `<div class="caption">Preis pro ${L.fmtQty(p.pack, p.unit)} · antippen zum Korrigieren</div><div class="group plain">${rows.map((r, i) => `<div class="row"><span class="store-logo" style="background:${STORES[r.s].color};color:${STORES[r.s].text}">${STORES[r.s].name.toUpperCase()}</span><div class="main" style="font-size:13px;color:var(--label2)">${r.own != null ? '✓ von euch bestätigt' : 'Schätzung'}${i === 0 ? ' · <b style="color:var(--tint-dark)">günstigster</b>' : ''}</div><input data-price="${r.s}" inputmode="decimal" value="${r.own != null ? String(r.own).replace('.', ',') : ''}" placeholder="${r.est.toFixed(2).replace('.', ',')}" style="max-width:74px;text-align:right;background:var(--fill);border-radius:8px;padding:6px 8px"><span class="val">€</span></div>`).join('')}</div>
@@ -2432,7 +2514,7 @@ function priceSheet() {
   sheet(`<div class="hdr"><button data-close style="color:var(--blue)">Fertig</button><h3>Preise je Packung</h3><span style="width:50px"></span></div>
     <p class="footnote" style="margin:0 0 10px">Trag Preise aus dem aktuellen Prospekt ein. Leer = Schätzwert.</p>
     <div class="group plain">${CATALOG.map((p) => `<div class="row" style="flex-wrap:wrap"><div class="main" style="flex-basis:100%"><b>${prodIcon(p.name)}${esc(p.name)}</b> <span class="s">${L.fmtQty(p.pack, p.unit)}</span></div>
-      ${L.STORE_KEYS.map((s, i) => `<label style="display:flex;align-items:center;gap:4px;flex:1;font-size:13px;color:var(--label2)">${STORES[s].name}<input inputmode="decimal" data-price="${esc(p.name)}|${s}" value="${S.settings.priceOverrides[p.name]?.[s] ?? ''}" placeholder="${p.p[i].toFixed(2).replace('.', ',')}" style="background:var(--fill);border-radius:6px;padding:4px 6px;width:100%"></label>`).join('')}</div>`).join('')}</div>`, (sh) => {
+      ${L.STORE_KEYS.map((s, i) => `<label style="display:flex;align-items:center;gap:4px;flex:1;font-size:13px;color:var(--label2)">${STORES[s].name}<input inputmode="decimal" data-price="${esc(p.name)}|${s}" value="${S.settings.priceOverrides[p.name]?.[s] ?? ''}" placeholder="${L.basePrice(p, s).toFixed(2).replace('.', ',')}" style="background:var(--fill);border-radius:6px;padding:4px 6px;width:100%"></label>`).join('')}</div>`).join('')}</div>`, (sh) => {
     sh.querySelectorAll('[data-price]').forEach((i) => (i.onchange = () => {
       const [name, s] = i.dataset.price.split('|');
       const v = Number(i.value.replace(',', '.'));
@@ -3031,7 +3113,7 @@ function pickRecipeForPost(kind, done) {
 
 // ---------- Push ----------
 const PUSH_PREFS = 'essen-push-prefs';
-const pushPrefs = () => { try { return { post: true, comment: true, like: false, follow: true, ...JSON.parse(localStorage.getItem(PUSH_PREFS) || '{}') }; } catch { return { post: true, comment: true, like: false, follow: true }; } };
+const pushPrefs = () => { try { return { post: true, comment: true, like: false, follow: true, stock: true, ...JSON.parse(localStorage.getItem(PUSH_PREFS) || '{}') }; } catch { return { post: true, comment: true, like: false, follow: true }; } };
 const b64 = (s) => { const p = '='.repeat((4 - (s.length % 4)) % 4); const r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...r].map((c) => c.charCodeAt(0))); };
 const isStandalone = () => window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
@@ -3055,7 +3137,7 @@ async function pushSettings() {
     ${isIOS() && !isStandalone() ? '<div class="card" style="background:rgba(255,149,0,.12)"><b>Erst zum Home-Bildschirm hinzufügen</b><p class="footnote" style="margin:4px 0 0">Auf dem iPhone kommen Push-Nachrichten nur, wenn ihr die App über Teilen → „Zum Home-Bildschirm“ installiert habt und sie von dort öffnet.</p></div>' : ''}
     <div class="group mt"><div class="row"><div class="main"><b>Auf diesem Gerät</b><div class="s">${sub ? 'eingeschaltet ✓' : 'aus'}</div></div><button class="switch ${sub ? 'on' : ''}" data-main aria-label="Push an/aus"></button></div></div>
     <div class="caption">Benachrichtige mich bei</div>
-    <div class="group">${row('post', 'Neuen Posts')}${row('comment', 'Kommentaren und Antworten')}${row('follow', 'Neuen Followern')}</div>
+    <div class="group">${row('stock', 'Vorrat prüfen (Erinnerung)')}${row('post', 'Neuen Posts')}${row('comment', 'Kommentaren und Antworten')}${row('follow', 'Neuen Followern')}</div>
     <div class="btns"><button class="btn secondary" data-test ${sub ? '' : 'disabled'}>📲 Test-Nachricht senden</button></div>
     <p class="footnote" data-msg>Kostenlos, ohne Werbung. Ausschalten jederzeit hier.</p>`, (sh) => {
     const msg = sh.querySelector('[data-msg]');
@@ -3436,6 +3518,7 @@ const TOUR = [
   { v: 50, tab: 'start', sel: '[data-act="chat"]', t: 'Das ist Tomou', s: 'Euer Küchen-Assistent hat jetzt einen Namen: Tomou. Er beantwortet Fragen, schreibt Rezepte, liest Kassenzettel und sucht Angebote.' },
   { v: 51, tab: 'start', t: 'Einfacher Start', s: 'Die App zeigt am Anfang nur das Wichtigste: heutiges Essen, was ihr kochen könnt, und die Einkaufsliste. Vorrat und Wir kommen nach ein paar Tagen dazu. Unter Einstellungen, Profi-Modus, schaltest du sofort alles frei.' },
   { v: 52, tab: 'start', sel: '.discover, .merk-card', t: 'Mehr entdecken', s: 'Auf der Startseite schaltest du Vorrat, Wir oder gleich alles mit einem Tipp ein. Neu ist auch die Merkliste: Tomou sucht jede Woche den besten Preis für eure Lieblingsprodukte.' },
+  { v: 60, tab: 'einkauf', sel: '.tabbar [data-tab="einkauf"]', t: 'Wo einkaufen? Ein Laden reicht', s: 'Oben in der Einkaufsliste siehst du, wo alles am günstigsten ist, jetzt auch mit Aldi Süd. Zwei Läden schlage ich nur vor, wenn das mehr als 20 % spart. Mit 🔄 hole ich die aktuellen Angebote. Neu ist auch der Reiter Getränke für Finkbeiner.' },
   { v: 59, tab: 'einkauf', sel: '.tabbar [data-tab="einkauf"]', t: 'Vorrat abziehen oder alles kaufen', s: 'Beim Einkaufsvorschlag entscheidest du, ob der Vorrat abgezogen wird oder alles auf die Liste kommt. Jede Woche frage ich, ob der Vorrat noch stimmt. Die Liste kannst du unten ganz leeren.' },
   { v: 58, tab: 'start', sel: '.tabbar [data-tab="start"]', t: 'Rezepte aus Links', s: 'Schick Tomou im Chat einen Link von TikTok, YouTube oder einer Rezeptseite. Ich lese ihn aus und mache daraus ein eigenes Rezept mit Bild, das ihr speichern und einplanen könnt.' },
   { v: 57, tab: 'vorrat', sel: '.tabbar [data-tab="vorrat"]', t: 'Fehlt was für den Plan?', s: 'Löschst du etwas aus dem Vorrat, das für ein geplantes Gericht gebraucht wird, frage ich, ob es auf die Einkaufsliste soll.' },
@@ -4500,9 +4583,9 @@ function readInviteFromUrl() {
 const COACH_FIELDS = ['sex', 'age', 'height', 'weight', 'goal', 'start', 'activity', 'log', 'avatar', 'meals'];
 const coachOf = (m) => Object.fromEntries(COACH_FIELDS.map((k) => [k, m[k] ?? null]));
 const sharedOf = (st) => ({
-  pantry: st.pantry, shopping: st.shopping, plan: st.plan, history: st.history.slice(-200), favorites: st.favorites, avoid: st.avoid || [], swipes: (st.swipes || []).slice(-400), favBy: st.favBy || {}, recipeSwap: st.recipeSwap || {}, pantryChecked: st.pantryChecked || 0, saveLog: (st.saveLog || []).slice(-500), myRecipes: st.myRecipes || [], priceLog: (st.priceLog || []).slice(-600), offers: st.offers, watch: st.watch, watchRun: st.watchRun || 0,
+  pantry: st.pantry, shopping: st.shopping, plan: st.plan, history: st.history.slice(-200), favorites: st.favorites, avoid: st.avoid || [], swipes: (st.swipes || []).slice(-400), favBy: st.favBy || {}, recipeSwap: st.recipeSwap || {}, drinks: st.drinks || { list: [], prices: [] }, pantryChecked: st.pantryChecked || 0, saveLog: (st.saveLog || []).slice(-500), myRecipes: st.myRecipes || [], priceLog: (st.priceLog || []).slice(-600), offers: st.offers, watch: st.watch, watchRun: st.watchRun || 0,
   family: { kidName: st.family.kidName, kids: st.family.kids || [], servings: st.family.servings, dislikes: st.family.dislikes, cuisines: st.family.cuisines ?? null, cuisineNote: st.family.cuisineNote || '' },
-  settings: { shopDays: st.settings.shopDays, favorite: st.settings.favorite, stores: st.settings.stores, priceOverrides: st.settings.priceOverrides, plz: st.settings.plz, searchModel: st.settings.searchModel, clever: st.settings.clever, cheatDay: st.settings.cheatDay ?? '', stockEvery: st.settings.stockEvery ?? 7 },
+  settings: { shopDays: st.settings.shopDays, favorite: st.settings.favorite, stores: st.settings.stores, priceOverrides: st.settings.priceOverrides, plz: st.settings.plz, searchModel: st.settings.searchModel, clever: st.settings.clever, cheatDay: st.settings.cheatDay ?? '', stockEvery: st.settings.stockEvery ?? 7, aldi60: !!st.settings.aldi60 },
 });
 
 function applyShared(doc, ai) {
@@ -4510,6 +4593,7 @@ function applyShared(doc, ai) {
     for (const k of ['pantry', 'shopping', 'plan', 'history', 'favorites', 'avoid', 'swipes', 'saveLog', 'watch', 'myRecipes', 'priceLog']) if (Array.isArray(doc[k])) S[k] = doc[k];
     if (doc.favBy && typeof doc.favBy === 'object') S.favBy = doc.favBy;
     if (doc.recipeSwap && typeof doc.recipeSwap === 'object') S.recipeSwap = doc.recipeSwap;
+    if (doc.drinks && Array.isArray(doc.drinks.list)) S.drinks = doc.drinks;
     if (doc.pantryChecked) S.pantryChecked = Math.max(S.pantryChecked || 0, doc.pantryChecked);
     if (doc.watchRun) S.watchRun = Math.max(S.watchRun || 0, doc.watchRun);
     if (doc.offers && typeof doc.offers === 'object') S.offers = { checked: 0, plz: '', hint: '', items: [], ...doc.offers };
@@ -4899,6 +4983,7 @@ window.addEventListener('error', (e) => { if (e.message && !/ResizeObserver|Scri
 
 /** Link aus einer Push-Nachricht oder „Teilen“: #topfgucker oder #topfgucker/<post-id> */
 function openDeep(url) {
+  if (/#vorrat-pruefen/.test(url || '') && S.onboarded) { history.replaceState(null, '', location.pathname + location.search); ui.stockAsked = true; go('vorrat'); return setTimeout(() => stockCheckSheet(), 400); }
   const m = /#(?:wir|topfgucker)(?:\/([\w-]{8,40}))?/.exec(url || '');
   if (!m || !S.onboarded) return;
   history.replaceState(null, '', location.pathname + location.search);

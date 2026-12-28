@@ -1239,3 +1239,9 @@ body.is-dragging .screen { touch-action: none; }
 .seg2 button.on { background: var(--card, #fff); color: var(--label); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
 .danger-text { color: var(--red) !important; }
 .row.off .t { text-decoration: line-through; color: var(--label2); }
+/* v60: Wo einkaufen + Refresh */
+.card.where { display: block; }
+.card.where .chips:empty { display: none; }
+.action.spin { animation: spin360 1s linear infinite; }
+@keyframes spin360 { to { transform: rotate(360deg); } }
+.seg2.shoptab button { font-size: 14px; }
